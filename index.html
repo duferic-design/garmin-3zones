@@ -1,0 +1,1748 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>HRV Botty</title>
+  <meta name="description" content="Suivi quotidien VFC, score de récupération et 3 zones FC personnalisées">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="HRV Botty">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="theme-color" content="#0B0D12" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#F2F4F8" media="(prefers-color-scheme: light)">
+  <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <style>
+    :root {
+      --bg: #0B0D12;
+      --bg-elev: #141821;
+      --bg-elev-2: #1B2130;
+      --bg-glass: rgba(16, 20, 29, 0.84);
+      --border: rgba(255, 255, 255, 0.09);
+      --border-strong: rgba(255, 255, 255, 0.16);
+      --text: #F5F7FA;
+      --text-2: #A5B0C2;
+      --text-3: #6E7B91;
+      --fill: #1E2534;
+      --fill-primary: #F5F7FA;
+      --text-on-primary: #0B0D12;
+      --blue: #2563EB;
+      --green: #16A34A;
+      --amber: #D97706;
+      --red: #DC2626;
+      --shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+      --radius-lg: 20px;
+      --radius-md: 14px;
+      --radius-pill: 999px;
+      --safe-top: env(safe-area-inset-top, 0px);
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+      --tabbar-h: 64px;
+    }
+
+    @media (prefers-color-scheme: light) {
+      :root {
+        --bg: #F2F4F8;
+        --bg-elev: #FFFFFF;
+        --bg-elev-2: #F0F3F8;
+        --bg-glass: rgba(255, 255, 255, 0.86);
+        --border: rgba(15, 23, 42, 0.08);
+        --border-strong: rgba(15, 23, 42, 0.16);
+        --text: #0F172A;
+        --text-2: #475569;
+        --text-3: #64748B;
+        --fill: #E9EEF5;
+        --fill-primary: #0F172A;
+        --text-on-primary: #FFFFFF;
+        --shadow: 0 6px 20px rgba(15, 23, 42, 0.06);
+      }
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+      font-size: 15px;
+      line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
+      min-height: 100%;
+    }
+
+    .nums { font-variant-numeric: tabular-nums; }
+
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      padding: calc(10px + var(--safe-top)) 16px 10px;
+      background: var(--bg-glass);
+      backdrop-filter: saturate(180%) blur(20px);
+      -webkit-backdrop-filter: saturate(180%) blur(20px);
+      border-bottom: 1px solid var(--border);
+    }
+    .topbar-inner {
+      max-width: 680px;
+      margin: 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .app-title {
+      font-size: 19px;
+      font-weight: 750;
+      letter-spacing: -0.02em;
+      margin: 0;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .app-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, var(--blue), var(--green));
+      flex-shrink: 0;
+    }
+    .updated-badge {
+      font-size: 11px;
+      color: var(--text-3);
+      white-space: nowrap;
+    }
+
+    main {
+      max-width: 680px;
+      margin: 0 auto;
+      padding: 14px 14px calc(var(--tabbar-h) + var(--safe-bottom) + 28px);
+    }
+    main.detail-mode {
+      padding-bottom: calc(var(--safe-bottom) + 32px);
+    }
+
+    .stack { display: flex; flex-direction: column; gap: 12px; }
+    .row { display: flex; align-items: center; gap: 8px; }
+    .between { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .wrap { flex-wrap: wrap; }
+
+    .card {
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 16px;
+      box-shadow: var(--shadow);
+    }
+
+    .eyebrow {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--text-3);
+    }
+    .h2 { font-size: 20px; font-weight: 750; letter-spacing: -0.02em; margin: 0; }
+    .h3 { font-size: 17px; font-weight: 700; letter-spacing: -0.01em; margin: 0; }
+    .sub { font-size: 14px; color: var(--text-2); }
+    .cap { font-size: 12px; color: var(--text-3); }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      min-height: 42px;
+      padding: 0 15px;
+      border-radius: var(--radius-pill);
+      border: 1px solid var(--border-strong);
+      background: var(--fill);
+      color: var(--text);
+      font-family: inherit;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      text-decoration: none;
+      transition: transform 0.08s ease, opacity 0.12s ease;
+    }
+    .btn:active { transform: scale(0.97); opacity: 0.85; }
+    .btn:disabled { opacity: 0.35; pointer-events: none; }
+    .btn-primary {
+      background: var(--fill-primary);
+      color: var(--text-on-primary);
+      border-color: transparent;
+      font-weight: 700;
+    }
+    .btn-sm { min-height: 36px; padding: 0 13px; font-size: 13px; }
+    .btn-icon { width: 42px; padding: 0; font-size: 18px; flex-shrink: 0; }
+    .btn-block { width: 100%; min-height: 46px; border-radius: var(--radius-md); }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: var(--radius-pill);
+      font-size: 12px;
+      font-weight: 700;
+      line-height: 1.3;
+      white-space: nowrap;
+    }
+    .pill-wrap { white-space: normal; }
+
+    /* Date switcher */
+    .date-bar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .date-select {
+      flex: 1;
+      min-width: 0;
+      min-height: 42px;
+      padding: 0 12px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border-strong);
+      background: var(--bg-elev);
+      color: var(--text);
+      font-family: inherit;
+      font-size: 14px;
+      font-weight: 600;
+      appearance: none;
+      -webkit-appearance: none;
+      text-align: center;
+    }
+
+    /* Hero Recovery */
+    .hero-top {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+    .ring-wrap {
+      position: relative;
+      width: 112px;
+      height: 112px;
+      flex-shrink: 0;
+    }
+    .ring-center {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+    }
+    .ring-val {
+      font-size: 30px;
+      font-weight: 800;
+      line-height: 1;
+      letter-spacing: -0.03em;
+    }
+    .ring-unit {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-3);
+      margin-top: 3px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+    .hero-info {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      align-items: flex-start;
+    }
+    .hero-advice {
+      margin-top: 14px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border);
+      font-size: 14px;
+      color: var(--text-2);
+      line-height: 1.5;
+    }
+    .zones-jump {
+      width: 100%;
+      margin-top: 12px;
+      padding: 10px 14px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border);
+      background: var(--bg-elev-2);
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      cursor: pointer;
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 600;
+    }
+    .z-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex-shrink: 0; }
+
+    /* 3 KPI Grid */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+    }
+    .kpi {
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 12px 10px;
+      box-shadow: var(--shadow);
+      min-width: 0;
+    }
+    .kpi-val {
+      font-size: 22px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      margin-top: 4px;
+      line-height: 1.15;
+    }
+    .kpi-unit { font-size: 12px; font-weight: 600; color: var(--text-3); margin-left: 2px; }
+    .kpi-sub { font-size: 11px; color: var(--text-3); margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    /* Segmented control */
+    .seg {
+      display: grid;
+      gap: 4px;
+      padding: 4px;
+      border-radius: 14px;
+      background: var(--fill);
+      border: 1px solid var(--border);
+    }
+    .seg button {
+      min-height: 36px;
+      border: none;
+      border-radius: 10px;
+      background: transparent;
+      color: var(--text-2);
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      padding: 4px 6px;
+    }
+    .seg button.active {
+      background: var(--fill-primary);
+      color: var(--text-on-primary);
+      font-weight: 700;
+    }
+
+    /* Filter chips */
+    .chips {
+      display: flex;
+      gap: 6px;
+      overflow-x: auto;
+      padding-bottom: 2px;
+      scrollbar-width: none;
+    }
+    .chips::-webkit-scrollbar { display: none; }
+    .chip {
+      flex-shrink: 0;
+      min-height: 34px;
+      padding: 0 13px;
+      border-radius: var(--radius-pill);
+      border: 1px solid var(--border-strong);
+      background: var(--bg-elev);
+      color: var(--text-2);
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .chip.active {
+      background: var(--fill-primary);
+      color: var(--text-on-primary);
+      border-color: transparent;
+    }
+
+    /* Zone cards */
+    .zone-card {
+      border-left-width: 7px;
+      border-left-style: solid;
+    }
+    .zone-bpm {
+      font-size: 34px;
+      font-weight: 800;
+      letter-spacing: -0.03em;
+      line-height: 1.15;
+      margin: 4px 0 6px;
+    }
+    .zone-bpm span { font-size: 15px; font-weight: 600; color: var(--text-2); }
+
+    /* Marks grid */
+    .marks-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px 12px;
+      margin-top: 10px;
+    }
+    .mark-item {
+      padding-top: 10px;
+      border-top: 1px solid var(--border);
+    }
+    .mark-val { font-size: 17px; font-weight: 750; margin-top: 2px; }
+
+    /* Session items */
+    .sess-item {
+      padding: 12px;
+      border-radius: var(--radius-md);
+      background: var(--bg-elev-2);
+      border: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    /* Charts */
+    .chart-box { width: 100%; overflow: hidden; margin-top: 8px; }
+    .chart-box svg { width: 100%; height: auto; display: block; touch-action: pan-y; }
+    .chart-tip {
+      min-height: 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 12px;
+      color: var(--text-2);
+      margin-top: 4px;
+    }
+
+    /* Tables */
+    .tbl {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+    .tbl th, .tbl td {
+      padding: 8px 6px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+    }
+    .tbl th { color: var(--text-3); font-weight: 600; font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; }
+    .tbl td.r, .tbl th.r { text-align: right; }
+    .tbl tr:last-child td { border-bottom: none; }
+
+    /* Zone bars in session detail */
+    .bar-row { display: flex; flex-direction: column; gap: 4px; }
+    .bar-track { height: 10px; border-radius: 999px; background: var(--fill); overflow: hidden; }
+    .bar-fill { height: 100%; border-radius: 999px; background: var(--blue); }
+
+    /* HR Position Band */
+    .hr-band {
+      position: relative;
+      height: 36px;
+      border-radius: 10px;
+      overflow: hidden;
+      background: var(--fill);
+      margin: 6px 0;
+    }
+    .hr-seg { position: absolute; top: 0; bottom: 0; opacity: 0.36; }
+    .hr-mark { position: absolute; top: 0; bottom: 0; width: 0; border-left: 3px solid var(--text); }
+    .hr-mark.dotted { border-left-style: dotted; }
+
+    /* Detail view header */
+    .detail-head {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    /* Bottom Tab Bar */
+    .tabbar {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 40;
+      background: var(--bg-glass);
+      backdrop-filter: saturate(180%) blur(22px);
+      -webkit-backdrop-filter: saturate(180%) blur(22px);
+      border-top: 1px solid var(--border);
+      padding: 6px 6px calc(6px + var(--safe-bottom));
+    }
+    .tabbar.hidden { display: none; }
+    .tabbar-inner {
+      max-width: 680px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 2px;
+    }
+    .tab-btn {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      min-height: 50px;
+      border: none;
+      background: transparent;
+      color: var(--text-3);
+      font-family: inherit;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      border-radius: 12px;
+      padding: 4px 2px;
+    }
+    .tab-btn svg { width: 22px; height: 22px; }
+    .tab-btn.active { color: var(--blue); }
+
+    .loading {
+      text-align: center;
+      padding: 60px 20px;
+      color: var(--text-2);
+    }
+    .err-box {
+      padding: 16px;
+      border-radius: var(--radius-md);
+      background: rgba(220, 38, 38, 0.14);
+      border: 1px solid rgba(220, 38, 38, 0.4);
+      color: var(--text);
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <h1 class="app-title"><span class="app-dot"></span>HRV Botty</h1>
+      <span id="updatedBadge" class="updated-badge nums">Chargement…</span>
+    </div>
+  </header>
+
+  <main id="app">
+    <div class="loading">Chargement des données Garmin &amp; ERGON…</div>
+  </main>
+
+  <nav id="tabbar" class="tabbar" aria-label="Navigation principale">
+    <div class="tabbar-inner" id="tabbarInner"></div>
+  </nav>
+
+  <script>
+  (function () {
+    "use strict";
+
+    var C_BLUE = "#2563EB";
+    var C_GREEN = "#16A34A";
+    var C_AMBER = "#D97706";
+    var C_RED = "#DC2626";
+    var HIST_PAGE = 10;
+
+    var FITNESS = {
+      runLthr: "173 bpm",
+      runMaxHr: "198 bpm",
+      runThresholdPace: "4:08 /km",
+      runFtp: "435 W",
+      rideFtp: "217 W",
+      runVo2Max: "60 ml/kg/min",
+      runVo2MaxNote: "Garmin (14 déc.)",
+      rhrBaseline: "49–50 bpm"
+    };
+
+    var UPCOMING_WATCH = {
+      "2026-12-23": "2×25 min d'AMRAP full body à RPE 6–7 : si la VFC reste basse demain matin, privilégier Zone 1–2 et calmer la cadence.",
+      "2026-12-24": "Grosse charge nerveuse et métabolique : adaptation possible sur les 2 conditionings for time si forme Jaune/Rouge.",
+      "2026-12-25": "Journée clé pour recharger la VFC avant le test du samedi.",
+      "2026-12-26": "Séance la plus exigeante de la semaine (RPE 10) : nécessite idéalement un feu Vert le matin, sinon à reporter.",
+      "2026-12-27": "Compatible même avec une VFC modérée en restant strictement en Zone 1 Bleu / bas de Zone 2."
+    };
+
+    var WEEKDAYS = ["Dimanche", "Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi"];
+    var WD_SHORT = ["Dim.", "Lun.", "Mar.", "Mer.", "Jeu.", "Ven.", "Sam."];
+    var MONTHS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
+    var SHORT_MONTHS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
+    var SLEEP_Q = { 1: "excellent (Q1)", 2: "bon (Q2)", 3: "moyen (Q3)", 4: "faible (Q4)" };
+    var SPORT = {
+      Run: "Course",
+      VirtualRun: "Course (tapis)",
+      WeightTraining: "Musculation",
+      Workout: "Cardio / entraînement",
+      Ride: "Vélo",
+      VirtualRide: "Vélo d'intérieur",
+      Rowing: "Rameur",
+      Walk: "Marche",
+      Hike: "Randonnée",
+      Swim: "Natation",
+      Tennis: "Tennis",
+      Other: "Autre"
+    };
+
+    var state = {
+      days: [],
+      sessions: [],
+      exact: {},
+      planned: {},
+      byDay: {},
+      plannedDates: [],
+      weeks: [],
+      updatedAt: "",
+      tab: "jour",
+      selectedDate: "",
+      trendPeriod: "30",
+      histPeriod: "all",
+      histFilter: "all",
+      histPage: 0,
+      ergonWeek: "S3",
+      detail: null, // null | { kind: "session", id: string } | { kind: "recovery", date: string }
+      savedScrollY: 0
+    };
+
+    function esc(s) {
+      return String(s == null ? "" : s)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function parts(iso) {
+      var p = iso.split("-").map(Number);
+      return { y: p[0], m: p[1] - 1, day: p[2], wd: new Date(Date.UTC(p[0], p[1] - 1, p[2])).getUTCDay() };
+    }
+    function fullDate(iso) {
+      var p = parts(iso);
+      return WEEKDAYS[p.wd] + " " + p.day + " " + MONTHS[p.m] + " " + p.y;
+    }
+    function shortDate(iso) {
+      var p = parts(iso);
+      return p.day + " " + SHORT_MONTHS[p.m];
+    }
+    function dayLabel(iso) {
+      var p = parts(iso);
+      return WD_SHORT[p.wd] + " " + p.day + " " + SHORT_MONTHS[p.m];
+    }
+    function num(v, digits) {
+      return Number(v).toFixed(digits).replace(".", ",");
+    }
+    function signed(v, digits) {
+      return (v >= 0 ? "+" : "−") + num(Math.abs(v), digits == null ? 2 : digits);
+    }
+    function dur(sec) {
+      var m = Math.round(sec / 60);
+      if (m < 60) return m + " min";
+      return Math.floor(m / 60) + "h" + String(m % 60).padStart(2, "0");
+    }
+    function mmss(sec) {
+      return Math.floor(sec / 60) + "m" + String(Math.round(sec % 60)).padStart(2, "0") + "s";
+    }
+    function sleepText(sec) {
+      var m = Math.round(sec / 60);
+      return Math.floor(m / 60) + "h" + String(m % 60).padStart(2, "0");
+    }
+    function paceText(s) {
+      if (!s.pa || s.pa <= 0) return null;
+      if (s.ty === "Run" || s.ty === "VirtualRun") {
+        var sec = Math.round(1000 / s.pa);
+        return Math.floor(sec / 60) + ":" + String(sec % 60).padStart(2, "0") + " /km";
+      }
+      if (s.ty === "Swim") {
+        var s2 = Math.round(100 / s.pa);
+        return Math.floor(s2 / 60) + ":" + String(s2 % 60).padStart(2, "0") + " /100 m";
+      }
+      return null;
+    }
+
+    function hexAlpha(hex, a) {
+      var h = hex.replace("#", "");
+      var r = parseInt(h.slice(0, 2), 16);
+      var g = parseInt(h.slice(2, 4), 16);
+      var b = parseInt(h.slice(4, 6), 16);
+      return "rgba(" + r + "," + g + "," + b + "," + a + ")";
+    }
+
+    function recColor(r) {
+      if (r === undefined || r === null) return "#6E7B91";
+      return r > 80 ? C_GREEN : r > 40 ? C_AMBER : C_RED;
+    }
+    function recoveryInfo(day) {
+      if (day.r === undefined) return { label: "Sans VFC", short: "Sans VFC", color: "#6E7B91" };
+      if (day.r > 80) return { label: "Vert — Feu vert", short: "Feu vert", color: C_GREEN };
+      if (day.r > 40) return { label: "Jaune / Ambre — Adapter", short: "Adapter", color: C_AMBER };
+      return { label: "Rouge — Récupération", short: "Récupération", color: C_RED };
+    }
+
+    function zonesFor(shift) {
+      var sh = shift || 0;
+      var blueMin = 115 + sh;
+      var blueMax = 138 + sh;
+      var greenMax = 162 + sh;
+      return {
+        blueMin: blueMin,
+        blueMax: blueMax,
+        greenMax: greenMax,
+        blue: blueMin + "–" + blueMax,
+        green: (blueMax + 1) + "–" + greenMax,
+        red: "≥ " + (greenMax + 1),
+        shiftShort: sh === 0 ? "0 bpm (base)" : (sh > 0 ? "+" : "−") + Math.abs(sh) + " bpm"
+      };
+    }
+
+    function zoneName(hr, z) {
+      return hr <= z.blueMax ? "Bleu" : hr <= z.greenMax ? "Vert" : "Rouge";
+    }
+
+    function sessionsOf(iso) { return state.byDay[iso] || []; }
+    function plannedOf(iso) { return state.planned[iso] || []; }
+
+    function totals(list) {
+      var primary = list.filter(function (s) { return !s.dup; });
+      var mv = 0, load = 0, cal = 0, hrNum = 0, hrDen = 0, maxHr = 0;
+      for (var i = 0; i < primary.length; i++) {
+        var s = primary[i];
+        mv += s.mv || 0;
+        load += s.load || 0;
+        cal += s.cal || 0;
+        if (s.ah !== undefined) {
+          var w = s.mv || 1;
+          hrNum += s.ah * w;
+          hrDen += w;
+        }
+        if (s.mh !== undefined && s.mh > maxHr) maxHr = s.mh;
+      }
+      return {
+        primary: primary,
+        dups: list.length - primary.length,
+        mv: mv,
+        load: load,
+        cal: cal,
+        avgHr: hrDen ? Math.round(hrNum / hrDen) : undefined,
+        maxHr: maxHr || undefined
+      };
+    }
+
+    function verdict(day) {
+      var all = sessionsOf(day.d);
+      if (!all.length) {
+        return {
+          label: "Repos",
+          color: "#6E7B91",
+          detail: day.r === undefined
+            ? "Aucune séance enregistrée ce jour."
+            : day.r <= 40
+              ? "Journée sans séance, cohérente avec une récupération Rouge."
+              : "Journée de repos (aucune séance enregistrée)."
+        };
+      }
+      var t = totals(all);
+      var z = zonesFor(day.sh);
+      var n = t.primary.length;
+      var prefix = (n > 1
+        ? n + " séances (" + dur(t.mv) + ", charge " + t.load + (t.cal ? ", " + t.cal + " kcal" : "") + ")"
+        : t.primary[0].n + " (" + dur(t.mv) + (t.load ? ", charge " + t.load : "") + ")") +
+        (t.dups ? " · " + t.dups + " doublon écarté du cumul" : "") + ". ";
+      if (t.avgHr === undefined) {
+        return { label: "Sans FC", color: "#6E7B91", detail: prefix + "Aucune fréquence cardiaque enregistrée : impossible de vérifier les zones du jour." };
+      }
+      var hrLine = "FC moyenne pondérée " + t.avgHr + " bpm (zone " + zoneName(t.avgHr, z) + ")" +
+        (t.maxHr ? ", pic " + t.maxHr + " bpm (zone " + zoneName(t.maxHr, z) + ")." : ".");
+      if (day.r === undefined) return { label: "Zones de base", color: C_BLUE, detail: prefix + hrLine + " Sans VFC le matin, les zones de base servent de repère." };
+      if (day.r > 80) return { label: "Respecté", color: C_GREEN, detail: prefix + hrLine + " Récupération Verte : les trois zones étaient ouvertes." };
+      if (day.r > 40) {
+        if (t.avgHr > z.greenMax) return { label: "Au-dessus", color: C_AMBER, detail: prefix + hrLine + " Moyenne en Zone 3 Rouge alors que la forme Jaune invitait à modérer l'intensité." };
+        if (t.maxHr && t.maxHr > z.greenMax) return { label: "Pics en Rouge", color: C_AMBER, detail: prefix + hrLine + " Moyenne maîtrisée en forme Jaune, mais pics en Zone 3 Rouge (≥ " + (z.greenMax + 1) + " bpm)." };
+        return { label: "Respecté", color: C_GREEN, detail: prefix + hrLine + " Intensité maîtrisée pour une journée Jaune." };
+      }
+      if (t.avgHr > z.blueMax) return { label: "Trop intense", color: C_RED, detail: prefix + hrLine + " Moyenne au-dessus de la Zone 1 Bleu (≤ " + z.blueMax + " bpm) malgré une récupération Rouge." };
+      if (t.maxHr && t.maxHr > z.blueMax) return { label: "Respecté, avec pics", color: C_AMBER, detail: prefix + hrLine + " Moyenne bien en Zone 1 Bleu pour une journée Rouge, avec un passage au-dessus de " + z.blueMax + " bpm." };
+      return { label: "Respecté", color: C_GREEN, detail: prefix + hrLine + " Séance restée en Zone 1 Bleu comme recommandé en forme Rouge." };
+    }
+
+    function advice(day) {
+      var z = zonesFor(day.sh);
+      var bits = [];
+      if (day.r === undefined) {
+        bits.push(day.hrv === undefined
+          ? "Pas de VFC enregistrée cette nuit : pas de score de récupération, zones de base affichées à titre de repère."
+          : "Première nuit disponible sans fenêtre de référence antérieure : pas de score de récupération.");
+      } else {
+        bits.push(
+          "Récupération à " + day.r + " % (" + recoveryInfo(day).label + "). VFC à " + day.hrv + " ms (" +
+          signed(day.z || 0, 2) + " SD vs " +
+          (day.fb ? "moy. de secours sur " + day.cnt + " dernières nuits valides" : "moy. 10 j") +
+          " à " + num(day.m || 0, 1) + " ms" + (day.fb ? "" : ", n = " + day.cnt) +
+          "), fourchette initiale " + day.lo + "–" + day.hi + " %."
+        );
+        if (day.r > 80) bits.push("Feu vert sur l'intensité : Zone 2 Vert (" + z.green + " bpm) et Zone 3 Rouge (" + z.red + " bpm) disponibles.");
+        else if (day.r > 40) bits.push("Journée à adapter : privilégie la Zone 1 Bleu (" + z.blue + " bpm) et limite la Zone 3 Rouge (" + z.red + " bpm).");
+        else bits.push("Priorité à la récupération : reste en Zone 1 Bleu (" + z.blue + " bpm) et évite la Zone 3 Rouge (" + z.red + " bpm).");
+      }
+      if (day.rhrBad) bits.push("FC au repos aberrante (" + day.rhrBad + " bpm) écartée du calcul.");
+      return bits.join(" ");
+    }
+
+    function pillHtml(text, color, solid, wrap) {
+      var bg = solid ? color : hexAlpha(color, 0.16);
+      var fg = solid ? "#FFFFFF" : color;
+      return '<span class="pill' + (wrap ? ' pill-wrap' : '') + '" style="background:' + bg + ';color:' + fg + '">' + esc(text) + '</span>';
+    }
+
+    function getCurrentDay() {
+      for (var i = 0; i < state.days.length; i++) {
+        if (state.days[i].d === state.selectedDate) return { day: state.days[i], idx: i };
+      }
+      return { day: state.days[0], idx: 0 };
+    }
+
+    function slicePeriod(period) {
+      if (period === "all") return state.days.slice();
+      var n = parseInt(period, 10);
+      return state.days.slice(0, n);
+    }
+
+    /* ==================== TAB ICONS ==================== */
+    var TABS = [
+      { id: "jour", label: "Jour", icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>' },
+      { id: "zones", label: "Zones", icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>' },
+      { id: "tendances", label: "Tendances", icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg>' },
+      { id: "historique", label: "Historique", icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>' },
+      { id: "ergon", label: "ERGON", icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 6.5h11M6.5 17.5h11M4 10h2v4H4zM18 10h2v4h-2zM6 12h12"/></svg>' }
+    ];
+
+    function renderTabbar() {
+      var bar = document.getElementById("tabbar");
+      var inner = document.getElementById("tabbarInner");
+      if (state.detail) {
+        bar.classList.add("hidden");
+        return;
+      }
+      bar.classList.remove("hidden");
+      inner.innerHTML = TABS.map(function (t) {
+        var act = state.tab === t.id ? " active" : "";
+        return '<button type="button" class="tab-btn' + act + '" data-tab="' + t.id + '">' + t.icon + '<span>' + t.label + '</span></button>';
+      }).join("");
+    }
+
+    /* ==================== TAB 1: JOUR ==================== */
+    function renderJour() {
+      var cur = getCurrentDay();
+      var d = cur.day;
+      var idx = cur.idx;
+      var isToday = idx === 0;
+      var rc = recoveryInfo(d);
+      var z = zonesFor(d.sh);
+      var v = verdict(d);
+      var daySess = sessionsOf(d.d);
+      var dayPlan = plannedOf(d.d);
+
+      // SVG radial ring
+      var R = 46;
+      var C = 2 * Math.PI * R;
+      var pct = d.r !== undefined ? Math.max(0, Math.min(100, d.r)) : 0;
+      var dash = C * (1 - pct / 100);
+
+      var dateOptions = state.days.map(function (item) {
+        var sel = item.d === d.d ? " selected" : "";
+        var scTxt = item.r !== undefined ? " · " + item.r + " %" : " · sans VFC";
+        return '<option value="' + item.d + '"' + sel + '>' + esc(dayLabel(item.d) + scTxt) + '</option>';
+      }).join("");
+
+      var deltaTxt = "";
+      if (d.hrv !== undefined && d.m !== undefined) {
+        var diff = d.hrv - d.m;
+        deltaTxt = "VFC " + signed(diff, 1) + " ms (" + signed(d.z || 0, 2) + " SD)" + (d.fb ? " · réf. 60 j" : " · réf. 10 j");
+      } else {
+        deltaTxt = "Pas de mesure VFC cette nuit";
+      }
+
+      var planHtml = "";
+      if (!dayPlan.length) {
+        planHtml = '<div class="sub" style="margin-top:8px">' +
+          (d.d < state.plannedDates[0] ? "Aucune séance ERGON programmée avant le 7 déc. 2026." : "Aucune séance ERGON ce jour.") +
+          '</div>';
+      } else {
+        planHtml = dayPlan.map(function (p, i) {
+          return '<div style="margin-top:10px;' + (i ? 'padding-top:10px;border-top:1px solid var(--border);' : '') + '">' +
+            '<div class="h3">' + esc(p.title) + '</div>' +
+            '<div class="row wrap" style="margin-top:5px">' +
+              '<span class="sub">' + esc(p.type + (p.dur !== "—" ? " · " + p.dur : "")) + '</span>' +
+              (p.skipped ? pillHtml("Skipped", C_AMBER, false) : "") +
+            '</div>' +
+            (p.sum ? '<div style="margin-top:8px;font-size:14px;line-height:1.5">' + esc(p.sum) + '</div>' : '') +
+          '</div>';
+        }).join("");
+      }
+
+      var sessHtml = "";
+      if (daySess.length) {
+        sessHtml = '<div class="stack" style="margin-top:12px">' + daySess.map(function (s) {
+          var meta = [];
+          if (s.mv) meta.push(dur(s.mv));
+          if (s.km && s.km > 0) meta.push(num(s.km, 2) + " km");
+          if (s.ah !== undefined) meta.push("FC moy " + s.ah + " bpm" + (s.mh ? " (max " + s.mh + ")" : ""));
+          if (s.load) meta.push("Charge " + s.load);
+          if (s.cal) meta.push(s.cal + " kcal");
+          return '<div class="sess-item">' +
+            '<div class="between">' +
+              '<div>' +
+                '<div class="cap">' + esc((SPORT[s.ty] || s.ty) + " · " + s.t) + (s.dup ? " · doublon" : "") + '</div>' +
+                '<div style="font-weight:700;font-size:15px;margin-top:2px">' + esc(s.n) + '</div>' +
+              '</div>' +
+            '</div>' +
+            (meta.length ? '<div class="sub nums" style="font-size:13px">' + esc(meta.join(" · ")) + '</div>' : '') +
+            '<button type="button" class="btn btn-sm" data-open-sess="' + esc(s.id) + '" style="align-self:flex-start">🔍 Voir les zones &amp; métriques</button>' +
+          '</div>';
+        }).join("") + '</div>';
+      }
+
+      return '<div class="stack">' +
+        '<div class="date-bar">' +
+          '<button type="button" class="btn btn-icon" id="prevDayBtn" aria-label="Jour précédent"' + (idx >= state.days.length - 1 ? " disabled" : "") + '>‹</button>' +
+          '<select id="dateSelect" class="date-select nums" aria-label="Choisir une date">' + dateOptions + '</select>' +
+          '<button type="button" class="btn btn-icon" id="nextDayBtn" aria-label="Jour suivant"' + (idx <= 0 ? " disabled" : "") + '>›</button>' +
+          (!isToday ? '<button type="button" class="btn btn-sm btn-primary" id="todayBtn">Aujourd\'hui</button>' : '') +
+        '</div>' +
+
+        '<section class="card">' +
+          '<div class="between" style="margin-bottom:12px">' +
+            '<div class="eyebrow">' + esc(fullDate(d.d)) + '</div>' +
+            '<span class="cap nums">Décalage : ' + esc(z.shiftShort) + '</span>' +
+          '</div>' +
+          '<div class="hero-top">' +
+            '<div class="ring-wrap">' +
+              '<svg viewBox="0 0 112 112" width="112" height="112">' +
+                '<circle cx="56" cy="56" r="' + R + '" fill="none" stroke="var(--fill)" stroke-width="10"/>' +
+                '<circle cx="56" cy="56" r="' + R + '" fill="none" stroke="' + rc.color + '" stroke-width="10" stroke-linecap="round" stroke-dasharray="' + C.toFixed(1) + '" stroke-dashoffset="' + dash.toFixed(1) + '" transform="rotate(-90 56 56)"/>' +
+              '</svg>' +
+              '<div class="ring-center">' +
+                '<div class="ring-val nums" style="color:' + rc.color + '">' + (d.r !== undefined ? d.r + "%" : "—") + '</div>' +
+                '<div class="ring-unit">Récup</div>' +
+              '</div>' +
+            '</div>' +
+            '<div class="hero-info">' +
+              pillHtml(rc.label, rc.color, false) +
+              '<div class="sub nums" style="font-size:13px">' + esc(deltaTxt) + '</div>' +
+              '<button type="button" class="btn btn-sm" id="openRecBtn"><span style="font-size:16px;line-height:1">+</span> Détail calcul</button>' +
+            '</div>' +
+          '</div>' +
+          '<div class="hero-advice">' + esc(advice(d)) + '</div>' +
+          '<button type="button" class="zones-jump nums" data-go-tab="zones">' +
+            '<span class="row wrap" style="gap:10px">' +
+              '<span class="row" style="gap:5px"><span class="z-dot" style="background:' + C_BLUE + '"></span>' + esc(z.blue) + '</span>' +
+              '<span class="row" style="gap:5px"><span class="z-dot" style="background:' + C_GREEN + '"></span>' + esc(z.green) + '</span>' +
+              '<span class="row" style="gap:5px"><span class="z-dot" style="background:' + C_RED + '"></span>' + esc(z.red) + '</span>' +
+            '</span>' +
+            '<span style="color:var(--text-3);font-size:18px">›</span>' +
+          '</button>' +
+        '</section>' +
+
+        '<section class="kpi-grid">' +
+          '<div class="kpi">' +
+            '<div class="eyebrow">VFC</div>' +
+            '<div class="kpi-val nums">' + (d.hrv !== undefined ? esc(d.hrv) + '<span class="kpi-unit">ms</span>' : '—') + '</div>' +
+            '<div class="kpi-sub nums">' + (d.m !== undefined ? 'réf. ' + num(d.m, 1) + ' ms' : 'sans réf.') + '</div>' +
+          '</div>' +
+          '<div class="kpi">' +
+            '<div class="eyebrow">FC repos</div>' +
+            '<div class="kpi-val nums">' + (d.rhr !== undefined ? esc(d.rhr) + '<span class="kpi-unit">bpm</span>' : '—') + '</div>' +
+            '<div class="kpi-sub nums">réf. 49–50</div>' +
+          '</div>' +
+          '<div class="kpi">' +
+            '<div class="eyebrow">Sommeil</div>' +
+            '<div class="kpi-val nums">' + (d.ss !== undefined ? esc(sleepText(d.ss)) : '—') + '</div>' +
+            '<div class="kpi-sub nums">' + (d.sc !== undefined ? 'Score ' + d.sc : 'Non enregistré') + '</div>' +
+          '</div>' +
+        '</section>' +
+
+        '<section class="card">' +
+          '<div class="between">' +
+            '<div class="eyebrow">' + (dayPlan.length > 1 ? "Séances prévues (ERGON)" : "Séance prévue (ERGON)") + '</div>' +
+            (dayPlan.length ? pillHtml(dayPlan[0].w, C_BLUE, false) : "") +
+          '</div>' +
+          planHtml +
+        '</section>' +
+
+        '<section class="card">' +
+          '<div class="between">' +
+            '<div class="eyebrow">Bilan du soir</div>' +
+            pillHtml(v.label, v.color, false) +
+          '</div>' +
+          '<div class="sub" style="margin-top:8px;line-height:1.5">' + esc(v.detail) + '</div>' +
+          sessHtml +
+        '</section>' +
+      '</div>';
+    }
+
+    /* ==================== TAB 2: ZONES ==================== */
+    function renderZones() {
+      var d = getCurrentDay().day;
+      var z = zonesFor(d.sh);
+      var r = d.r;
+
+      var blueTip = r === undefined ? "Base aérobie (repère)" : r > 80 ? "Échauffement & récup active" : r > 40 ? "Consigne : zone prioritaire aujourd'hui" : "Consigne : rester strictement ici";
+      var greenTip = r === undefined ? "Endurance active (repère)" : r > 80 ? "Consigne : feu vert — ouvert" : r > 40 ? "Consigne : autorisé avec modération" : "Consigne : éviter aujourd'hui";
+      var redTip = r === undefined ? "Haute intensité (repère)" : r > 80 ? "Consigne : feu vert — ouvert" : r > 40 ? "Consigne : limiter les pics" : "Consigne : à éviter";
+
+      var list = [
+        { name: "Zone 1 — Bleu", range: z.blue, role: "Récupération active, endurance fondamentale, capillarisation", tip: blueTip, color: C_BLUE },
+        { name: "Zone 2 — Vert", range: z.green, role: "Conditioning aérobie, tempo, seuil aérobie soutenu", tip: greenTip, color: C_GREEN },
+        { name: "Zone 3 — Rouge", range: z.red, role: "Seuil anaérobie, intervalles intenses, stimuli course", tip: redTip, color: C_RED }
+      ];
+
+      var latest = state.days[0];
+      var marks = [
+        ["VO2 max (Garmin)", FITNESS.runVo2Max, FITNESS.runVo2MaxNote],
+        ["LTHR Course", FITNESS.runLthr, "Seuil lactique"],
+        ["FC max", FITNESS.runMaxHr, ""],
+        ["Allure seuil", FITNESS.runThresholdPace, "Course à pied"],
+        ["FTP Course", FITNESS.runFtp, "Puissance seuil"],
+        ["FTP Vélo", FITNESS.rideFtp, "BikeErg / Vélo"],
+        ["FC repos réf.", FITNESS.rhrBaseline, "Ligne de base"],
+        ["Fitness / Fatigue", num(latest.ctl || 0, 1) + " / " + num(latest.atl || 0, 1), "CTL / ATL au " + shortDate(latest.d)]
+      ];
+
+      return '<div class="stack">' +
+        '<div class="between wrap">' +
+          '<button type="button" class="btn btn-sm" data-go-tab="jour">' + esc(dayLabel(d.d) + (r !== undefined ? " · " + r + " %" : " · sans score")) + ' ›</button>' +
+          '<span class="pill nums" style="background:var(--fill);color:var(--text)">Ajustement : ' + esc(z.shiftShort) + '</span>' +
+        '</div>' +
+
+        list.map(function (item) {
+          return '<section class="card zone-card" style="border-left-color:' + item.color + ';background:' + hexAlpha(item.color, 0.08) + '">' +
+            '<div class="h3">' + esc(item.name) + '</div>' +
+            '<div class="zone-bpm nums">' + esc(item.range) + ' <span>bpm</span></div>' +
+            '<div class="sub" style="margin-bottom:10px">' + esc(item.role) + '</div>' +
+            pillHtml(item.tip, item.color, true, true) +
+          '</section>';
+        }).join("") +
+
+        '<section class="card">' +
+          '<div class="eyebrow">Seuils &amp; repères physiologiques</div>' +
+          '<div class="marks-grid">' +
+            marks.map(function (m) {
+              return '<div class="mark-item">' +
+                '<div class="cap">' + esc(m[0]) + '</div>' +
+                '<div class="mark-val nums">' + esc(m[1]) + '</div>' +
+                (m[2] ? '<div class="cap">' + esc(m[2]) + '</div>' : '') +
+              '</div>';
+            }).join("") +
+          '</div>' +
+        '</section>' +
+
+        '<section class="card">' +
+          '<div class="eyebrow">Méthode de calcul</div>' +
+          '<div class="sub" style="margin-top:8px;line-height:1.55">' +
+            'Chaque matin, la VFC nocturne est comparée à la moyenne glissante des 10 nuits précédentes (ou aux 10 dernières nuits valides sur 60 jours en secours si moins de 5 nuits sont disponibles sur 10 jours, écart-type plancher 3,0 ms). ' +
+            'L\'écart bilatéral |z| fixe la fourchette initiale, affinée par 5 facteurs secondaires (score et durée de sommeil, charge de la veille, FC repos, fraîcheur TSB). ' +
+            'Le score final (0–100 %) décale les 3 zones de base (Bleu 115–138, Vert 139–162, Rouge ≥ 163 bpm) entre −5 bpm et +4 bpm.' +
+          '</div>' +
+        '</section>' +
+      '</div>';
+    }
+
+    /* ==================== TAB 3: TENDANCES ==================== */
+    function buildLineChart(opts) {
+      // opts: { id, title, unit, color, points: [{d, v, ref?}], refLabel, yMin, yMax, guides: [{y, color, label}] }
+      var pts = opts.points.filter(function (p) { return p.v !== undefined && p.v !== null; });
+      if (pts.length < 2) {
+        return '<section class="card"><div class="eyebrow">' + esc(opts.title) + '</div><div class="sub" style="margin-top:8px">Pas assez de mesures sur cette période.</div></section>';
+      }
+      var W = 600, H = 185, padL = 36, padR = 12, padT = 14, padB = 26;
+      var plotW = W - padL - padR;
+      var plotH = H - padT - padB;
+
+      var vals = pts.map(function (p) { return p.v; });
+      var refs = pts.filter(function (p) { return p.ref !== undefined; }).map(function (p) { return p.ref; });
+      var allV = vals.concat(refs);
+      var minV = opts.yMin !== undefined ? opts.yMin : Math.floor(Math.min.apply(null, allV) - 2);
+      var maxV = opts.yMax !== undefined ? opts.yMax : Math.ceil(Math.max.apply(null, allV) + 2);
+      if (maxV <= minV) maxV = minV + 10;
+
+      function xOf(i) { return padL + (i / (pts.length - 1)) * plotW; }
+      function yOf(v) { return padT + (1 - (v - minV) / (maxV - minV)) * plotH; }
+
+      var pathD = pts.map(function (p, i) {
+        return (i === 0 ? "M" : "L") + xOf(i).toFixed(1) + "," + yOf(p.v).toFixed(1);
+      }).join(" ");
+
+      var areaD = pathD + " L" + xOf(pts.length - 1).toFixed(1) + "," + (padT + plotH).toFixed(1) +
+        " L" + xOf(0).toFixed(1) + "," + (padT + plotH).toFixed(1) + " Z";
+
+      var refPath = "";
+      var refStarted = false;
+      for (var i = 0; i < pts.length; i++) {
+        if (pts[i].ref !== undefined) {
+          refPath += (refStarted ? " L" : "M") + xOf(i).toFixed(1) + "," + yOf(pts[i].ref).toFixed(1);
+          refStarted = true;
+        }
+      }
+
+      var yTicks = [minV, Math.round((minV + maxV) / 2), maxV];
+      var gridSvg = yTicks.map(function (tv) {
+        var yy = yOf(tv).toFixed(1);
+        return '<line x1="' + padL + '" y1="' + yy + '" x2="' + (W - padR) + '" y2="' + yy + '" stroke="var(--border)" stroke-width="1"/>' +
+          '<text x="' + (padL - 6) + '" y="' + (Number(yy) + 4) + '" text-anchor="end" fill="var(--text-3)" font-size="11">' + tv + '</text>';
+      }).join("");
+
+      var guidesSvg = (opts.guides || []).map(function (g) {
+        var yy = yOf(g.y).toFixed(1);
+        return '<line x1="' + padL + '" y1="' + yy + '" x2="' + (W - padR) + '" y2="' + yy + '" stroke="' + g.color + '" stroke-dasharray="4 4" stroke-opacity="0.55" stroke-width="1.2"/>';
+      }).join("");
+
+      var firstD = shortDate(pts[0].d);
+      var midD = shortDate(pts[Math.floor(pts.length / 2)].d);
+      var lastD = shortDate(pts[pts.length - 1].d);
+
+      var minVal = Math.min.apply(null, vals);
+      var maxVal = Math.max.apply(null, vals);
+      var lastVal = pts[pts.length - 1].v;
+      var gradId = "grad_" + opts.id;
+
+      // Store points data on chart element via JSON attribute for tap inspection
+      var slimPts = pts.map(function (p) { return [p.d, p.v, p.ref !== undefined ? p.ref : null]; });
+
+      return '<section class="card">' +
+        '<div class="between wrap">' +
+          '<div class="eyebrow">' + esc(opts.title) + '</div>' +
+          '<div class="cap nums">Min ' + num(minVal, opts.dec || 0) + ' · Max ' + num(maxVal, opts.dec || 0) + ' · Dernier <strong style="color:var(--text)">' + num(lastVal, opts.dec || 0) + ' ' + esc(opts.unit) + '</strong></div>' +
+        '</div>' +
+        '<div class="chart-tip nums" id="tip_' + opts.id + '">' +
+          '<span>Touche le graphique pour lire un point</span>' +
+          (opts.refLabel ? '<span style="color:var(--text-3)">--- ' + esc(opts.refLabel) + '</span>' : '') +
+        '</div>' +
+        '<div class="chart-box">' +
+          '<svg viewBox="0 0 ' + W + ' ' + H + '" class="interactive-chart" data-chart-id="' + opts.id + '" data-unit="' + esc(opts.unit) + '" data-dec="' + (opts.dec || 0) + '" data-pts=\'' + esc(JSON.stringify(slimPts)) + '\'>' +
+            '<defs><linearGradient id="' + gradId + '" x1="0" y1="0" x2="0" y2="1">' +
+              '<stop offset="0%" stop-color="' + opts.color + '" stop-opacity="0.28"/>' +
+              '<stop offset="100%" stop-color="' + opts.color + '" stop-opacity="0.01"/>' +
+            '</linearGradient></defs>' +
+            gridSvg +
+            guidesSvg +
+            '<path d="' + areaD + '" fill="url(#' + gradId + ')"/>' +
+            (refPath ? '<path d="' + refPath + '" fill="none" stroke="var(--text-3)" stroke-width="1.6" stroke-dasharray="5 4"/>' : '') +
+            '<path d="' + pathD + '" fill="none" stroke="' + opts.color + '" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>' +
+            '<circle cx="' + xOf(pts.length - 1).toFixed(1) + '" cy="' + yOf(lastVal).toFixed(1) + '" r="4.5" fill="' + opts.color + '" stroke="var(--bg-elev)" stroke-width="2"/>' +
+            '<line class="hover-line" x1="0" y1="' + padT + '" x2="0" y2="' + (padT + plotH) + '" stroke="var(--text-2)" stroke-dasharray="2 2" stroke-width="1.2" opacity="0"/>' +
+            '<circle class="hover-dot" cx="0" cy="0" r="5" fill="' + opts.color + '" stroke="var(--bg-elev)" stroke-width="2" opacity="0"/>' +
+            '<text x="' + padL + '" y="' + (H - 6) + '" fill="var(--text-3)" font-size="11">' + esc(firstD) + '</text>' +
+            '<text x="' + (padL + plotW / 2) + '" y="' + (H - 6) + '" text-anchor="middle" fill="var(--text-3)" font-size="11">' + esc(midD) + '</text>' +
+            '<text x="' + (W - padR) + '" y="' + (H - 6) + '" text-anchor="end" fill="var(--text-3)" font-size="11">' + esc(lastD) + '</text>' +
+          '</svg>' +
+        '</div>' +
+      '</section>';
+    }
+
+    function renderTendances() {
+      var list = slicePeriod(state.trendPeriod).reverse(); // chronological
+      var scored = list.filter(function (d) { return d.r !== undefined; });
+      var hrvs = list.filter(function (d) { return d.hrv !== undefined; });
+      var rhrs = list.filter(function (d) { return d.rhr !== undefined; });
+
+      var avgR = scored.length ? Math.round(scored.reduce(function (a, d) { return a + d.r; }, 0) / scored.length) : null;
+      var avgHrv = hrvs.length ? hrvs.reduce(function (a, d) { return a + d.hrv; }, 0) / hrvs.length : null;
+      var avgRhr = rhrs.length ? rhrs.reduce(function (a, d) { return a + d.rhr; }, 0) / rhrs.length : null;
+
+      var periods = [
+        ["14", "14 j"],
+        ["30", "30 j"],
+        ["90", "90 j"],
+        ["all", "6 mois"]
+      ];
+
+      return '<div class="stack">' +
+        '<div class="seg" style="grid-template-columns:repeat(4,1fr)">' +
+          periods.map(function (p) {
+            return '<button type="button" class="' + (state.trendPeriod === p[0] ? "active" : "") + '" data-trend-period="' + p[0] + '">' + p[1] + '</button>';
+          }).join("") +
+        '</div>' +
+
+        '<section class="kpi-grid">' +
+          '<div class="kpi">' +
+            '<div class="eyebrow">Récup moy.</div>' +
+            '<div class="kpi-val nums" style="color:' + recColor(avgR) + '">' + (avgR !== null ? avgR + '<span class="kpi-unit">%</span>' : '—') + '</div>' +
+            '<div class="kpi-sub nums">' + scored.length + ' nuits</div>' +
+          '</div>' +
+          '<div class="kpi">' +
+            '<div class="eyebrow">VFC moy.</div>' +
+            '<div class="kpi-val nums">' + (avgHrv !== null ? num(avgHrv, 1) + '<span class="kpi-unit">ms</span>' : '—') + '</div>' +
+            '<div class="kpi-sub nums">' + hrvs.length + ' mesures</div>' +
+          '</div>' +
+          '<div class="kpi">' +
+            '<div class="eyebrow">FC repos</div>' +
+            '<div class="kpi-val nums">' + (avgRhr !== null ? num(avgRhr, 1) + '<span class="kpi-unit">bpm</span>' : '—') + '</div>' +
+            '<div class="kpi-sub nums">' + rhrs.length + ' mesures</div>' +
+          '</div>' +
+        '</section>' +
+
+        buildLineChart({
+          id: "rec",
+          title: "Score de récupération (%)",
+          unit: "%",
+          color: C_GREEN,
+          yMin: 0,
+          yMax: 100,
+          points: list.map(function (d) { return { d: d.d, v: d.r }; }),
+          guides: [
+            { y: 80, color: C_GREEN, label: "80%" },
+            { y: 40, color: C_RED, label: "40%" }
+          ]
+        }) +
+
+        buildLineChart({
+          id: "hrv",
+          title: "VFC nocturne & moyenne 10 j (ms)",
+          unit: "ms",
+          dec: 1,
+          color: C_BLUE,
+          refLabel: "Moy. 10 j",
+          points: list.map(function (d) { return { d: d.d, v: d.hrv, ref: d.m }; })
+        }) +
+
+        buildLineChart({
+          id: "rhr",
+          title: "FC au repos (bpm)",
+          unit: "bpm",
+          color: C_AMBER,
+          points: list.map(function (d) { return { d: d.d, v: d.rhr }; }),
+          guides: [{ y: 49.5, color: C_BLUE, label: "Réf." }]
+        }) +
+      '</div>';
+    }
+
+    /* ==================== TAB 4: HISTORIQUE ==================== */
+    function renderHistorique() {
+      var list = slicePeriod(state.histPeriod).filter(function (d) {
+        if (state.histFilter === "green") return d.r !== undefined && d.r > 80;
+        if (state.histFilter === "amber") return d.r !== undefined && d.r > 40 && d.r <= 80;
+        if (state.histFilter === "red") return d.r !== undefined && d.r <= 40;
+        if (state.histFilter === "sess") return sessionsOf(d.d).length > 0;
+        return true;
+      });
+
+      var totalPages = Math.max(1, Math.ceil(list.length / HIST_PAGE));
+      if (state.histPage >= totalPages) state.histPage = totalPages - 1;
+      var start = state.histPage * HIST_PAGE;
+      var slice = list.slice(start, start + HIST_PAGE);
+
+      var periods = [["14", "14 j"], ["30", "30 j"], ["90", "90 j"], ["all", "6 mois"]];
+      var filters = [
+        ["all", "Tout"],
+        ["green", "Vert"],
+        ["amber", "Adapter"],
+        ["red", "Récup"],
+        ["sess", "Avec séance"]
+      ];
+
+      return '<div class="stack">' +
+        '<div class="seg" style="grid-template-columns:repeat(4,1fr)">' +
+          periods.map(function (p) {
+            return '<button type="button" class="' + (state.histPeriod === p[0] ? "active" : "") + '" data-hist-period="' + p[0] + '">' + p[1] + '</button>';
+          }).join("") +
+        '</div>' +
+
+        '<div class="chips">' +
+          filters.map(function (f) {
+            return '<button type="button" class="chip' + (state.histFilter === f[0] ? " active" : "") + '" data-hist-filter="' + f[0] + '">' + f[1] + '</button>';
+          }).join("") +
+        '</div>' +
+
+        '<div class="cap nums">' + list.length + ' jour' + (list.length > 1 ? 's' : '') + ' · Page ' + (state.histPage + 1) + ' / ' + totalPages + '</div>' +
+
+        (slice.length ? slice.map(function (d) {
+          var rc = recoveryInfo(d);
+          var sess = sessionsOf(d.d);
+          var v = verdict(d);
+          var firstSess = sess.filter(function (s) { return !s.dup; })[0] || sess[0];
+          return '<article class="card">' +
+            '<div class="between">' +
+              '<div style="font-weight:700;font-size:15px">' + esc(dayLabel(d.d)) + '</div>' +
+              pillHtml(d.r !== undefined ? d.r + " % · " + rc.short : "Sans VFC", rc.color, false) +
+            '</div>' +
+            '<div class="row wrap nums cap" style="margin-top:8px;gap:12px">' +
+              '<span>VFC ' + (d.hrv !== undefined ? d.hrv + ' ms' : '—') + '</span>' +
+              '<span>FC repos ' + (d.rhr !== undefined ? d.rhr + ' bpm' : '—') + '</span>' +
+              '<span>Sommeil ' + (d.ss !== undefined ? sleepText(d.ss) : '—') + '</span>' +
+            '</div>' +
+            (firstSess
+              ? '<div class="between wrap" style="margin-top:10px;padding-top:10px;border-top:1px solid var(--border)">' +
+                  '<div style="font-size:13px;font-weight:600">' + esc(firstSess.n) + (sess.length > 1 ? ' (+' + (sess.length - 1) + ')' : '') + '</div>' +
+                  pillHtml(v.label, v.color, false) +
+                '</div>'
+              : '') +
+            '<div class="row wrap" style="margin-top:10px">' +
+              (firstSess ? '<button type="button" class="btn btn-sm" data-open-sess="' + esc(firstSess.id) + '">🔍 Zones</button>' : '') +
+              '<button type="button" class="btn btn-sm" data-go-day="' + d.d + '">Voir le jour ›</button>' +
+            '</div>' +
+          '</article>';
+        }).join("") : '<div class="card sub">Aucun jour ne correspond à ce filtre.</div>') +
+
+        (totalPages > 1
+          ? '<div class="between">' +
+              '<button type="button" class="btn btn-sm" id="histPrev"' + (state.histPage <= 0 ? ' disabled' : '') + '>‹ Précédent</button>' +
+              '<span class="cap nums">' + (state.histPage + 1) + ' / ' + totalPages + '</span>' +
+              '<button type="button" class="btn btn-sm" id="histNext"' + (state.histPage >= totalPages - 1 ? ' disabled' : '') + '>Suivant ›</button>' +
+            '</div>'
+          : '') +
+      '</div>';
+    }
+
+    /* ==================== TAB 5: ERGON ==================== */
+    function renderErgon() {
+      var sel = state.weeks.filter(function (w) { return w.w === state.ergonWeek; })[0] || state.weeks[state.weeks.length - 1];
+      var todayIso = state.days[0].d;
+      var daySet = {};
+      state.days.forEach(function (d) { daySet[d.d] = d; });
+
+      return '<div class="stack">' +
+        '<div class="seg" style="grid-template-columns:repeat(' + state.weeks.length + ',1fr)">' +
+          state.weeks.map(function (w) {
+            return '<button type="button" class="' + (w.w === sel.w ? "active" : "") + '" data-ergon-week="' + w.w + '" style="display:flex;flex-direction:column;align-items:center;gap:1px;padding:6px 4px">' +
+              '<span>' + w.w + '</span>' +
+              '<span style="font-size:10px;opacity:0.8">' + esc(w.label) + '</span>' +
+            '</button>';
+          }).join("") +
+        '</div>' +
+
+        sel.dates.map(function (iso) {
+          var isToday = iso === todayIso;
+          var hasDay = !!daySet[iso];
+          var watch = UPCOMING_WATCH[iso];
+          return plannedOf(iso).map(function (p) {
+            return '<article class="card" style="' + (isToday ? 'border:2px solid ' + C_BLUE + ';' : '') + '">' +
+              '<div class="between">' +
+                '<div class="eyebrow">' + esc(dayLabel(iso)) + '</div>' +
+                '<div class="row">' +
+                  (isToday ? pillHtml("Aujourd'hui", C_BLUE, true) : '') +
+                  (p.skipped ? pillHtml("Skipped", C_AMBER, false) : '') +
+                '</div>' +
+              '</div>' +
+              '<div class="h3" style="margin-top:6px">' + esc(p.title) + '</div>' +
+              '<div style="margin-top:6px">' + pillHtml(p.type + (p.dur !== "—" ? " · " + p.dur : ""), "#6E7B91", false) + '</div>' +
+              (p.sum ? '<div style="margin-top:10px;font-size:14px;line-height:1.5">' + esc(p.sum) + '</div>' : '') +
+              (watch ? '<div style="margin-top:10px;padding:10px 12px;border-radius:12px;background:var(--bg-elev-2);font-size:13px;color:var(--text-2)"><strong style="color:var(--text)">Point de vigilance :</strong> ' + esc(watch) + '</div>' : '') +
+              (hasDay
+                ? '<div style="margin-top:12px"><button type="button" class="btn btn-sm" data-go-day="' + iso + '">Voir bilan &amp; VFC ›</button></div>'
+                : '') +
+            '</article>';
+          }).join("");
+        }).join("") +
+      '</div>';
+    }
+
+    /* ==================== FULL-SCREEN DETAIL 1: SESSION ==================== */
+    function renderSessionDetail(id) {
+      var s = state.sessions.filter(function (x) { return x.id === id; })[0];
+      if (!s) return '<div class="card">Séance introuvable. <button type="button" class="btn btn-sm" id="closeDetailTop">← Fermer</button></div>';
+      var day = state.days.filter(function (d) { return d.d === s.d; })[0] || { d: s.d, sh: 0 };
+      var z = zonesFor(day.sh);
+      var ex = state.exact[s.id];
+      var pace = paceText(s);
+
+      var rows = [];
+      function add(lbl, val, unit) {
+        if (val !== undefined && val !== null && val !== "") rows.push([lbl, String(val) + (unit || "")]);
+      }
+      add("Sport", SPORT[s.ty] || s.ty);
+      add("Date et début", fullDate(s.d) + " à " + s.t);
+      add("Durée en mouvement", s.mv !== undefined ? dur(s.mv) : undefined);
+      add("Durée totale", s.el !== undefined ? dur(s.el) : undefined);
+      add("Distance", s.km !== undefined && s.km > 0 ? num(s.km, 2) + " km" : undefined);
+      add("Allure", pace);
+      add("FC moyenne", s.ah, " bpm" + (s.ap !== undefined ? " (" + s.ap + " % FC max)" : ""));
+      add("FC max", s.mh, " bpm" + (s.mp !== undefined ? " (" + s.mp + " % FC max)" : ""));
+      add("Calories", s.cal, " kcal");
+      add("Charge (TSS)", s.load);
+      add("Charge FC", s.hl);
+      add("TRIMP", s.tr);
+      add("Intensité", s.int, " %");
+      add("Puissance normalisée", s.np, " W");
+      add("Dénivelé +", s.up, " m");
+      add("Dénivelé −", s.dn, " m");
+      add("Cadence", s.cad);
+      add("Récupération FC (HRRc)", s.rr, " bpm");
+
+      // Exact zones bars + 3-zone split
+      var exactHtml = "";
+      if (ex && ex.length) {
+        var maxSec = Math.max.apply(null, ex.map(function (r) { return r[4]; })) || 1;
+        var acc = {};
+        var totalSec = 0;
+        for (var i = 0; i < ex.length; i++) {
+          var row = ex[i];
+          var top = s.mh !== undefined ? Math.min(row[3], s.mh) : row[3];
+          var a = zoneName(row[2], z);
+          var b = zoneName(top, z);
+          var key = a === b ? a : "À cheval " + a + " / " + b + " (non séparable)";
+          acc[key] = (acc[key] || 0) + row[4];
+          totalSec += row[4];
+        }
+        var splitRows = Object.keys(acc).map(function (k) {
+          return '<tr><td>' + esc(k) + '</td><td class="r nums">' + esc(mmss(acc[k])) + '</td><td class="r nums">' + Math.round((acc[k] / totalSec) * 100) + ' %</td></tr>';
+        }).join("");
+
+        exactHtml = '<div class="stack" style="margin-top:10px">' +
+          ex.map(function (r) {
+            var w = Math.max(3, Math.round((r[4] / maxSec) * 100));
+            return '<div class="bar-row">' +
+              '<div class="between cap nums"><span>' + esc(r[0] + " (" + r[1] + " bpm)") + '</span><strong>' + esc(mmss(r[4]) + " · " + num(r[5], r[5] % 1 ? 1 : 0) + " %") + '</strong></div>' +
+              '<div class="bar-track"><div class="bar-fill" style="width:' + w + '%"></div></div>' +
+            '</div>';
+          }).join("") +
+          '<div class="cap">Temps relevés sur Intervals.icu dans ses propres zones ; les zones non listées sont à 0 %.</div>' +
+          '<table class="tbl"><thead><tr><th>Zones du jour (Bleu ≤ ' + z.blueMax + ', Vert ≤ ' + z.greenMax + ')</th><th class="r">Temps</th><th class="r">Part</th></tr></thead><tbody>' + splitRows + '</tbody></table>' +
+        '</div>';
+      }
+
+      // HR position band
+      var bandHtml = "";
+      if (s.ah !== undefined) {
+        var lo = 80, hi = 200;
+        function xp(hr) { return Math.max(0, Math.min(100, ((hr - lo) / (hi - lo)) * 100)); }
+        bandHtml = '<div style="margin-top:12px">' +
+          '<div class="hr-band">' +
+            '<div class="hr-seg" style="left:' + xp(lo) + '%;width:' + (xp(z.blueMax + 0.5) - xp(lo)) + '%;background:' + C_BLUE + '"></div>' +
+            '<div class="hr-seg" style="left:' + xp(z.blueMax + 0.5) + '%;width:' + (xp(z.greenMax + 0.5) - xp(z.blueMax + 0.5)) + '%;background:' + C_GREEN + '"></div>' +
+            '<div class="hr-seg" style="left:' + xp(z.greenMax + 0.5) + '%;width:' + (xp(hi) - xp(z.greenMax + 0.5)) + '%;background:' + C_RED + '"></div>' +
+            '<div class="hr-mark" style="left:' + xp(s.ah) + '%"></div>' +
+            (s.mh !== undefined ? '<div class="hr-mark dotted" style="left:' + xp(s.mh) + '%"></div>' : '') +
+          '</div>' +
+          '<div class="between cap nums"><span>80</span><span>Bleu ≤ ' + z.blueMax + '</span><span>Vert ≤ ' + z.greenMax + '</span><span>200 bpm</span></div>' +
+          '<div class="sub" style="margin-top:8px;font-size:13px">' +
+            'Trait plein : FC moyenne ' + s.ah + ' bpm (zone ' + zoneName(s.ah, z) + ').' +
+            (s.mh !== undefined ? ' Pointillés : FC max ' + s.mh + ' bpm (zone ' + zoneName(s.mh, z) + ').' : '') +
+          '</div>' +
+          (!ex
+            ? '<div class="cap" style="margin-top:6px">' +
+                (s.z2 !== undefined ? 'Champ « HR Z2 Mins » de l\'export : ' + s.z2 + ' min (découpage Intervals.icu). ' : '') +
+                'Ce graphique situe la FC moyenne et max dans les 3 zones du jour.' +
+              '</div>'
+            : '') +
+        '</div>';
+      } else {
+        bandHtml = '<div class="sub" style="margin-top:8px">Aucune fréquence cardiaque enregistrée pour cette séance.</div>';
+      }
+
+      return '<div class="stack">' +
+        '<section class="card">' +
+          '<div class="detail-head">' +
+            '<button type="button" class="btn btn-primary btn-sm" id="closeDetailTop">← Fermer</button>' +
+            '<div class="h3" style="flex:1">' + esc(s.n) + '</div>' +
+          '</div>' +
+          '<div style="margin-top:12px">' +
+            '<a href="https://intervals.icu/activities/' + esc(s.id) + '" target="_blank" rel="noreferrer" style="color:var(--blue);font-weight:600;text-decoration:none;font-size:14px">Ouvrir sur Intervals.icu ↗</a>' +
+          '</div>' +
+          (s.dup ? '<div class="sub" style="margin-top:8px">Double enregistrement d\'un même effort : non additionné dans le bilan du jour.</div>' : '') +
+          '<table class="tbl" style="margin-top:12px"><tbody>' +
+            rows.map(function (r) {
+              return '<tr><td style="color:var(--text-2)">' + esc(r[0]) + '</td><td class="r nums" style="font-weight:600">' + esc(r[1]) + '</td></tr>';
+            }).join("") +
+          '</tbody></table>' +
+        '</section>' +
+
+        '<section class="card">' +
+          '<div class="eyebrow">Zones FC de la séance</div>' +
+          exactHtml +
+          bandHtml +
+        '</section>' +
+
+        '<button type="button" class="btn btn-primary btn-block" id="closeDetailBottom">Fermer et revenir</button>' +
+      '</div>';
+    }
+
+    /* ==================== FULL-SCREEN DETAIL 2: RECOVERY CALC ==================== */
+    function renderRecoveryDetail(dateIso) {
+      var d = state.days.filter(function (x) { return x.d === dateIso; })[0] || state.days[0];
+      var rc = recoveryInfo(d);
+      var z = zonesFor(d.sh);
+      var bd = d.bd;
+
+      var bodyHtml = "";
+      if (!bd || d.r === undefined) {
+        bodyHtml = '<section class="card"><div class="sub">' + esc(advice(d)) + '</div></section>';
+      } else {
+        var span = bd.hi - bd.lo;
+        var mid = (bd.lo + bd.hi) / 2;
+        function termTxt(a) { return a === undefined ? "Inactif" : signed(a, 3); }
+        function ptsTxt(a) { return a === undefined ? "—" : signed(0.4 * a * span, 2) + " pts"; }
+
+        var factors = [
+          ["Score sommeil", d.sc !== undefined ? d.sc + " / 100" : "—", bd.sc],
+          ["Durée sommeil", d.ss !== undefined ? sleepText(d.ss) : "—", bd.sl],
+          ["Charge de la veille", d.pl !== undefined ? d.pl + " TSS" : "—", bd.pl],
+          ["FC au repos", d.rhr !== undefined ? d.rhr + " bpm" : (d.rhrBad ? "Écartée (" + d.rhrBad + ")" : "—"), bd.rh],
+          ["Fraîcheur (TSB)", d.ctl !== undefined ? signed(d.ctl - d.atl, 1) : "—", bd.tsb]
+        ];
+
+        bodyHtml =
+          '<section class="card">' +
+            '<div class="eyebrow">1. Écart VFC &amp; fourchette initiale</div>' +
+            '<table class="tbl" style="margin-top:8px"><tbody>' +
+              '<tr><td style="color:var(--text-2)">VFC du matin</td><td class="r nums"><strong>' + d.hrv + ' ms</strong></td></tr>' +
+              '<tr><td style="color:var(--text-2)">Fenêtre de référence</td><td class="r nums">' + (d.fb ? 'Secours 60 j (' + d.cnt + ' nuits)' : '10 j glissants (' + d.cnt + ' nuits)') + '</td></tr>' +
+              '<tr><td style="color:var(--text-2)">Moyenne / SD (plancher 3,0)</td><td class="r nums">' + num(d.m, 1) + ' ms · ±' + num(d.sd, 1) + ' ms</td></tr>' +
+              '<tr><td style="color:var(--text-2)">Score z (écart bilatéral |z|)</td><td class="r nums">' + signed(d.z, 2) + ' SD (|' + num(Math.abs(d.z), 2) + '|)</td></tr>' +
+              '<tr><td style="color:var(--text-2)">Fourchette initiale</td><td class="r nums"><strong>' + num(bd.lo, 1) + ' – ' + num(bd.hi, 1) + ' %</strong>' + (bd.w ? ' (élargie ±4 %)' : '') + '</td></tr>' +
+            '</tbody></table>' +
+          '</section>' +
+
+          '<section class="card">' +
+            '<div class="eyebrow">2. Facteurs secondaires (position dans la fourchette)</div>' +
+            '<table class="tbl" style="margin-top:8px">' +
+              '<thead><tr><th>Facteur</th><th class="r">Mesure</th><th class="r">Terme</th><th class="r">Impact</th></tr></thead>' +
+              '<tbody>' +
+                factors.map(function (f) {
+                  return '<tr><td>' + esc(f[0]) + '</td><td class="r nums">' + esc(f[1]) + '</td><td class="r nums">' + esc(termTxt(f[2])) + '</td><td class="r nums" style="font-weight:600">' + esc(ptsTxt(f[2])) + '</td></tr>';
+                }).join("") +
+              '</tbody>' +
+            '</table>' +
+          '</section>' +
+
+          '<section class="card">' +
+            '<div class="eyebrow">3. Score final &amp; décalage des zones</div>' +
+            '<table class="tbl" style="margin-top:8px"><tbody>' +
+              '<tr><td style="color:var(--text-2)">Milieu de fourchette</td><td class="r nums">' + num(mid, 2) + ' %</td></tr>' +
+              '<tr><td style="color:var(--text-2)">Somme ajustements (adj)</td><td class="r nums">' + signed(bd.adj, 3) + '</td></tr>' +
+              '<tr><td style="color:var(--text-2)">Position retenue (0–1)</td><td class="r nums">' + num(bd.pos, 3) + '</td></tr>' +
+              '<tr><td style="color:var(--text-2)">Score exact → arrondi</td><td class="r nums"><strong>' + num(bd.re, 2) + ' % → ' + d.r + ' %</strong></td></tr>' +
+              '<tr><td style="color:var(--text-2)">Décalage 3 zones FC</td><td class="r nums"><strong>' + esc(z.shiftShort) + '</strong></td></tr>' +
+            '</tbody></table>' +
+          '</section>';
+      }
+
+      return '<div class="stack">' +
+        '<section class="card">' +
+          '<div class="detail-head">' +
+            '<button type="button" class="btn btn-primary btn-sm" id="closeDetailTop">← Fermer</button>' +
+            '<div style="flex:1">' +
+              '<div class="h3">Détail du calcul</div>' +
+              '<div class="cap">' + esc(fullDate(d.d)) + '</div>' +
+            '</div>' +
+          '</div>' +
+          '<div class="between wrap" style="margin-top:12px">' +
+            '<div style="font-size:28px;font-weight:800;color:' + rc.color + '" class="nums">' + (d.r !== undefined ? d.r + ' %' : '—') + '</div>' +
+            pillHtml(rc.label, rc.color, false) +
+          '</div>' +
+        '</section>' +
+        bodyHtml +
+        '<button type="button" class="btn btn-primary btn-block" id="closeDetailBottom">Fermer et revenir</button>' +
+      '</div>';
+    }
+
+    /* ==================== RENDER & EVENTS ==================== */
+    function render() {
+      var app = document.getElementById("app");
+      if (state.detail) {
+        app.classList.add("detail-mode");
+        if (state.detail.kind === "session") app.innerHTML = renderSessionDetail(state.detail.id);
+        else app.innerHTML = renderRecoveryDetail(state.detail.date);
+        renderTabbar();
+        window.scrollTo(0, 0);
+        bindEvents();
+        return;
+      }
+
+      app.classList.remove("detail-mode");
+      if (state.tab === "jour") app.innerHTML = renderJour();
+      else if (state.tab === "zones") app.innerHTML = renderZones();
+      else if (state.tab === "tendances") app.innerHTML = renderTendances();
+      else if (state.tab === "historique") app.innerHTML = renderHistorique();
+      else if (state.tab === "ergon") app.innerHTML = renderErgon();
+
+      renderTabbar();
+      bindEvents();
+    }
+
+    function openDetail(detailObj) {
+      state.savedScrollY = window.scrollY || document.documentElement.scrollTop || 0;
+      state.detail = detailObj;
+      render();
+    }
+
+    function closeDetail() {
+      var y = state.savedScrollY || 0;
+      state.detail = null;
+      render();
+      requestAnimationFrame(function () { window.scrollTo(0, y); });
+    }
+
+    function bindEvents() {
+      // Bottom tabbar
+      var tabBtns = document.querySelectorAll("[data-tab]");
+      tabBtns.forEach(function (b) {
+        b.onclick = function () {
+          state.tab = b.getAttribute("data-tab");
+          render();
+          window.scrollTo(0, 0);
+        };
+      });
+
+      // Jump tab buttons inside content
+      document.querySelectorAll("[data-go-tab]").forEach(function (b) {
+        b.onclick = function () {
+          state.tab = b.getAttribute("data-go-tab");
+          render();
+          window.scrollTo(0, 0);
+        };
+      });
+
+      // Jump day buttons
+      document.querySelectorAll("[data-go-day]").forEach(function (b) {
+        b.onclick = function () {
+          state.selectedDate = b.getAttribute("data-go-day");
+          state.tab = "jour";
+          render();
+          window.scrollTo(0, 0);
+        };
+      });
+
+      // Date switcher
+      var prevBtn = document.getElementById("prevDayBtn");
+      var nextBtn = document.getElementById("nextDayBtn");
+      var todayBtn = document.getElementById("todayBtn");
+      var dateSel = document.getElementById("dateSelect");
+      if (prevBtn) prevBtn.onclick = function () {
+        var idx = getCurrentDay().idx;
+        if (idx < state.days.length - 1) { state.selectedDate = state.days[idx + 1].d; render(); }
+      };
+      if (nextBtn) nextBtn.onclick = function () {
+        var idx = getCurrentDay().idx;
+        if (idx > 0) { state.selectedDate = state.days[idx - 1].d; render(); }
+      };
+      if (todayBtn) todayBtn.onclick = function () {
+        state.selectedDate = state.days[0].d;
+        render();
+      };
+      if (dateSel) dateSel.onchange = function () {
+        state.selectedDate = dateSel.value;
+        render();
+      };
+
+      // Open detail views
+      var openRec = document.getElementById("openRecBtn");
+      if (openRec) openRec.onclick = function () {
+        openDetail({ kind: "recovery", date: state.selectedDate });
+      };
+      document.querySelectorAll("[data-open-sess]").forEach(function (b) {
+        b.onclick = function () {
+          openDetail({ kind: "session", id: b.getAttribute("data-open-sess") });
+        };
+      });
+
+      // Close detail views
+      var cTop = document.getElementById("closeDetailTop");
+      var cBot = document.getElementById("closeDetailBottom");
+      if (cTop) cTop.onclick = closeDetail;
+      if (cBot) cBot.onclick = closeDetail;
+
+      // Trends period
+      document.querySelectorAll("[data-trend-period]").forEach(function (b) {
+        b.onclick = function () { state.trendPeriod = b.getAttribute("data-trend-period"); render(); };
+      });
+
+      // History controls
+      document.querySelectorAll("[data-hist-period]").forEach(function (b) {
+        b.onclick = function () { state.histPeriod = b.getAttribute("data-hist-period"); state.histPage = 0; render(); };
+      });
+      document.querySelectorAll("[data-hist-filter]").forEach(function (b) {
+        b.onclick = function () { state.histFilter = b.getAttribute("data-hist-filter"); state.histPage = 0; render(); };
+      });
+      var hPrev = document.getElementById("histPrev");
+      var hNext = document.getElementById("histNext");
+      if (hPrev) hPrev.onclick = function () { if (state.histPage > 0) { state.histPage--; render(); window.scrollTo(0, 0); } };
+      if (hNext) hNext.onclick = function () { state.histPage++; render(); window.scrollTo(0, 0); };
+
+      // ERGON week
+      document.querySelectorAll("[data-ergon-week]").forEach(function (b) {
+        b.onclick = function () { state.ergonWeek = b.getAttribute("data-ergon-week"); render(); };
+      });
+
+      // Interactive SVG chart inspection
+      document.querySelectorAll("svg.interactive-chart").forEach(function (svg) {
+        var pts = JSON.parse(svg.getAttribute("data-pts") || "[]");
+        if (pts.length < 2) return;
+        var cid = svg.getAttribute("data-chart-id");
+        var unit = svg.getAttribute("data-unit") || "";
+        var dec = parseInt(svg.getAttribute("data-dec") || "0", 10);
+        var tipEl = document.getElementById("tip_" + cid);
+        var hLine = svg.querySelector(".hover-line");
+        var hDot = svg.querySelector(".hover-dot");
+
+        var vals = pts.map(function (p) { return p[1]; });
+        var refs = pts.filter(function (p) { return p[2] !== null; }).map(function (p) { return p[2]; });
+        var allV = vals.concat(refs);
+        var minV = cid === "rec" ? 0 : Math.floor(Math.min.apply(null, allV) - 2);
+        var maxV = cid === "rec" ? 100 : Math.ceil(Math.max.apply(null, allV) + 2);
+        if (maxV <= minV) maxV = minV + 10;
+
+        var W = 600, H = 185, padL = 36, padR = 12, padT = 14, padB = 26;
+        var plotW = W - padL - padR, plotH = H - padT - padB;
+
+        function inspect(clientX) {
+          var rect = svg.getBoundingClientRect();
+          if (!rect.width) return;
+          var svgX = ((clientX - rect.left) / rect.width) * W;
+          var frac = Math.max(0, Math.min(1, (svgX - padL) / plotW));
+          var idx = Math.round(frac * (pts.length - 1));
+          var pt = pts[idx];
+          var cx = padL + (idx / (pts.length - 1)) * plotW;
+          var cy = padT + (1 - (pt[1] - minV) / (maxV - minV)) * plotH;
+          if (hLine) { hLine.setAttribute("x1", cx.toFixed(1)); hLine.setAttribute("x2", cx.toFixed(1)); hLine.setAttribute("opacity", "1"); }
+          if (hDot) { hDot.setAttribute("cx", cx.toFixed(1)); hDot.setAttribute("cy", cy.toFixed(1)); hDot.setAttribute("opacity", "1"); }
+          if (tipEl) {
+            tipEl.innerHTML = '<strong style="color:var(--text)">' + esc(dayLabel(pt[0])) + ' : ' + num(pt[1], dec) + ' ' + esc(unit) + '</strong>' +
+              (pt[2] !== null ? '<span style="color:var(--text-3)">Moy. 10 j : ' + num(pt[2], 1) + ' ' + esc(unit) + '</span>' : '');
+          }
+        }
+        svg.addEventListener("pointerdown", function (e) { inspect(e.clientX); });
+        svg.addEventListener("pointermove", function (e) { if (e.buttons || e.pointerType === "mouse") inspect(e.clientX); });
+      });
+    }
+
+    function formatUpdated(iso) {
+      if (!iso) return "";
+      var m = iso.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/);
+      if (!m) return iso;
+      return shortDate(m[1] + "-" + m[2] + "-" + m[3]) + " · " + m[4] + "h" + m[5];
+    }
+
+    async function init() {
+      try {
+        var res = await fetch("./data.json", { cache: "no-store" });
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        var data = await res.json();
+        state.days = data.D || [];
+        state.sessions = data.S || [];
+        state.exact = data.EX || {};
+        state.planned = data.PLANNED || {};
+        state.updatedAt = data.updatedAt || "";
+
+        state.byDay = {};
+        state.sessions.forEach(function (s) {
+          if (!state.byDay[s.d]) state.byDay[s.d] = [];
+          state.byDay[s.d].push(s);
+        });
+
+        state.plannedDates = Object.keys(state.planned).sort();
+        state.weeks = ["S1", "S2", "S3"].map(function (w) {
+          var dates = state.plannedDates.filter(function (d) { return state.planned[d] && state.planned[d][0] && state.planned[d][0].w === w; });
+          var first = dates[0], last = dates[dates.length - 1];
+          return { w: w, dates: dates, label: first && last ? shortDate(first) + " – " + shortDate(last) : w };
+        }).filter(function (w) { return w.dates.length > 0; });
+
+        state.selectedDate = state.days.length ? state.days[0].d : "";
+        var todayPlan = plannedOf(state.selectedDate)[0];
+        if (todayPlan && todayPlan.w) state.ergonWeek = todayPlan.w;
+
+        var badge = document.getElementById("updatedBadge");
+        if (badge) badge.textContent = state.updatedAt ? "Màj " + formatUpdated(state.updatedAt) : (state.selectedDate ? shortDate(state.selectedDate) : "");
+
+        render();
+      } catch (err) {
+        document.getElementById("app").innerHTML = '<div class="err-box"><strong>Impossible de charger les données.</strong><div class="cap" style="margin-top:6px">' + esc(err && err.message ? err.message : String(err)) + '</div></div>';
+      }
+    }
+
+    init();
+  })();
+  </script>
+</body>
+</html>
