@@ -1,6 +1,6 @@
 {
-  "name": "HRV Botty",
-  "short_name": "HRV Botty",
+  "name": "VFC Botty",
+  "short_name": "VFC Botty",
   "description": "Suivi quotidien VFC, récupération et 3 zones FC personnalisées",
   "start_url": "/garmin-3zones/",
   "scope": "/garmin-3zones/",
