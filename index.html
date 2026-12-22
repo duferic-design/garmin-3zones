@@ -823,6 +823,25 @@
     }
 
     /* ==================== TAB 1: JOUR ==================== */
+    function renderDateBar() {
+      var cur = getCurrentDay();
+      var d = cur.day;
+      var idx = cur.idx;
+      var isToday = idx === 0;
+      var dateOptions = state.days.map(function (item) {
+        var sel = item.d === d.d ? " selected" : "";
+        var scTxt = item.r !== undefined ? " · " + item.r + " %" : " · sans VFC";
+        return '<option value="' + item.d + '"' + sel + '>' + esc(dayLabel(item.d) + scTxt) + '</option>';
+      }).join("");
+      return '<div style="margin-bottom:12px">' +
+        '<div class="date-bar">' +
+          '<button type="button" class="btn btn-icon" id="prevDayBtn" aria-label="Jour précédent"' + (idx >= state.days.length - 1 ? " disabled" : "") + '>‹</button>' +
+          '<select id="dateSelect" class="date-select nums" aria-label="Choisir une date">' + dateOptions + '</select>' +
+          '<button type="button" class="btn btn-icon" id="nextDayBtn" aria-label="Jour suivant"' + (idx <= 0 ? " disabled" : "") + '>›</button>' +
+          (!isToday ? '<button type="button" class="btn btn-sm btn-primary" id="todayBtn">Aujourd\'hui</button>' : '') +
+        '</div>' + '</div>';
+    }
+
     function renderJour() {
       var cur = getCurrentDay();
       var d = cur.day;
@@ -895,13 +914,6 @@
       }
 
       return '<div class="stack">' +
-        '<div class="date-bar">' +
-          '<button type="button" class="btn btn-icon" id="prevDayBtn" aria-label="Jour précédent"' + (idx >= state.days.length - 1 ? " disabled" : "") + '>‹</button>' +
-          '<select id="dateSelect" class="date-select nums" aria-label="Choisir une date">' + dateOptions + '</select>' +
-          '<button type="button" class="btn btn-icon" id="nextDayBtn" aria-label="Jour suivant"' + (idx <= 0 ? " disabled" : "") + '>›</button>' +
-          (!isToday ? '<button type="button" class="btn btn-sm btn-primary" id="todayBtn">Aujourd\'hui</button>' : '') +
-        '</div>' +
-
         '<section class="card">' +
           '<div class="between" style="margin-bottom:12px">' +
             '<div class="eyebrow">' + esc(fullDate(d.d)) + '</div>' +
@@ -1541,9 +1553,9 @@
       }
 
       app.classList.remove("detail-mode");
-      if (state.tab === "jour") app.innerHTML = renderJour();
-      else if (state.tab === "zones") app.innerHTML = renderZones();
-      else if (state.tab === "tendances") app.innerHTML = renderTendances();
+      if (state.tab === "jour") app.innerHTML = renderDateBar() + renderJour();
+      else if (state.tab === "zones") app.innerHTML = renderDateBar() + renderZones();
+      else if (state.tab === "tendances") app.innerHTML = renderDateBar() + renderTendances();
       else if (state.tab === "historique") app.innerHTML = renderHistorique();
       else if (state.tab === "ergon") app.innerHTML = renderErgon();
 
