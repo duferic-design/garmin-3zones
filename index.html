@@ -2495,11 +2495,50 @@
       return shortDate(m[1] + "-" + m[2] + "-" + m[3]) + " · " + m[4] + "h" + m[5];
     }
 
+    /* data.json : lecture rapide via l'API GitHub (disponible dès le git push),
+       repli automatique sur GitHub Pages si l'API échoue (hors ligne, 403/429, etc.). */
+    var DATA_API_URL = "https://api.github.com/repos/duferic-design/garmin-3zones/contents/data.json?ref=main";
+    var dataSource = "";
+    var apiBlockedUntil = 0;
+    function decodeBase64Utf8(b64) {
+      var bin = atob(String(b64).replace(/\s+/g, ""));
+      var bytes = new Uint8Array(bin.length);
+      for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      return new TextDecoder("utf-8").decode(bytes);
+    }
+    async function fetchFromGitHubApi() {
+      var res = await fetch(DATA_API_URL, { cache: "no-store", headers: { "Accept": "application/vnd.github.raw+json" } });
+      if (!res.ok) {
+        var err = new Error("GitHub API HTTP " + res.status);
+        if (res.status === 403 || res.status === 429) err.rateLimited = true;
+        throw err;
+      }
+      var txt = await res.text();
+      var obj = JSON.parse(txt);
+      if (obj && obj.encoding === "base64" && typeof obj.content === "string" && !obj.D) obj = JSON.parse(decodeBase64Utf8(obj.content));
+      if (!obj || !obj.D) throw new Error("GitHub API : format inattendu");
+      return obj;
+    }
+    async function fetchDataJson() {
+      if (Date.now() >= apiBlockedUntil) {
+        try {
+          var d = await fetchFromGitHubApi();
+          dataSource = "github-api";
+          return d;
+        } catch (e) {
+          if (e && e.rateLimited) apiBlockedUntil = Date.now() + 10 * 60 * 1000;
+          try { console.info("data.json : API GitHub indisponible, repli GitHub Pages", e && e.message); } catch (_) {}
+        }
+      }
+      var res = await fetch("./data.json?t=" + Date.now(), { cache: "no-store" });
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      dataSource = "github-pages";
+      return await res.json();
+    }
+
     async function init(isReload) {
       try {
-        var res = await fetch("./data.json?t=" + Date.now(), { cache: "no-store" });
-        if (!res.ok) throw new Error("HTTP " + res.status);
-        var data = await res.json();
+        var data = await fetchDataJson();
         state.days = data.D || [];
         state.sessions = data.S || [];
         state.exact = data.EX || {};
@@ -2552,9 +2591,7 @@
     function openSheet() { var sh = document.getElementById("syncSheet"); var i = document.getElementById("syncKeyInput"); if (i) i.value = getSyncKey(); if (sh) sh.style.display = "flex"; }
     function closeSheet() { var sh = document.getElementById("syncSheet"); if (sh) sh.style.display = "none"; }
     async function fetchUpdatedAt() {
-      var r = await fetch("./data.json?t=" + Date.now(), { cache: "no-store" });
-      if (!r.ok) throw new Error("HTTP " + r.status);
-      var d = await r.json(); return d.updatedAt || "";
+      var d = await fetchDataJson(); return d.updatedAt || "";
     }
     function startPolling(before) {
       if (syncPollTimer) clearInterval(syncPollTimer);
@@ -2572,7 +2609,7 @@
           clearInterval(syncPollTimer); syncPollTimer = null; setSpin(false);
           showToast("Pas encore de nouvelles données — réessaie dans quelques minutes.", 5000);
         }
-      }, 15000);
+      }, 5000);
     }
     async function triggerSync() {
       var before = state.updatedAt;
