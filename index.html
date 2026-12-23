@@ -571,9 +571,16 @@
     .sync-btn{border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.08);color:inherit;font:inherit;font-size:13px;font-weight:600;border-radius:999px;padding:6px 11px;cursor:pointer;white-space:nowrap;line-height:1.2}
     .sync-btn.icon{padding:6px 9px}
     .sync-btn:active{opacity:.7}
+    .sync-btn:disabled{opacity:.5;cursor:default}
+    .sync-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;max-width:680px;margin:8px auto 0}
+    .sync-row .sync-btn{font-size:12.5px;padding:7px 6px;text-align:center;overflow:hidden;text-overflow:ellipsis}
+    button.updated-badge{border:1px solid var(--border);background:var(--fill);border-radius:999px;padding:4px 8px;cursor:pointer;font-family:inherit;line-height:1.2}
+    button.updated-badge:active{opacity:.7}
+    .swap-sync-note{font-size:12px;color:var(--text-3);margin-top:8px;line-height:1.35}
+    .swap-sync-note.err{color:var(--text-2,#9aa4b5)}
     .sync-btn.spin .sync-ico{display:inline-block;animation:vfcspin 1s linear infinite}
     @keyframes vfcspin{to{transform:rotate(360deg)}}
-    .sync-toast{position:fixed;left:50%;top:calc(env(safe-area-inset-top,0px) + 64px);transform:translateX(-50%);max-width:92vw;background:#1f2937;color:#fff;border:1px solid rgba(255,255,255,.15);border-radius:14px;padding:10px 14px;font-size:14px;z-index:1000;box-shadow:0 6px 24px rgba(0,0,0,.35);display:none;text-align:center}
+    .sync-toast{position:fixed;left:50%;top:calc(env(safe-area-inset-top,0px) + 64px);transform:translateX(-50%);max-width:92vw;background:#1f2937;color:#fff;border:1px solid rgba(255,255,255,.15);border-radius:14px;padding:10px 14px;font-size:14px;z-index:1000;box-shadow:0 6px 24px rgba(0,0,0,.35);display:none;text-align:center;pointer-events:none}
     .sync-sheet{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:1001;display:none;align-items:flex-end;justify-content:center}
     .sync-panel{background:#111827;color:#f9fafb;width:100%;max-width:480px;border-radius:18px 18px 0 0;padding:18px 18px calc(18px + env(safe-area-inset-bottom,0px));box-sizing:border-box}
     .sync-panel h2{margin:0 0 6px;font-size:18px}
@@ -651,10 +658,13 @@
     <div class="topbar-inner">
       <h1 class="app-title" style="display:flex;align-items:center;gap:10px"><img src="icon-192.png" alt="VFC Botty" width="36" height="36" style="border-radius:9px;display:block">VFC Botty</h1>
       <div class="sync-wrap">
-        <span id="updatedBadge" class="updated-badge nums">Chargement…</span>
-        <button id="syncBtn" class="sync-btn" type="button" aria-label="Synchroniser les données Garmin"><span class="sync-ico">↻</span> Synchro</button>
+        <button id="updatedBadge" class="updated-badge nums" type="button" title="Rafraîchir data.json" aria-label="Rafraîchir data.json">↻ Chargement…</button>
         <button id="syncKeyBtn" class="sync-btn icon" type="button" aria-label="Clé de synchro">⚙</button>
       </div>
+    </div>
+    <div class="sync-row">
+      <button id="syncApiBtn" class="sync-btn" type="button" aria-label="Synchro VFC (API)"><span class="sync-ico">↻</span> Synchro VFC (API)</button>
+      <button id="syncNutBtn" class="sync-btn" type="button" aria-label="Synchro Nutrition (Garmin)"><span class="sync-ico">↻</span> Synchro Nutrition (Garmin)</button>
     </div>
   </header>
 
@@ -919,6 +929,71 @@
       } catch (e) {}
     }
 
+    /* PWA_SERVER_ERGON_SWAPS (23 Dec 2026) : échanges ERGON envoyés au serveur via le webhook
+       (SWAP_ERGON:A:B / RESET_ERGON_SWAP:J / RESET_ERGON_WEEK:lundi). Si data.json contient les échanges
+       enregistrés côté serveur (champ ergonSwaps), ils font foi dès que data.json a été republié. */
+    var SWAP_PENDING_KEY = "vfc_botty_ergon_swaps_pending_v1";
+    state.swapNote = "";
+    state.swapNoteErr = false;
+    function cleanSwapMap(src) {
+      var clean = {};
+      if (!src || typeof src !== "object" || Array.isArray(src)) return clean;
+      Object.keys(src).forEach(function (k) {
+        var v = src[k];
+        if (typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(k) && /^\d{4}-\d{2}-\d{2}$/.test(v) && k !== v) clean[k] = v;
+      });
+      return clean;
+    }
+    function serverSwapsOf(data) {
+      if (!data || typeof data !== "object") return null;
+      var keys = ["ergonSwaps", "SERVER_ERGON_SWAPS", "ergon_swaps"];
+      for (var i = 0; i < keys.length; i++) {
+        var v = data[keys[i]];
+        if (v && typeof v === "object" && !Array.isArray(v)) return cleanSwapMap(v);
+      }
+      return null;
+    }
+    function sameSwaps(a, b) {
+      var ka = Object.keys(a || {}).sort(), kb = Object.keys(b || {}).sort();
+      if (ka.length !== kb.length) return false;
+      for (var i = 0; i < ka.length; i++) if (ka[i] !== kb[i] || a[ka[i]] !== b[kb[i]]) return false;
+      return true;
+    }
+    function loadSwapPending() {
+      try {
+        var p = JSON.parse(localStorage.getItem(SWAP_PENDING_KEY) || "null");
+        return p && typeof p === "object" ? p : null;
+      } catch (e) { return null; }
+    }
+    function saveSwapPending(p) {
+      try { if (p) localStorage.setItem(SWAP_PENDING_KEY, JSON.stringify(p)); else localStorage.removeItem(SWAP_PENDING_KEY); } catch (e) {}
+    }
+    function setSwapNote(txt, err) { state.swapNote = txt || ""; state.swapNoteErr = !!err; }
+    function swapSyncNoteHtml() {
+      return state.swapNote ? '<div class="swap-sync-note' + (state.swapNoteErr ? " err" : "") + '" role="status" aria-live="polite">' + esc(state.swapNote) + '</div>' : "";
+    }
+    // Appelé à chaque chargement de data.json, avant le rendu.
+    function reconcileServerSwaps(data) {
+      var server = serverSwapsOf(data);
+      state.serverSwaps = server === null ? null : cleanSwapMap(server);
+      if (server === null) return; // data.json sans échanges serveur : les échanges locaux restent la référence
+      var pending = loadSwapPending();
+      var u = data.updatedAt || "";
+      if (pending) {
+        var advanced = !!u && u !== pending.baseUpdatedAt;
+        var changed = !sameSwaps(server, pending.serverSwaps || {});
+        if (advanced && (changed || pending.timedOut)) {
+          saveSwapPending(null);
+          state.swaps = server; saveSwaps();
+          if (state.swapNote && /envoyé/.test(state.swapNote)) setSwapNote(pending.doneText || "Échange synchronisé");
+          return;
+        }
+        return; // envoi en cours : on garde l'affichage optimiste local
+      }
+      state.swaps = server;
+      saveSwaps();
+    }
+
     function sourceOf(iso) { return state.swaps[iso] || iso; }
     function effPlannedOf(iso) { return plannedOf(sourceOf(iso)); }
 
@@ -932,6 +1007,8 @@
       else state.swaps[dayB] = srcA;
       saveSwaps();
       state.swapPickerOpen = false;
+      var a = dayA < dayB ? dayA : dayB, b = dayA < dayB ? dayB : dayA;
+      sendSwapInstruction("SWAP_ERGON:" + a + ":" + b, "Échange envoyé…", "Échange synchronisé", "Échange");
       render();
     }
 
@@ -948,6 +1025,7 @@
       }
       delete state.swaps[dayA];
       saveSwaps();
+      sendSwapInstruction("RESET_ERGON_SWAP:" + dayA, "Rétablissement envoyé…", "Séance rétablie et synchronisée", "Rétablissement");
       render();
     }
 
@@ -956,6 +1034,7 @@
       wk.forEach(function (d) { delete state.swaps[d]; });
       saveSwaps();
       state.swapPickerOpen = false;
+      sendSwapInstruction("RESET_ERGON_WEEK:" + wk[0], "Rétablissement de la semaine envoyé…", "Semaine rétablie et synchronisée", "Rétablissement");
       render();
     }
 
@@ -1684,6 +1763,7 @@
           '</div>' +
           swapBannerHtml +
           swapPickerHtml +
+          swapSyncNoteHtml() +
           planHtml +
         '</section>' +
 
@@ -2033,6 +2113,7 @@
           }).join("") +
         '</div>' +
 
+        swapSyncNoteHtml() +
         (sel.dates.some(function (iso) { return !!state.swaps[iso]; })
           ? '<div class="swap-banner" style="margin-top:0;padding:10px 12px">' +
               '<span>⇄ Des séances de cette semaine ont été échangées</span>' +
@@ -2544,6 +2625,7 @@
         state.exact = data.EX || {};
         state.planned = data.PLANNED || {};
         state.updatedAt = data.updatedAt || "";
+        reconcileServerSwaps(data);
         state.nutrition = data.nutrition && data.nutrition.days ? data.nutrition : { source: "Garmin Nutrition", targets: null, days: {} };
         state.hrvPred = data.hrvPredictions || null;
         state.weekly = data.weeklyReports || { weeks: [] };
@@ -2569,7 +2651,7 @@
         if (todayPlan && todayPlan.w) state.ergonWeek = todayPlan.w;
 
         var badge = document.getElementById("updatedBadge");
-        if (badge) badge.textContent = state.updatedAt ? "Màj " + formatUpdated(state.updatedAt) : (state.selectedDate ? shortDate(state.selectedDate) : "");
+        if (badge) badge.textContent = "↻ " + (state.updatedAt ? "Màj " + formatUpdated(state.updatedAt) : (state.selectedDate ? shortDate(state.selectedDate) : ""));
 
         render();
       } catch (err) {
@@ -2579,7 +2661,7 @@
 
     var SYNC_WEBHOOK_URL = "https://api2.cursor.sh/automations/webhook/aa197d6d-e4c1-5bd0-bc44-8b2c2747a4a3";
     var SYNC_KEY_LS = "vfc_botty_sync_key_v1";
-    var syncPollTimer = null, toastTimer = null;
+    var syncPollTimer = null, toastTimer = null, syncRunning = false, pendingSyncInstruction = "SYNC_INTERVALS_API";
     function getSyncKey() { try { return localStorage.getItem(SYNC_KEY_LS) || ""; } catch (e) { return ""; } }
     function showToast(msg, ms) {
       var t = document.getElementById("syncToast"); if (!t) return;
@@ -2587,56 +2669,146 @@
       if (toastTimer) clearTimeout(toastTimer);
       if (ms) toastTimer = setTimeout(function () { t.style.display = "none"; }, ms);
     }
-    function setSpin(on) { var b = document.getElementById("syncBtn"); if (b) b.classList.toggle("spin", !!on); }
+    function setSyncBusy(on, activeId) {
+      syncRunning = !!on;
+      ["syncApiBtn", "syncNutBtn"].forEach(function (id) {
+        var b = document.getElementById(id); if (!b) return;
+        b.disabled = !!on;
+        b.classList.toggle("spin", !!on && id === activeId);
+      });
+    }
     function openSheet() { var sh = document.getElementById("syncSheet"); var i = document.getElementById("syncKeyInput"); if (i) i.value = getSyncKey(); if (sh) sh.style.display = "flex"; }
     function closeSheet() { var sh = document.getElementById("syncSheet"); if (sh) sh.style.display = "none"; }
+    async function postWebhook(instruction, key) {
+      return await fetch(SYNC_WEBHOOK_URL, { method: "POST", headers: { "Content-Type": "application/json", "Authorization": "Bearer " + key }, body: JSON.stringify({ instruction: instruction }) });
+    }
     async function fetchUpdatedAt() {
       var d = await fetchDataJson(); return d.updatedAt || "";
     }
-    function startPolling(before) {
+    function startPolling(before, label) {
       if (syncPollTimer) clearInterval(syncPollTimer);
       var started = Date.now();
-      setSpin(true);
       syncPollTimer = setInterval(async function () {
         try {
           var u = await fetchUpdatedAt();
           if (u && u !== before) {
-            clearInterval(syncPollTimer); syncPollTimer = null; setSpin(false);
-            await init(true); showToast("Données à jour !", 3500); return;
+            clearInterval(syncPollTimer); syncPollTimer = null; setSyncBusy(false);
+            await init(true); showToast(label + " : données à jour !", 3500); return;
           }
         } catch (e) {}
         if (Date.now() - started >= 120000) {
-          clearInterval(syncPollTimer); syncPollTimer = null; setSpin(false);
+          clearInterval(syncPollTimer); syncPollTimer = null; setSyncBusy(false);
           showToast("Pas encore de nouvelles données — réessaie dans quelques minutes.", 5000);
         }
       }, 5000);
     }
-    async function triggerSync() {
+    async function triggerSync(instruction, btnId, label) {
+      if (syncRunning) return;
+      pendingSyncInstruction = instruction;
       var before = state.updatedAt;
-      setSpin(true);
+      setSyncBusy(true, btnId);
       await init(true);
       var key = getSyncKey();
-      if (!key) { setSpin(false); showToast("Données rechargées.", 2500); openSheet(); return; }
+      if (!key) { setSyncBusy(false); showToast("Données rechargées.", 2500); openSheet(); return; }
       try {
-        var res = await fetch(SYNC_WEBHOOK_URL, { method: "POST", headers: { "Content-Type": "application/json", "Authorization": "Bearer " + key }, body: JSON.stringify({ source: "vfc-botty-pwa", triggeredAt: new Date().toISOString() }) });
-        if (res.status === 401 || res.status === 403) { setSpin(false); showToast("Clé de synchro refusée — vérifie-la.", 5000); openSheet(); return; }
+        var res = await postWebhook(instruction, key);
+        if (res.status === 401 || res.status === 403) { setSyncBusy(false); showToast("Clé de synchro refusée — vérifie-la.", 5000); openSheet(); return; }
         if (!res.ok) throw new Error("HTTP " + res.status);
-        showToast("Synchro Garmin lancée — actualisation auto en cours…");
-        startPolling(state.updatedAt || before);
+        showToast(label + " lancée — actualisation auto en cours…");
+        startPolling(state.updatedAt || before, label);
       } catch (e) {
-        setSpin(false);
+        setSyncBusy(false);
         showToast("Données locales rechargées. Si Safari bloque le déclencheur direct, utilise l'app iOS ou dis « synchro » à Garmin Botty.", 7000);
       }
     }
+    function triggerSyncApi() { return triggerSync("SYNC_INTERVALS_API", "syncApiBtn", "Synchro VFC (API)"); }
+    function triggerSyncNutrition() { return triggerSync("SYNC_GARMIN_NUTRITION", "syncNutBtn", "Synchro Nutrition (Garmin)"); }
+    // Rafraîchissement rapide : relit data.json via l'API GitHub, sans appeler le webhook.
+    async function refreshJson() {
+      var b = document.getElementById("updatedBadge");
+      if (b) b.disabled = true;
+      var before = state.updatedAt;
+      try {
+        await init(true);
+        showToast(state.updatedAt && state.updatedAt !== before ? "Nouvelles données chargées." : "data.json relu — aucune nouveauté.", 2200);
+      } finally { if (b) b.disabled = false; }
+    }
+
+    /* Envoi des échanges ERGON au serveur (file d'attente séquentielle), puis attente du data.json republié. */
+    var swapSendQueue = Promise.resolve();
+    var swapPollTimer = null;
+    function startSwapPolling(pending) {
+      if (swapPollTimer) clearInterval(swapPollTimer);
+      var started = Date.now();
+      swapPollTimer = setInterval(async function () {
+        try {
+          var u = await fetchUpdatedAt();
+          if (u && u !== pending.baseUpdatedAt) {
+            clearInterval(swapPollTimer); swapPollTimer = null;
+            var cur = loadSwapPending();
+            if (cur) { cur.timedOut = false; saveSwapPending(cur); }
+            await init(true);
+            var after = loadSwapPending();
+            if (!after) {
+              if (!state.swapNote || /envoyé/.test(state.swapNote)) setSwapNote(pending.doneText);
+            } else if (state.serverSwaps === null) {
+              // data.json ne publie pas (encore) les échanges serveur : on garde l'affichage local
+              saveSwapPending(null);
+              setSwapNote(pending.doneText.replace("synchronisé", "enregistré côté serveur").replace("synchronisée", "enregistrée côté serveur"));
+            }
+            render();
+            return;
+          }
+        } catch (e) {}
+        if (Date.now() - started >= 120000) {
+          clearInterval(swapPollTimer); swapPollTimer = null;
+          var p = loadSwapPending(); if (p) { p.timedOut = true; saveSwapPending(p); }
+          setSwapNote(pending.label + " envoyé, en attente de la mise à jour de data.json — touche ↻ pour rafraîchir.");
+          render();
+        }
+      }, 5000);
+    }
+    function sendSwapInstruction(instruction, pendingText, doneText, label) {
+      var key = getSyncKey();
+      if (!key) {
+        setSwapNote(label + " appliqué sur cet appareil uniquement — ajoute la clé de synchro (⚙) pour le répliquer partout.");
+        return;
+      }
+      var prev = loadSwapPending();
+      var pending = {
+        baseUpdatedAt: (prev && prev.baseUpdatedAt) || state.updatedAt || "",
+        serverSwaps: (prev && prev.serverSwaps) || cleanSwapMap(state.serverSwaps || {}),
+        doneText: doneText, label: label, instruction: instruction
+      };
+      saveSwapPending(pending);
+      setSwapNote(pendingText);
+      swapSendQueue = swapSendQueue.then(async function () {
+        try {
+          var res = await postWebhook(instruction, key);
+          if (res.status === 401 || res.status === 403) { saveSwapPending(null); setSwapNote(label + " appliqué à l'écran, mais la clé de synchro a été refusée.", true); render(); return; }
+          if (!res.ok) throw new Error("HTTP " + res.status);
+          startSwapPolling(pending);
+        } catch (e) {
+          saveSwapPending(null);
+          setSwapNote(label + " appliqué à l'écran, mais l'envoi au serveur a échoué.", true);
+          render();
+        }
+      });
+    }
+
     function bindSync() {
-      var b = document.getElementById("syncBtn"); if (b) b.addEventListener("click", triggerSync);
-      var k = document.getElementById("syncKeyBtn"); if (k) k.addEventListener("click", openSheet);
+      var ba = document.getElementById("syncApiBtn"); if (ba) ba.addEventListener("click", triggerSyncApi);
+      var bn = document.getElementById("syncNutBtn"); if (bn) bn.addEventListener("click", triggerSyncNutrition);
+      var rb = document.getElementById("updatedBadge"); if (rb) rb.addEventListener("click", refreshJson);
+      var k = document.getElementById("syncKeyBtn"); if (k) k.addEventListener("click", function () { pendingSyncInstruction = "SYNC_INTERVALS_API"; openSheet(); });
       document.getElementById("syncCloseBtn").addEventListener("click", closeSheet);
       document.getElementById("syncReloadBtn").addEventListener("click", async function () { closeSheet(); await init(true); showToast("Données rechargées.", 2500); });
       document.getElementById("syncSaveBtn").addEventListener("click", function () {
         var v = (document.getElementById("syncKeyInput").value || "").trim();
         try { if (v) localStorage.setItem(SYNC_KEY_LS, v); else localStorage.removeItem(SYNC_KEY_LS); } catch (e) {}
-        closeSheet(); if (v) triggerSync(); else showToast("Clé effacée.", 2500);
+        closeSheet();
+        if (!v) { showToast("Clé effacée.", 2500); return; }
+        if (pendingSyncInstruction === "SYNC_GARMIN_NUTRITION") triggerSyncNutrition(); else triggerSyncApi();
       });
       document.getElementById("syncSheet").addEventListener("click", function (e) { if (e.target === this) closeSheet(); });
     }
