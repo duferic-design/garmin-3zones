@@ -590,6 +590,8 @@
     .sync-panel button{padding:12px;border-radius:10px;border:0;font-size:15px;font-weight:600;cursor:pointer}
     .sync-panel .pri{background:#22c55e;color:#04210f}
     .sync-panel .sec{background:#1f2937;color:#e5e7eb;border:1px solid #374151}
+    .sync-panel .sync-sub{margin:0 0 6px;font-size:15px;font-weight:700}
+    .sync-panel{max-height:92vh;overflow-y:auto}
 
     /* Semaine + 7 jours */
     .wk-bar { display:flex; flex-direction:column; gap:8px; padding:10px; margin-bottom:12px; border-radius:18px; background:var(--bg-elev); border:1px solid var(--border); }
@@ -658,7 +660,7 @@
     <div class="topbar-inner">
       <h1 class="app-title" style="display:flex;align-items:center;gap:10px"><img src="icon-192.png" alt="VFC Botty" width="36" height="36" style="border-radius:9px;display:block">VFC Botty</h1>
       <div class="sync-wrap">
-        <button id="updatedBadge" class="updated-badge nums" type="button" title="Rafraîchir data.json" aria-label="Rafraîchir data.json">↻ Chargement…</button>
+        <button id="updatedBadge" class="updated-badge nums" type="button" title="Rafraîchir les données" aria-label="Rafraîchir les données">↻ Chargement…</button>
         <button id="syncKeyBtn" class="sync-btn icon" type="button" aria-label="Clé de synchro">⚙</button>
       </div>
     </div>
@@ -675,7 +677,15 @@
   <div id="syncToast" class="sync-toast" role="status" aria-live="polite"></div>
   <div id="syncSheet" class="sync-sheet" role="dialog" aria-modal="true" aria-labelledby="syncSheetTitle">
     <div class="sync-panel">
-      <h2 id="syncSheetTitle">Clé de synchro Garmin Botty</h2>
+      <h2 id="syncSheetTitle">Réglages de synchronisation</h2>
+      <h3 class="sync-sub">Jeton API VFC Botty</h3>
+      <p>Colle ici le jeton de l’API VFC Botty. Avec ce jeton, les données, la synchro VFC et les échanges ERGON passent directement par l’API (instantané). Il reste uniquement sur cet appareil. Sans jeton, l’application lit les données publiées sur GitHub.</p>
+      <input id="apiTokenInput" type="password" autocomplete="off" placeholder="Jeton API VFC Botty">
+      <div class="row" style="margin-bottom:16px">
+        <button id="apiTokenSaveBtn" class="pri" type="button">Enregistrer le jeton API</button>
+        <button id="apiTokenClearBtn" class="sec" type="button">Effacer le jeton API</button>
+      </div>
+      <h3 class="sync-sub">Clé de synchro Nutrition (Garmin)</h3>
       <p>Dans Grok Bot, ouvre la routine « Synchro manuelle VFC Botty » et copie sa clé webhook.<br>Colle-la ci-dessous : elle reste uniquement sur ce téléphone.</p>
       <input id="syncKeyInput" type="password" autocomplete="off" placeholder="Clé webhook">
       <div class="row">
@@ -2600,7 +2610,45 @@
       if (!obj || !obj.D) throw new Error("GitHub API : format inattendu");
       return obj;
     }
+    /* API REST VFC Botty : utilisée dès qu'un jeton API est enregistré sur l'appareil. */
+    var VFC_API_BASE = "https://vfc-botty.apps.grok.bot";
+    var API_TOKEN_LS = "vfc_botty_api_token_v1";
+    function getApiToken() { try { return (localStorage.getItem(API_TOKEN_LS) || "").trim(); } catch (e) { return ""; } }
+    function apiHeaders(token, withJson) {
+      var h = { "Authorization": "Bearer " + token };
+      if (withJson) h["Content-Type"] = "application/json";
+      return h;
+    }
+    /* L'API renvoie PLANNED déjà permuté ; l'affichage applique lui-même les échanges
+       (ergonSwaps). On reconstruit donc le planning d'origine pour ne pas permuter deux fois. */
+    function unswapPlanned(planned, swaps) {
+      if (!planned || !swaps || !Object.keys(swaps).length) return planned;
+      var orig = {};
+      Object.keys(planned).forEach(function (day) { orig[swaps[day] || day] = planned[day]; });
+      return orig;
+    }
+    async function fetchFromVfcApi() {
+      var token = getApiToken();
+      var res = await fetch(VFC_API_BASE + "/api/data", { cache: "no-store", headers: apiHeaders(token, false) });
+      if (!res.ok) { var e = new Error("API VFC Botty HTTP " + res.status); e.status = res.status; throw e; }
+      var obj = await res.json();
+      if (obj && obj.data && obj.data.D) obj = obj.data;
+      if (!obj || !obj.D) throw new Error("API VFC Botty : format inattendu");
+      obj = Object.assign({}, obj);
+      obj.PLANNED = unswapPlanned(obj.PLANNED || {}, cleanSwapMap(obj.ergonSwaps || {}));
+      return obj;
+    }
     async function fetchDataJson() {
+      if (getApiToken()) {
+        try {
+          var a = await fetchFromVfcApi();
+          dataSource = "vfc-api";
+          return a;
+        } catch (e) {
+          try { console.info("API VFC Botty indisponible, repli GitHub", e && e.message); } catch (_) {}
+          if (e && (e.status === 401 || e.status === 403)) showToast("Jeton API VFC Botty refusé — vérifie-le (⚙). Données lues sur GitHub.", 5000);
+        }
+      }
       if (Date.now() >= apiBlockedUntil) {
         try {
           var d = await fetchFromGitHubApi();
@@ -2677,10 +2725,10 @@
         b.classList.toggle("spin", !!on && id === activeId);
       });
     }
-    function openSheet() { var sh = document.getElementById("syncSheet"); var i = document.getElementById("syncKeyInput"); if (i) i.value = getSyncKey(); if (sh) sh.style.display = "flex"; }
+    function openSheet() { var sh = document.getElementById("syncSheet"); var i = document.getElementById("syncKeyInput"); if (i) i.value = getSyncKey(); var t = document.getElementById("apiTokenInput"); if (t) t.value = getApiToken(); if (sh) sh.style.display = "flex"; }
     function closeSheet() { var sh = document.getElementById("syncSheet"); if (sh) sh.style.display = "none"; }
     async function postWebhook(instruction, key) {
-      return await fetch(SYNC_WEBHOOK_URL, { method: "POST", headers: { "Content-Type": "application/json", "Authorization": "Bearer " + key }, body: JSON.stringify({ instruction: instruction }) });
+      return await fetch(SYNC_WEBHOOK_URL, { method: "POST", headers: { "Content-Type": "application/json", "Authorization": "Bearer " + key }, body: JSON.stringify(instruction === "SYNC_GARMIN_NUTRITION" ? { instruction: instruction, mode: "garmin_nutrition" } : { instruction: instruction }) });
     }
     async function fetchUpdatedAt() {
       var d = await fetchDataJson(); return d.updatedAt || "";
@@ -2721,7 +2769,36 @@
         showToast("Données locales rechargées. Si Safari bloque le déclencheur direct, utilise l'app iOS ou dis « synchro » à Garmin Botty.", 7000);
       }
     }
-    function triggerSyncApi() { return triggerSync("SYNC_INTERVALS_API", "syncApiBtn", "Synchro VFC (API)"); }
+    async function triggerSyncApiDirect() {
+      if (syncRunning) return;
+      var token = getApiToken();
+      setSyncBusy(true, "syncApiBtn");
+      showToast("Synchro VFC (API) en cours…");
+      try {
+        var res = await fetch(VFC_API_BASE + "/api/sync/intervals", { method: "POST", cache: "no-store", headers: apiHeaders(token, true), body: "{}" });
+        var body = null; try { body = await res.json(); } catch (_) {}
+        if (res.status === 401 || res.status === 403) {
+          setSyncBusy(false); showToast("Jeton API VFC Botty refusé — vérifie-le.", 5000); openSheet(); return;
+        }
+        if (!res.ok) {
+          setSyncBusy(false);
+          await init(true);
+          showToast("Synchro VFC (API) impossible" + (body && body.error ? " : " + body.error : " (HTTP " + res.status + ")") + ". Données rechargées.", 6000);
+          return;
+        }
+        await init(true);
+        setSyncBusy(false);
+        showToast("Synchro VFC (API) : données à jour !", 3500);
+      } catch (e) {
+        setSyncBusy(false);
+        try { await init(true); } catch (_) {}
+        showToast("Synchro VFC (API) : connexion à l’API impossible. Données rechargées.", 6000);
+      }
+    }
+    function triggerSyncApi() {
+      if (getApiToken()) return triggerSyncApiDirect();
+      return triggerSync("SYNC_INTERVALS_API", "syncApiBtn", "Synchro VFC (API)");
+    }
     function triggerSyncNutrition() { return triggerSync("SYNC_GARMIN_NUTRITION", "syncNutBtn", "Synchro Nutrition (Garmin)"); }
     // Rafraîchissement rapide : relit data.json via l'API GitHub, sans appeler le webhook.
     async function refreshJson() {
@@ -2730,7 +2807,7 @@
       var before = state.updatedAt;
       try {
         await init(true);
-        showToast(state.updatedAt && state.updatedAt !== before ? "Nouvelles données chargées." : "data.json relu — aucune nouveauté.", 2200);
+        showToast(state.updatedAt && state.updatedAt !== before ? "Nouvelles données chargées." : "Données relues — aucune nouveauté.", 2200);
       } finally { if (b) b.disabled = false; }
     }
 
@@ -2768,7 +2845,33 @@
         }
       }, 5000);
     }
+    function apiSwapBody(instruction) {
+      var p = String(instruction || "").split(":");
+      if (p[0] === "SWAP_ERGON") return { action: "swap", dayA: p[1], dayB: p[2] };
+      if (p[0] === "RESET_ERGON_SWAP") return { action: "reset_day", day: p[1] };
+      if (p[0] === "RESET_ERGON_WEEK") return { action: "reset_week", weekStart: p[1] };
+      return null;
+    }
+    function sendSwapViaApi(instruction, doneText, label) {
+      var body = apiSwapBody(instruction);
+      var token = getApiToken();
+      saveSwapPending(null);
+      setSwapNote("Enregistrement en cours…");
+      swapSendQueue = swapSendQueue.then(async function () {
+        try {
+          var res = await fetch(VFC_API_BASE + "/api/swaps", { method: "POST", cache: "no-store", headers: apiHeaders(token, true), body: JSON.stringify(body) });
+          if (res.status === 401 || res.status === 403) { setSwapNote(label + " appliqué à l'écran, mais le jeton API a été refusé.", true); render(); return; }
+          if (!res.ok) throw new Error("HTTP " + res.status);
+          await init(true);
+          setSwapNote(doneText);
+        } catch (e) {
+          setSwapNote(label + " appliqué à l'écran, mais l'enregistrement sur l'API a échoué.", true);
+        }
+        render();
+      });
+    }
     function sendSwapInstruction(instruction, pendingText, doneText, label) {
+      if (getApiToken()) { sendSwapViaApi(instruction, doneText, label); return; }
       var key = getSyncKey();
       if (!key) {
         setSwapNote(label + " appliqué sur cet appareil uniquement — ajoute la clé de synchro (⚙) pour le répliquer partout.");
@@ -2809,6 +2912,25 @@
         closeSheet();
         if (!v) { showToast("Clé effacée.", 2500); return; }
         if (pendingSyncInstruction === "SYNC_GARMIN_NUTRITION") triggerSyncNutrition(); else triggerSyncApi();
+      });
+      document.getElementById("apiTokenSaveBtn").addEventListener("click", async function () {
+        var v = (document.getElementById("apiTokenInput").value || "").trim();
+        if (!v) { showToast("Saisis d'abord le jeton API VFC Botty.", 3000); return; }
+        try {
+          var res = await fetch(VFC_API_BASE + "/api/data", { cache: "no-store", headers: apiHeaders(v, false) });
+          if (res.status === 401 || res.status === 403) { showToast("Jeton API VFC Botty refusé — vérifie-le.", 5000); return; }
+          if (!res.ok) throw new Error("HTTP " + res.status);
+        } catch (e) { showToast("Impossible de joindre l'API VFC Botty pour vérifier le jeton. Réessaie.", 5000); return; }
+        try { localStorage.setItem(API_TOKEN_LS, v); } catch (e) {}
+        closeSheet();
+        await init(true);
+        showToast("Jeton API enregistré — données lues depuis l'API VFC Botty.", 3500);
+      });
+      document.getElementById("apiTokenClearBtn").addEventListener("click", async function () {
+        try { localStorage.removeItem(API_TOKEN_LS); } catch (e) {}
+        closeSheet();
+        await init(true);
+        showToast("Jeton API effacé — données lues sur GitHub.", 3500);
       });
       document.getElementById("syncSheet").addEventListener("click", function (e) { if (e.target === this) closeSheet(); });
     }
