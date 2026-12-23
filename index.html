@@ -613,6 +613,14 @@
     .nbox-sub { font-size:10px; line-height:13px; color:var(--text-3); margin-top:3px; }
     .mbar { display:flex; height:10px; border-radius:999px; overflow:hidden; background:var(--fill); }
     .mbar b { display:block; height:100%; }
+    .fav-btns { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
+    .fav-btn { min-height:38px; padding:0 14px; font-size:13px; border-color:var(--blue); color:var(--blue); background:rgba(37,99,235,0.10); font-weight:700; }
+    .local-meal { margin-top:10px; padding:10px 12px; border-radius:14px; background:rgba(37,99,235,0.08); border:1px dashed rgba(37,99,235,0.40); }
+    .local-meal + .local-meal { margin-top:10px; }
+    .local-badge { font-size:11px; line-height:15px; margin-top:2px; font-weight:600; color:var(--text-2); }
+    .local-badge.warn { color:var(--amber); }
+    .local-x { min-height:32px; min-width:32px; padding:0; font-size:16px; line-height:16px; }
+    .local-line { display:flex; justify-content:space-between; gap:8px; font-size:12px; color:var(--text-2); margin-top:3px; }
     .meal-item { display:flex; justify-content:space-between; gap:10px; margin-top:8px; padding-top:8px; border-top:1px solid var(--border); }
     .tbl-scroll { overflow-x:auto; }
     .tbl.syn { font-size:11px; white-space:nowrap; }
@@ -742,6 +750,7 @@
       updatedAt: "",
       tab: "jour",
       selectedDate: "",
+      localMeals: loadLocalMeals(),
       trendPeriod: "14",
       histPeriod: "all",
       histFilter: "all",
@@ -1080,7 +1089,186 @@
     var C_CARB = "#22C55E";
     var C_FAT = "#F59E0B";
     var WD_MON = ["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"];
-    var MEAL_SLOTS = [["breakfast", "Petit-déjeuner", "06:00–08:59"], ["lunch", "Déjeuner", "12:00–13:59"], ["snacks", "Encas / Collations", "Journée"], ["dinner", "Dîner", "18:00–20:59"]];
+
+    /* ==================== REPAS FAVORIS (Garmin Connect Nutrition) ==================== */
+    // FAVORITE_MEALS — repas favoris Garmin Connect (macros en dur, valeurs Garmin)
+    var PTI_DEJ_ITEMS = [
+      { name: "Le Fromage Blanc 3,2% - Danone", qty: "170 g", calories: 128, protein: 13.6, fat: 5.4, carbs: 6.8 },
+      { name: "Framboises", qty: "50 g", calories: 26, protein: 0.6, fat: 0.3, carbs: 6.0 },
+      { name: "Poudre de pb - Vit4ever", qty: "21,9 g", calories: 86, protein: 9.6, fat: 2.7, carbs: 3.2 },
+      { name: "Country Crisp Chocolat Noir - Jordans", qty: "40 g", calories: 179, protein: 4.0, fat: 6.0, carbs: 27.0 }
+    ];
+    var FAVORITE_MEALS = [
+      { id: "pti_dej", slot: "breakfast", label: "Pti dej", garminName: "Pti dej", calories: 419, protein: 27.8, fat: 14.4, carbs: 43.0, items: PTI_DEJ_ITEMS },
+      { id: "dejeuner", slot: "lunch", label: "Déjeuner", garminName: "Déjeuner", calories: 936, protein: 67.5, fat: 22.6, carbs: 116.0, items: [
+        { name: "Riz Blanc (à Longs Grains, Cuit)", qty: "250 g", calories: 325, protein: 6.7, fat: 0.7, carbs: 70.4 },
+        { name: "Ratatouille Maison", qty: "250 g", calories: 95, protein: 2.9, fat: 4.3, carbs: 14.3 },
+        { name: "Blanc de Poulet Grillé Rôti ou Cuit au Four", qty: "150 g", calories: 246, protein: 46.1, fat: 5.3, carbs: 0.0 },
+        { name: "Emmental Râpé - Entremont", qty: "40 g", calories: 148, protein: 11.2, fat: 11.6, carbs: 0.4 },
+        { name: "Pomme", qty: "1 moyenne", calories: 72, protein: 0.4, fat: 0.2, carbs: 19.1 },
+        { name: "Compote Pomme Cannelle - Charles & Alice", qty: "100 g", calories: 50, protein: 0.2, fat: 0.5, carbs: 11.8 }
+      ] },
+      { id: "diner", slot: "dinner", label: "Dîner", garminName: "Dîner", calories: 666, protein: 55.8, fat: 10.3, carbs: 84.7, items: [
+        { name: "Riz Blanc (à Longs Grains, Cuit)", qty: "250 g", calories: 325, protein: 6.7, fat: 0.7, carbs: 70.4 },
+        { name: "Ratatouille Maison", qty: "250 g", calories: 95, protein: 2.9, fat: 4.3, carbs: 14.3 },
+        { name: "Blanc de Poulet Grillé Rôti ou Cuit au Four", qty: "150 g", calories: 246, protein: 46.1, fat: 5.3, carbs: 0.0 }
+      ] },
+      { id: "encas_aprem", slot: "snacks", label: "Encas journée", garminName: "Encas après-midi", calories: 202, protein: 2.9, fat: 5.7, carbs: 34.0, items: [
+        { name: "Galette de Riz Chocolat Noir - Gerblé", qty: "2 galettes", calories: 152, protein: 2.7, fat: 5.2, carbs: 22.2 },
+        { name: "Compote Pomme Cannelle - Charles & Alice", qty: "100 g", calories: 50, protein: 0.2, fat: 0.5, carbs: 11.8 }
+      ] },
+      { id: "encas_soir", slot: "snacks", label: "Encas soir", garminName: "Encas soir", calories: 419, protein: 27.8, fat: 14.4, carbs: 43.0, items: PTI_DEJ_ITEMS }
+    ];
+    var FAV_MEAL_IDS = ["pti_dej", "dejeuner", "diner", "encas_aprem", "encas_soir"];
+    var LOCAL_MEALS_STORAGE_KEY = "vfc_botty_local_meals_v1";
+    // SNACK_SPLIT_V2 — 5 créneaux chronologiques + répartition des encas + déduplication des ajouts locaux
+    var MEAL_SLOTS = [
+      ["breakfast", "Petit-déjeuner", "06:00–08:59"],
+      ["lunch", "Déjeuner", "12:00–13:59"],
+      ["snacks_day", "Encas journée", "Entre déjeuner et dîner"],
+      ["dinner", "Dîner", "18:00–20:59"],
+      ["snacks_evening", "Encas soir", "Après le dîner"]
+    ];
+    var DISPLAY_SLOT_OF_FAV = { pti_dej: "breakfast", dejeuner: "lunch", encas_aprem: "snacks_day", diner: "dinner", encas_soir: "snacks_evening" };
+    var MEAL_WEBHOOK_URL = "https://api2.cursor.sh/automations/webhook/aa197d6d-e4c1-5bd0-bc44-8b2c2747a4a3";
+
+    function favoriteOf(id) {
+      for (var i = 0; i < FAVORITE_MEALS.length; i++) if (FAVORITE_MEALS[i].id === id) return FAVORITE_MEALS[i];
+      return null;
+    }
+    function normFoodName(s) {
+      return String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+    }
+    // Aliments caractéristiques de l'encas du soir (même composition que le petit-déjeuner)
+    var EVENING_SNACK_KEYS = ["fromage blanc", "framboise", "country crisp", "poudre de pb", "poudre pb"];
+    function isEveningSnackItem(it) {
+      var n = normFoodName(it && it.name);
+      return EVENING_SNACK_KEYS.some(function (k) { return n.indexOf(k) >= 0; });
+    }
+    function garminSlotItems(date, slot) {
+      var day = state.nutrition && state.nutrition.days ? state.nutrition.days[date] : null;
+      if (!day || !day.meals) return [];
+      var meals = day.meals;
+      if (slot === "breakfast" || slot === "lunch" || slot === "dinner") return meals[slot] || [];
+      var snacks = meals.snacks || [];
+      // daySnacks / eveningSnacks en priorité (dans meals ou au niveau du jour)
+      var daySn = Array.isArray(meals.daySnacks) ? meals.daySnacks : Array.isArray(day.daySnacks) ? day.daySnacks : null;
+      var eveSn = Array.isArray(meals.eveningSnacks) ? meals.eveningSnacks : Array.isArray(day.eveningSnacks) ? day.eveningSnacks : null;
+      var hasExplicit = daySn !== null || eveSn !== null;
+      if (slot === "snacks_evening") {
+        if (hasExplicit) return eveSn || [];
+        return snacks.filter(isEveningSnackItem);
+      }
+      if (hasExplicit) {
+        if (daySn !== null) return daySn;
+        var eve = eveSn || [];
+        return snacks.filter(function (it) { return eve.indexOf(it) < 0; });
+      }
+      return snacks.filter(function (it) { return !isEveningSnackItem(it); });
+    }
+    function foodMatches(favName, loggedName) {
+      var a = normFoodName(favName), b = normFoodName(loggedName);
+      if (!a || !b) return false;
+      return a === b || a.indexOf(b + " ") === 0 || b.indexOf(a + " ") === 0;
+    }
+    // Un ajout local est déjà dans Garmin si, dans le même créneau et la même date,
+    // tous ses aliments (ou au moins 2 pour un repas multi-aliments) sont déjà enregistrés.
+    function localMealInGarmin(e) {
+      var m = favoriteOf(e.mealId);
+      if (!m) return false;
+      var logged = garminSlotItems(e.date, DISPLAY_SLOT_OF_FAV[e.mealId]);
+      if (!logged.length) return false;
+      var used = logged.map(function () { return false; });
+      var matched = 0;
+      m.items.forEach(function (fi) {
+        for (var i = 0; i < logged.length; i++) {
+          if (!used[i] && foodMatches(fi.name, logged[i].name)) { used[i] = true; matched += 1; return; }
+        }
+      });
+      if (matched >= m.items.length) return true;
+      return m.items.length > 1 && matched >= 2;
+    }
+    function loadLocalMeals() {
+      try {
+        var raw = localStorage.getItem(LOCAL_MEALS_STORAGE_KEY);
+        if (!raw) return [];
+        var parsed = JSON.parse(raw);
+        if (!Array.isArray(parsed)) return [];
+        var out = [];
+        parsed.forEach(function (o) {
+          if (!o || typeof o !== "object") return;
+          if (typeof o.uid !== "string" || typeof o.date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(o.date)) return;
+          if (FAV_MEAL_IDS.indexOf(o.mealId) < 0) return;
+          if (["breakfast", "lunch", "snacks", "dinner"].indexOf(o.slot) < 0) return;
+          // Un envoi resté « en cours » lors d'un rechargement est considéré comme local uniquement.
+          out.push({ uid: o.uid, date: o.date, mealId: o.mealId, slot: o.slot, status: o.status === "synced" ? "synced" : "local", addedAt: typeof o.addedAt === "string" ? o.addedAt : "" });
+        });
+        return out;
+      } catch (e) { return []; }
+    }
+    function saveLocalMeals(list) {
+      try { localStorage.setItem(LOCAL_MEALS_STORAGE_KEY, JSON.stringify(list)); } catch (e) {}
+    }
+    function setLocalMealStatus(uid, status) {
+      state.localMeals = (state.localMeals || []).map(function (e) { return e.uid === uid ? Object.assign({}, e, { status: status }) : e; });
+      saveLocalMeals(state.localMeals);
+      render();
+    }
+    function addFavoriteMeal(mealId) {
+      var meal = favoriteOf(mealId);
+      if (!meal) return;
+      var date = getCurrentDay().day.d;
+      var uid = meal.id + "-" + date + "-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 7);
+      var key = "";
+      try { key = localStorage.getItem("vfc_botty_sync_key_v1") || ""; } catch (e) {}
+      state.localMeals = (state.localMeals || []).concat([{ uid: uid, date: date, mealId: meal.id, slot: meal.slot, status: key ? "sending" : "local", addedAt: new Date().toISOString() }]);
+      saveLocalMeals(state.localMeals);
+      render();
+      if (!key) return;
+      try {
+        fetch(MEAL_WEBHOOK_URL, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "Authorization": "Bearer " + key },
+          body: JSON.stringify({ action: "log_meal", date: date, slot: meal.slot, mealName: meal.garminName })
+        }).then(function (res) {
+          setLocalMealStatus(uid, res.ok ? "synced" : "local");
+        }).catch(function () { setLocalMealStatus(uid, "local"); });
+      } catch (e) { setLocalMealStatus(uid, "local"); }
+    }
+    function removeLocalMeal(uid) {
+      state.localMeals = (state.localMeals || []).filter(function (e) { return e.uid !== uid; });
+      saveLocalMeals(state.localMeals);
+      render();
+    }
+    function localMealsFor(date) {
+      return (state.localMeals || []).filter(function (e) { return e.date === date && !localMealInGarmin(e); });
+    }
+    function localTotalsFor(date) {
+      var t = { calories: 0, protein: 0, fat: 0, carbs: 0, count: 0 };
+      localMealsFor(date).forEach(function (e) {
+        var m = favoriteOf(e.mealId);
+        if (!m) return;
+        t.calories += m.calories; t.protein += m.protein; t.fat += m.fat; t.carbs += m.carbs; t.count += 1;
+      });
+      return t;
+    }
+    // Jour Garmin + ajouts locaux de repas favoris (affichage optimiste)
+    function nutritionDayWithLocal(date) {
+      var base = state.nutrition && state.nutrition.days ? state.nutrition.days[date] : undefined;
+      var lt = localTotalsFor(date);
+      if (!lt.count) return base;
+      return Object.assign({}, base || {}, {
+        calories: (base && base.calories || 0) + lt.calories,
+        protein: (base && base.protein || 0) + lt.protein,
+        fat: (base && base.fat || 0) + lt.fat,
+        carbs: (base && base.carbs || 0) + lt.carbs
+      });
+    }
+    function localMealBadge(status) {
+      if (status === "sending") return "Envoi Garmin…";
+      if (status === "synced") return "Synchronisé Garmin ✓";
+      return "Ajouté localement · configure ta clé dans ⚙ pour sync Garmin";
+    }
 
     function has(v) { return v !== undefined && v !== null; }
     function signedInt(v) { return (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v); }
@@ -1150,7 +1338,7 @@
 
     /* ---------- Énergie du jour ---------- */
     function energyStripHtml(iso) {
-      var n = state.nutrition.days[iso];
+      var n = nutritionDayWithLocal(iso);
       if (!n || (!has(n.calories) && !has(n.burned))) return "";
       var txt = has(n.calories) && has(n.burned)
         ? Math.round(n.calories) + " / " + Math.round(n.burned) + " kcal (" + signedInt(Math.round(n.calories - n.burned)) + " kcal)"
@@ -1233,7 +1421,7 @@
     function renderNutrition() {
       var N = state.nutrition;
       var iso = getCurrentDay().day.d;
-      var nd = N.days[iso];
+      var nd = nutritionDayWithLocal(iso);
       var hasIn = !!nd && has(nd.calories), hasOut = !!nd && has(nd.burned);
       var inVal = hasIn ? Math.round(nd.calories) : null;
       var outVal = hasOut ? Math.round(nd.burned) : null;
@@ -1284,17 +1472,44 @@
       overview += '</section>';
 
       var meals = MEAL_SLOTS.map(function (slot) {
-        var items = (nd && nd.meals && nd.meals[slot[0]]) || [];
-        function sum(k) { return Math.round(items.reduce(function (a, it) { return a + (it[k] || 0); }, 0)); }
+        var items = garminSlotItems(iso, slot[0]);
+        var localHere = localMealsFor(iso).filter(function (e) { return DISPLAY_SLOT_OF_FAV[e.mealId] === slot[0]; });
+        var slotFavs = FAVORITE_MEALS.filter(function (m) { return DISPLAY_SLOT_OF_FAV[m.id] === slot[0]; });
+        function sum(k) {
+          var a = items.reduce(function (acc, it) { return acc + (it[k] || 0); }, 0);
+          localHere.forEach(function (e) { var m = favoriteOf(e.mealId); if (m) a += m[k] || 0; });
+          return Math.round(a);
+        }
+        var hasAny = items.length > 0 || localHere.length > 0;
+        var listHtml = items.length
+          ? '<div class="cap nums" style="margin-top:2px">P ' + sum("protein") + ' · L ' + sum("fat") + ' · G ' + sum("carbs") + ' g</div>' +
+            items.map(function (it) {
+              return '<div class="meal-item"><div style="min-width:0;flex:1"><div style="font-weight:600;font-size:14px">' + esc(it.name) + '</div><div class="cap">' + esc(it.qty) + '</div></div>' +
+                '<div class="nums" style="text-align:right;flex-shrink:0"><div style="font-weight:700;font-size:14px">' + Math.round(it.calories) + ' kcal</div><div class="cap" style="color:var(--text-2)">P ' + Math.round(it.protein) + ' · L ' + Math.round(it.fat) + ' · G ' + Math.round(it.carbs) + ' g</div></div></div>';
+            }).join("")
+          : localHere.length
+            ? '<div class="cap nums" style="margin-top:2px">P ' + sum("protein") + ' · L ' + sum("fat") + ' · G ' + sum("carbs") + ' g</div>'
+            : '<div class="cap" style="margin-top:8px">Aucun aliment enregistré.</div>';
+        var localHtml = localHere.map(function (e) {
+          var m = favoriteOf(e.mealId);
+          if (!m) return "";
+          return '<div class="local-meal"><div class="between" style="align-items:flex-start;gap:8px">' +
+            '<div style="min-width:0;flex:1"><div style="font-weight:700;font-size:14px">' + esc("★ " + m.label + " · repas favori") + '</div>' +
+            '<div class="local-badge' + (e.status === "local" ? " warn" : "") + '">' + esc(localMealBadge(e.status)) + '</div></div>' +
+            '<div class="row" style="gap:8px;flex-shrink:0;align-items:center"><div class="nums" style="text-align:right"><div style="font-weight:700;font-size:14px">' + Math.round(m.calories) + ' kcal</div>' +
+            '<div class="cap" style="color:var(--text-2)">P ' + Math.round(m.protein) + ' · L ' + Math.round(m.fat) + ' · G ' + Math.round(m.carbs) + ' g</div></div>' +
+            '<button type="button" class="btn local-x" data-remove-local="' + esc(e.uid) + '" aria-label="' + esc("Retirer " + m.label) + '" title="Retirer cet ajout">×</button></div></div>' +
+            '<div style="margin-top:6px">' + m.items.map(function (it) {
+              return '<div class="local-line nums"><span style="min-width:0">' + esc(it.name + " · " + it.qty) + '</span><span style="flex-shrink:0">' + Math.round(it.calories) + ' kcal</span></div>';
+            }).join("") + '</div></div>';
+        }).join("");
+        var favHtml = '<div class="fav-btns">' + slotFavs.map(function (m) {
+          return '<button type="button" class="btn fav-btn" data-fav-meal="' + m.id + '" aria-label="' + esc("Ajouter " + m.label + " (" + Math.round(m.calories) + " kcal)") + '">' +
+            esc("+ " + m.label + " · " + Math.round(m.calories) + " kcal") + '</button>';
+        }).join("") + '</div>';
         return '<section class="card"><div class="between wrap"><div class="row" style="gap:8px;align-items:baseline"><strong>' + slot[1] + '</strong><span class="cap nums">' + slot[2] + '</span></div>' +
-          (items.length ? '<strong class="nums">' + sum("calories") + ' kcal</strong>' : "") + '</div>' +
-          (items.length
-            ? '<div class="cap nums" style="margin-top:2px">P ' + sum("protein") + ' · L ' + sum("fat") + ' · G ' + sum("carbs") + ' g</div>' +
-              items.map(function (it) {
-                return '<div class="meal-item"><div style="min-width:0;flex:1"><div style="font-weight:600;font-size:14px">' + esc(it.name) + '</div><div class="cap">' + esc(it.qty) + '</div></div>' +
-                  '<div class="nums" style="text-align:right;flex-shrink:0"><div style="font-weight:700;font-size:14px">' + Math.round(it.calories) + ' kcal</div><div class="cap" style="color:var(--text-2)">P ' + Math.round(it.protein) + ' · L ' + Math.round(it.fat) + ' · G ' + Math.round(it.carbs) + ' g</div></div></div>';
-              }).join("")
-            : '<div class="cap" style="margin-top:8px">Aucun aliment enregistré.</div>') +
+          (hasAny ? '<strong class="nums">' + sum("calories") + ' kcal</strong>' : "") + '</div>' +
+          listHtml + localHtml + favHtml +
           '</section>';
       }).join("");
 
@@ -2293,6 +2508,13 @@
     }
 
     function bindEvents() {
+      // Repas favoris (onglet Nutrition)
+      document.querySelectorAll("[data-fav-meal]").forEach(function (b) {
+        b.onclick = function () { addFavoriteMeal(b.getAttribute("data-fav-meal")); };
+      });
+      document.querySelectorAll("[data-remove-local]").forEach(function (b) {
+        b.onclick = function () { removeLocalMeal(b.getAttribute("data-remove-local")); };
+      });
       // Bottom tabbar
       var tabBtns = document.querySelectorAll("[data-tab]");
       tabBtns.forEach(function (b) {
