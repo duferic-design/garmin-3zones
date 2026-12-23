@@ -510,6 +510,60 @@
       border: 1px solid rgba(220, 38, 38, 0.4);
       color: var(--text);
     }
+    .swap-banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-top: 10px;
+      padding: 8px 10px;
+      border-radius: 12px;
+      background: rgba(37, 99, 235, 0.12);
+      border: 1px solid rgba(37, 99, 235, 0.28);
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text);
+    }
+    .swap-panel {
+      margin-top: 12px;
+      padding: 12px;
+      border-radius: 14px;
+      background: var(--bg-elev-2);
+      border: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .swap-day-btn {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 2px;
+      width: 100%;
+      min-height: 44px;
+      padding: 8px 12px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: var(--bg-elev);
+      color: var(--text);
+      font-family: inherit;
+      text-align: left;
+      cursor: pointer;
+    }
+    .swap-day-btn.current {
+      border-color: var(--blue);
+      background: rgba(37, 99, 235, 0.11);
+      cursor: default;
+      opacity: 0.9;
+    }
+    .swap-day-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      width: 100%;
+      gap: 8px;
+    }
   </style>
 </head>
 <body>
@@ -559,6 +613,8 @@
 
     var WEEKDAYS = ["Dimanche", "Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi"];
     var WD_SHORT = ["Dim.", "Lun.", "Mar.", "Mer.", "Jeu.", "Ven.", "Sam."];
+    var WD_SHORT_LOWER = ["dim.", "lun.", "mar.", "mer.", "jeu.", "ven.", "sam."];
+    var SWAP_STORAGE_KEY = "vfc_botty_ergon_swaps_v1";
     var MONTHS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
     var SHORT_MONTHS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
     var SLEEP_Q = { 1: "excellent (Q1)", 2: "bon (Q2)", 3: "moyen (Q3)", 4: "faible (Q4)" };
@@ -594,7 +650,9 @@
       histPage: 0,
       ergonWeek: "S3",
       detail: null, // null | { kind: "session", id: string } | { kind: "recovery", date: string }
-      savedScrollY: 0
+      savedScrollY: 0,
+      swaps: {},
+      swapPickerOpen: false
     };
 
     function esc(s) {
@@ -694,6 +752,113 @@
     function sessionsOf(iso) { return state.byDay[iso] || []; }
     function plannedOf(iso) { return state.planned[iso] || []; }
 
+    function dayLabelLower(iso) {
+      var p = parts(iso);
+      return WD_SHORT_LOWER[p.wd] + " " + shortDate(iso);
+    }
+
+    function weekDatesOf(iso) {
+      var p = parts(iso);
+      var diffToMon = (p.wd + 6) % 7;
+      var base = Date.UTC(p.y, p.m, p.day - diffToMon);
+      var out = [];
+      for (var i = 0; i < 7; i++) {
+        var dt = new Date(base + i * 86400000);
+        var y = dt.getUTCFullYear();
+        var m = String(dt.getUTCMonth() + 1).padStart(2, "0");
+        var d = String(dt.getUTCDate()).padStart(2, "0");
+        out.push(y + "-" + m + "-" + d);
+      }
+      return out;
+    }
+
+    function isRestPlanned(list) {
+      if (!list || !list.length) return true;
+      for (var i = 0; i < list.length; i++) {
+        var p = list[i];
+        if (p.type === "Repos") continue;
+        if (p.dur === "—" && (p.type === "Récup" || /repos|rest|off|récup/i.test((p.title || "") + " " + (p.sum || "")))) continue;
+        return false;
+      }
+      return true;
+    }
+
+    function plannedSummaryLine(list) {
+      if (!list || !list.length) return "Repos / Off";
+      var rest = isRestPlanned(list);
+      var titles = list.map(function (p) {
+        return p.title + (p.dur !== "—" ? " · " + p.dur : "");
+      }).join(" + ");
+      return rest ? titles + " (Repos / Off)" : titles;
+    }
+
+    function loadSwaps() {
+      try {
+        var raw = localStorage.getItem(SWAP_STORAGE_KEY);
+        if (!raw) return {};
+        var parsed = JSON.parse(raw);
+        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+        var clean = {};
+        Object.keys(parsed).forEach(function (k) {
+          var v = parsed[k];
+          if (typeof k === "string" && typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(k) && /^\d{4}-\d{2}-\d{2}$/.test(v) && k !== v) {
+            clean[k] = v;
+          }
+        });
+        return clean;
+      } catch (e) {
+        return {};
+      }
+    }
+
+    function saveSwaps() {
+      try {
+        localStorage.setItem(SWAP_STORAGE_KEY, JSON.stringify(state.swaps));
+      } catch (e) {}
+    }
+
+    function sourceOf(iso) { return state.swaps[iso] || iso; }
+    function effPlannedOf(iso) { return plannedOf(sourceOf(iso)); }
+
+    function swapDays(dayA, dayB) {
+      if (!dayA || !dayB || dayA === dayB) return;
+      var srcA = state.swaps[dayA] || dayA;
+      var srcB = state.swaps[dayB] || dayB;
+      if (srcB === dayA) delete state.swaps[dayA];
+      else state.swaps[dayA] = srcB;
+      if (srcA === dayB) delete state.swaps[dayB];
+      else state.swaps[dayB] = srcA;
+      saveSwaps();
+      state.swapPickerOpen = false;
+      render();
+    }
+
+    function resetDaySwap(dayA) {
+      var srcA = state.swaps[dayA];
+      if (!srcA) return;
+      var holderOfA = null;
+      Object.keys(state.swaps).forEach(function (k) {
+        if (state.swaps[k] === dayA) holderOfA = k;
+      });
+      if (holderOfA) {
+        if (srcA === holderOfA) delete state.swaps[holderOfA];
+        else state.swaps[holderOfA] = srcA;
+      }
+      delete state.swaps[dayA];
+      saveSwaps();
+      render();
+    }
+
+    function resetWeekSwaps(iso) {
+      var wk = weekDatesOf(iso);
+      wk.forEach(function (d) { delete state.swaps[d]; });
+      saveSwaps();
+      state.swapPickerOpen = false;
+      render();
+    }
+
+    state.swaps = loadSwaps();
+
     function totals(list) {
       var primary = list.filter(function (s) { return !s.dup; });
       var mv = 0, load = 0, cal = 0, hrNum = 0, hrDen = 0, maxHr = 0;
@@ -723,6 +888,15 @@
     function verdict(day) {
       var all = sessionsOf(day.d);
       if (!all.length) {
+        var swSrc = sourceOf(day.d);
+        var effP = effPlannedOf(day.d);
+        if (swSrc !== day.d && isRestPlanned(effP)) {
+          return {
+            label: "Off / Repos",
+            color: C_BLUE,
+            detail: "Journée Off / Repos (échangée avec " + dayLabelLower(swSrc) + ") — profite pour récupérer."
+          };
+        }
         return {
           label: "Repos",
           color: "#6E7B91",
@@ -851,7 +1025,10 @@
       var z = zonesFor(d.sh);
       var v = verdict(d);
       var daySess = sessionsOf(d.d);
-      var dayPlan = plannedOf(d.d);
+      var daySwapSrc = sourceOf(d.d);
+      var dayIsSwapped = daySwapSrc !== d.d;
+      var dayPlan = effPlannedOf(d.d);
+      var dayIsRest = isRestPlanned(dayPlan);
 
       // SVG radial ring
       var R = 46;
@@ -873,11 +1050,50 @@
         deltaTxt = "Pas de mesure VFC cette nuit";
       }
 
+      var swapBannerHtml = dayIsSwapped
+        ? '<div class="swap-banner">' +
+            '<span>⇄ Échangé avec ' + esc(dayLabelLower(daySwapSrc)) + '</span>' +
+            '<button type="button" class="btn btn-sm" data-reset-swap="' + d.d + '" style="min-height:30px;padding:0 10px;font-size:12px">Rétablir</button>' +
+          '</div>'
+        : '';
+
+      var swapPickerHtml = "";
+      if (state.swapPickerOpen) {
+        var wkDays = weekDatesOf(d.d);
+        var anyWkSwapped = wkDays.some(function (wd) { return !!state.swaps[wd]; });
+        swapPickerHtml = '<div class="swap-panel">' +
+          '<div class="cap" style="font-weight:600;color:var(--text-2);margin-bottom:2px">Choisis un jour de la semaine avec lequel échanger :</div>' +
+          wkDays.map(function (wd) {
+            var isCur = wd === d.d;
+            var wdSrc = sourceOf(wd);
+            var wdSwapped = wdSrc !== wd;
+            var wdPlan = effPlannedOf(wd);
+            var tagColor = isCur ? C_BLUE : wdSwapped ? C_AMBER : "var(--text-3)";
+            var tagTxt = isCur ? "Jour affiché" : wdSwapped ? "Échangé · ⇄" : "⇄ Échanger";
+            return '<button type="button" class="swap-day-btn' + (isCur ? ' current' : '') + '"' + (isCur ? ' disabled' : ' data-swap-with="' + wd + '"') + '>' +
+              '<div class="swap-day-top">' +
+                '<span class="nums" style="font-size:13px;font-weight:700">' + esc(dayLabel(wd)) + '</span>' +
+                '<span style="font-size:11px;font-weight:600;color:' + tagColor + '">' + esc(tagTxt) + '</span>' +
+              '</div>' +
+              '<div class="sub" style="font-size:12px">' + esc(plannedSummaryLine(wdPlan)) + '</div>' +
+            '</button>';
+          }).join("") +
+          (anyWkSwapped
+            ? '<button type="button" class="btn btn-sm" data-reset-week="' + d.d + '" style="width:100%;margin-top:4px">↺ Rétablir toute la semaine ERGON</button>'
+            : '') +
+        '</div>';
+      }
+
       var planHtml = "";
       if (!dayPlan.length) {
-        planHtml = '<div class="sub" style="margin-top:8px">' +
-          (d.d < state.plannedDates[0] ? "Aucune séance ERGON programmée avant le 7 déc. 2026." : "Aucune séance ERGON ce jour.") +
-          '</div>';
+        planHtml = '<div style="margin-top:10px">' +
+          '<div class="h3">Repos / Off</div>' +
+          '<div class="sub" style="margin-top:4px">' +
+            (dayIsSwapped
+              ? "Journée Off / Repos (échangée avec " + esc(dayLabelLower(daySwapSrc)) + ") — aucune séance prévue."
+              : (d.d < state.plannedDates[0] ? "Aucune séance ERGON programmée avant le 7 déc. 2026." : "Aucune séance ERGON prévue ce jour.")) +
+          '</div>' +
+        '</div>';
       } else {
         planHtml = dayPlan.map(function (p, i) {
           return '<div style="margin-top:10px;' + (i ? 'padding-top:10px;border-top:1px solid var(--border);' : '') + '">' +
@@ -890,6 +1106,12 @@
           '</div>';
         }).join("");
       }
+
+      var heroAdviceTxt = (dayIsSwapped && dayIsRest)
+        ? "Journée Off / Repos (échangée avec " + dayLabelLower(daySwapSrc) + ") — profite pour récupérer."
+        : (dayIsSwapped && dayPlan.length)
+          ? advice(d) + " Séance du jour échangée avec " + dayLabelLower(daySwapSrc) + " (" + dayPlan.map(function (p) { return p.title; }).join(" + ") + ")."
+          : advice(d);
 
       var sessHtml = "";
       if (daySess.length) {
@@ -936,7 +1158,7 @@
               '<button type="button" class="btn btn-sm" id="openRecBtn"><span style="font-size:16px;line-height:1">+</span> Détail calcul</button>' +
             '</div>' +
           '</div>' +
-          '<div class="hero-advice">' + esc(advice(d)) + '</div>' +
+          '<div class="hero-advice">' + esc(heroAdviceTxt) + '</div>' +
           '<button type="button" class="zones-jump nums" data-go-tab="zones">' +
             '<span class="row wrap" style="gap:10px">' +
               '<span class="row" style="gap:5px"><span class="z-dot" style="background:' + C_BLUE + '"></span>' + esc(z.blue) + '</span>' +
@@ -966,10 +1188,15 @@
         '</section>' +
 
         '<section class="card">' +
-          '<div class="between">' +
-            '<div class="eyebrow">' + (dayPlan.length > 1 ? "Séances prévues (ERGON)" : "Séance prévue (ERGON)") + '</div>' +
-            (dayPlan.length ? pillHtml(dayPlan[0].w, C_BLUE, false) : "") +
+          '<div class="between" style="flex-wrap:wrap;gap:8px">' +
+            '<div class="row" style="gap:8px">' +
+              '<div class="eyebrow">' + (dayPlan.length > 1 ? "Séances prévues (ERGON)" : "Séance prévue (ERGON)") + '</div>' +
+              (dayPlan.length ? pillHtml(dayPlan[0].w, C_BLUE, false) : "") +
+            '</div>' +
+            '<button type="button" class="btn btn-sm" id="toggleSwapPicker" aria-expanded="' + (state.swapPickerOpen ? "true" : "false") + '" style="min-height:34px;padding:0 12px;font-size:13px">' + (state.swapPickerOpen ? "Fermer" : "⇄ Échanger") + '</button>' +
           '</div>' +
+          swapBannerHtml +
+          swapPickerHtml +
           planHtml +
         '</section>' +
 
@@ -1314,11 +1541,41 @@
           }).join("") +
         '</div>' +
 
+        (sel.dates.some(function (iso) { return !!state.swaps[iso]; })
+          ? '<div class="swap-banner" style="margin-top:0;padding:10px 12px">' +
+              '<span>⇄ Des séances de cette semaine ont été échangées</span>' +
+              '<button type="button" class="btn btn-sm" data-reset-week="' + sel.dates[0] + '" style="min-height:30px;padding:0 10px;font-size:12px">↺ Rétablir la semaine</button>' +
+            '</div>'
+          : '') +
+
         sel.dates.map(function (iso) {
           var isToday = iso === todayIso;
           var hasDay = !!daySet[iso];
-          var watch = UPCOMING_WATCH[iso];
-          return plannedOf(iso).map(function (p) {
+          var srcIso = sourceOf(iso);
+          var swapped = srcIso !== iso;
+          var watch = UPCOMING_WATCH[srcIso];
+          var items = effPlannedOf(iso);
+          var swBadge = swapped
+            ? '<div class="swap-banner">' +
+                '<span>⇄ Échangé avec ' + esc(dayLabelLower(srcIso)) + '</span>' +
+                '<button type="button" class="btn btn-sm" data-reset-swap="' + iso + '" style="min-height:28px;padding:0 10px;font-size:12px">Rétablir</button>' +
+              '</div>'
+            : '';
+          if (!items.length) {
+            return '<article class="card" style="' + (isToday ? 'border:2px solid ' + C_BLUE + ';' : '') + '">' +
+              '<div class="between">' +
+                '<div class="eyebrow">' + esc(dayLabel(iso)) + '</div>' +
+                '<div class="row">' +
+                  (isToday ? pillHtml("Aujourd'hui", C_BLUE, true) : '') +
+                '</div>' +
+              '</div>' +
+              swBadge +
+              '<div class="h3" style="margin-top:6px">Repos / Off</div>' +
+              '<div class="sub" style="margin-top:6px">Aucune séance ERGON prévue.</div>' +
+              (hasDay ? '<div style="margin-top:12px"><button type="button" class="btn btn-sm" data-go-day="' + iso + '">Voir bilan &amp; VFC ›</button></div>' : '') +
+            '</article>';
+          }
+          return items.map(function (p, idx) {
             return '<article class="card" style="' + (isToday ? 'border:2px solid ' + C_BLUE + ';' : '') + '">' +
               '<div class="between">' +
                 '<div class="eyebrow">' + esc(dayLabel(iso)) + '</div>' +
@@ -1327,6 +1584,7 @@
                   (p.skipped ? pillHtml("Skipped", C_AMBER, false) : '') +
                 '</div>' +
               '</div>' +
+              (idx === 0 ? swBadge : '') +
               '<div class="h3" style="margin-top:6px">' + esc(p.title) + '</div>' +
               '<div style="margin-top:6px">' + pillHtml(p.type + (p.dur !== "—" ? " · " + p.dur : ""), "#6E7B91", false) + '</div>' +
               (p.sum ? '<div style="margin-top:10px;font-size:14px;line-height:1.5">' + esc(p.sum) + '</div>' : '') +
@@ -1581,7 +1839,7 @@
       var tabBtns = document.querySelectorAll("[data-tab]");
       tabBtns.forEach(function (b) {
         b.onclick = function () {
-          state.tab = b.getAttribute("data-tab");
+          state.tab = b.getAttribute("data-tab"); state.swapPickerOpen = false;
           render();
           window.scrollTo(0, 0);
         };
@@ -1613,18 +1871,20 @@
       var dateSel = document.getElementById("dateSelect");
       if (prevBtn) prevBtn.onclick = function () {
         var idx = getCurrentDay().idx;
-        if (idx < state.days.length - 1) { state.selectedDate = state.days[idx + 1].d; render(); }
+        if (idx < state.days.length - 1) { state.selectedDate = state.days[idx + 1].d; state.swapPickerOpen = false; render(); }
       };
       if (nextBtn) nextBtn.onclick = function () {
         var idx = getCurrentDay().idx;
-        if (idx > 0) { state.selectedDate = state.days[idx - 1].d; render(); }
+        if (idx > 0) { state.selectedDate = state.days[idx - 1].d; state.swapPickerOpen = false; render(); }
       };
       if (todayBtn) todayBtn.onclick = function () {
         state.selectedDate = state.days[0].d;
+        state.swapPickerOpen = false;
         render();
       };
       if (dateSel) dateSel.onchange = function () {
         state.selectedDate = dateSel.value;
+        state.swapPickerOpen = false;
         render();
       };
 
@@ -1665,6 +1925,22 @@
       // ERGON week
       document.querySelectorAll("[data-ergon-week]").forEach(function (b) {
         b.onclick = function () { state.ergonWeek = b.getAttribute("data-ergon-week"); render(); };
+      });
+
+      // ERGON weekly session swap controls
+      var toggleSwap = document.getElementById("toggleSwapPicker");
+      if (toggleSwap) toggleSwap.onclick = function () {
+        state.swapPickerOpen = !state.swapPickerOpen;
+        render();
+      };
+      document.querySelectorAll("[data-swap-with]").forEach(function (b) {
+        b.onclick = function () { swapDays(state.selectedDate, b.getAttribute("data-swap-with")); };
+      });
+      document.querySelectorAll("[data-reset-swap]").forEach(function (b) {
+        b.onclick = function () { resetDaySwap(b.getAttribute("data-reset-swap")); };
+      });
+      document.querySelectorAll("[data-reset-week]").forEach(function (b) {
+        b.onclick = function () { resetWeekSwaps(b.getAttribute("data-reset-week")); };
       });
 
       // Interactive SVG chart inspection
