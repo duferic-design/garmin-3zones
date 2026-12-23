@@ -564,19 +564,53 @@
       width: 100%;
       gap: 8px;
     }
+    .sync-wrap{display:flex;align-items:center;gap:6px;flex-shrink:0}
+    .sync-btn{border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.08);color:inherit;font:inherit;font-size:13px;font-weight:600;border-radius:999px;padding:6px 11px;cursor:pointer;white-space:nowrap;line-height:1.2}
+    .sync-btn.icon{padding:6px 9px}
+    .sync-btn:active{opacity:.7}
+    .sync-btn.spin .sync-ico{display:inline-block;animation:vfcspin 1s linear infinite}
+    @keyframes vfcspin{to{transform:rotate(360deg)}}
+    .sync-toast{position:fixed;left:50%;top:calc(env(safe-area-inset-top,0px) + 64px);transform:translateX(-50%);max-width:92vw;background:#1f2937;color:#fff;border:1px solid rgba(255,255,255,.15);border-radius:14px;padding:10px 14px;font-size:14px;z-index:1000;box-shadow:0 6px 24px rgba(0,0,0,.35);display:none;text-align:center}
+    .sync-sheet{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:1001;display:none;align-items:flex-end;justify-content:center}
+    .sync-panel{background:#111827;color:#f9fafb;width:100%;max-width:480px;border-radius:18px 18px 0 0;padding:18px 18px calc(18px + env(safe-area-inset-bottom,0px));box-sizing:border-box}
+    .sync-panel h2{margin:0 0 6px;font-size:18px}
+    .sync-panel p{margin:0 0 12px;font-size:14px;opacity:.85;line-height:1.4}
+    .sync-panel input{width:100%;box-sizing:border-box;padding:12px;border-radius:10px;border:1px solid #374151;background:#0b1220;color:#fff;font-size:16px;margin-bottom:12px}
+    .sync-panel .row{display:flex;flex-direction:column;gap:8px}
+    .sync-panel button{padding:12px;border-radius:10px;border:0;font-size:15px;font-weight:600;cursor:pointer}
+    .sync-panel .pri{background:#22c55e;color:#04210f}
+    .sync-panel .sec{background:#1f2937;color:#e5e7eb;border:1px solid #374151}
   </style>
 </head>
 <body>
   <header class="topbar">
     <div class="topbar-inner">
       <h1 class="app-title" style="display:flex;align-items:center;gap:10px"><img src="icon-192.png" alt="VFC Botty" width="36" height="36" style="border-radius:9px;display:block">VFC Botty</h1>
-      <span id="updatedBadge" class="updated-badge nums">Chargement…</span>
+      <div class="sync-wrap">
+        <span id="updatedBadge" class="updated-badge nums">Chargement…</span>
+        <button id="syncBtn" class="sync-btn" type="button" aria-label="Synchroniser les données Garmin"><span class="sync-ico">↻</span> Synchro</button>
+        <button id="syncKeyBtn" class="sync-btn icon" type="button" aria-label="Clé de synchro">⚙</button>
+      </div>
     </div>
   </header>
 
   <main id="app">
     <div class="loading">Chargement des données Garmin &amp; ERGON…</div>
   </main>
+
+  <div id="syncToast" class="sync-toast" role="status" aria-live="polite"></div>
+  <div id="syncSheet" class="sync-sheet" role="dialog" aria-modal="true" aria-labelledby="syncSheetTitle">
+    <div class="sync-panel">
+      <h2 id="syncSheetTitle">Clé de synchro Garmin Botty</h2>
+      <p>Dans Grok Bot, ouvre la routine « Synchro manuelle VFC Botty » et copie sa clé webhook.<br>Colle-la ci-dessous : elle reste uniquement sur ce téléphone.</p>
+      <input id="syncKeyInput" type="password" autocomplete="off" placeholder="Clé webhook">
+      <div class="row">
+        <button id="syncSaveBtn" class="pri" type="button">Enregistrer et synchroniser</button>
+        <button id="syncReloadBtn" class="sec" type="button">Juste recharger les données</button>
+        <button id="syncCloseBtn" class="sec" type="button">Fermer</button>
+      </div>
+    </div>
+  </div>
 
   <nav id="tabbar" class="tabbar" aria-label="Navigation principale">
     <div class="tabbar-inner" id="tabbarInner"></div>
@@ -1992,9 +2026,9 @@
       return shortDate(m[1] + "-" + m[2] + "-" + m[3]) + " · " + m[4] + "h" + m[5];
     }
 
-    async function init() {
+    async function init(isReload) {
       try {
-        var res = await fetch("./data.json", { cache: "no-store" });
+        var res = await fetch("./data.json?t=" + Date.now(), { cache: "no-store" });
         if (!res.ok) throw new Error("HTTP " + res.status);
         var data = await res.json();
         state.days = data.D || [];
@@ -2016,7 +2050,8 @@
           return { w: w, dates: dates, label: first && last ? shortDate(first) + " – " + shortDate(last) : w };
         }).filter(function (w) { return w.dates.length > 0; });
 
-        state.selectedDate = state.days.length ? state.days[0].d : "";
+        var keepSel = isReload && state.selectedDate && state.days.some(function (x) { return x.d === state.selectedDate; });
+        if (!keepSel) state.selectedDate = state.days.length ? state.days[0].d : "";
         var todayPlan = plannedOf(state.selectedDate)[0];
         if (todayPlan && todayPlan.w) state.ergonWeek = todayPlan.w;
 
@@ -2029,6 +2064,73 @@
       }
     }
 
+    var SYNC_WEBHOOK_URL = "https://api2.cursor.sh/automations/webhook/aa197d6d-e4c1-5bd0-bc44-8b2c2747a4a3";
+    var SYNC_KEY_LS = "vfc_botty_sync_key_v1";
+    var syncPollTimer = null, toastTimer = null;
+    function getSyncKey() { try { return localStorage.getItem(SYNC_KEY_LS) || ""; } catch (e) { return ""; } }
+    function showToast(msg, ms) {
+      var t = document.getElementById("syncToast"); if (!t) return;
+      t.textContent = msg; t.style.display = "block";
+      if (toastTimer) clearTimeout(toastTimer);
+      if (ms) toastTimer = setTimeout(function () { t.style.display = "none"; }, ms);
+    }
+    function setSpin(on) { var b = document.getElementById("syncBtn"); if (b) b.classList.toggle("spin", !!on); }
+    function openSheet() { var sh = document.getElementById("syncSheet"); var i = document.getElementById("syncKeyInput"); if (i) i.value = getSyncKey(); if (sh) sh.style.display = "flex"; }
+    function closeSheet() { var sh = document.getElementById("syncSheet"); if (sh) sh.style.display = "none"; }
+    async function fetchUpdatedAt() {
+      var r = await fetch("./data.json?t=" + Date.now(), { cache: "no-store" });
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      var d = await r.json(); return d.updatedAt || "";
+    }
+    function startPolling(before) {
+      if (syncPollTimer) clearInterval(syncPollTimer);
+      var started = Date.now();
+      setSpin(true);
+      syncPollTimer = setInterval(async function () {
+        try {
+          var u = await fetchUpdatedAt();
+          if (u && u !== before) {
+            clearInterval(syncPollTimer); syncPollTimer = null; setSpin(false);
+            await init(true); showToast("Données à jour !", 3500); return;
+          }
+        } catch (e) {}
+        if (Date.now() - started >= 120000) {
+          clearInterval(syncPollTimer); syncPollTimer = null; setSpin(false);
+          showToast("Pas encore de nouvelles données — réessaie dans quelques minutes.", 5000);
+        }
+      }, 15000);
+    }
+    async function triggerSync() {
+      var before = state.updatedAt;
+      setSpin(true);
+      await init(true);
+      var key = getSyncKey();
+      if (!key) { setSpin(false); showToast("Données rechargées.", 2500); openSheet(); return; }
+      try {
+        var res = await fetch(SYNC_WEBHOOK_URL, { method: "POST", headers: { "Content-Type": "application/json", "Authorization": "Bearer " + key }, body: JSON.stringify({ source: "vfc-botty-pwa", triggeredAt: new Date().toISOString() }) });
+        if (res.status === 401 || res.status === 403) { setSpin(false); showToast("Clé de synchro refusée — vérifie-la.", 5000); openSheet(); return; }
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        showToast("Synchro Garmin lancée — actualisation auto en cours…");
+        startPolling(state.updatedAt || before);
+      } catch (e) {
+        setSpin(false);
+        showToast("Données locales rechargées. Si Safari bloque le déclencheur direct, utilise l'app iOS ou dis « synchro » à Garmin Botty.", 7000);
+      }
+    }
+    function bindSync() {
+      var b = document.getElementById("syncBtn"); if (b) b.addEventListener("click", triggerSync);
+      var k = document.getElementById("syncKeyBtn"); if (k) k.addEventListener("click", openSheet);
+      document.getElementById("syncCloseBtn").addEventListener("click", closeSheet);
+      document.getElementById("syncReloadBtn").addEventListener("click", async function () { closeSheet(); await init(true); showToast("Données rechargées.", 2500); });
+      document.getElementById("syncSaveBtn").addEventListener("click", function () {
+        var v = (document.getElementById("syncKeyInput").value || "").trim();
+        try { if (v) localStorage.setItem(SYNC_KEY_LS, v); else localStorage.removeItem(SYNC_KEY_LS); } catch (e) {}
+        closeSheet(); if (v) triggerSync(); else showToast("Clé effacée.", 2500);
+      });
+      document.getElementById("syncSheet").addEventListener("click", function (e) { if (e.target === this) closeSheet(); });
+    }
+
+    bindSync();
     init();
   })();
   </script>
