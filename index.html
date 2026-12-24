@@ -1883,15 +1883,15 @@
         '<div class="sub"><b>' + e(info.label) + '</b> · ' + e(periodName) + ' · ' + nDays + ' jours</div>' +
         '<div class="sub small">Généré le ' + e(nutriParisStamp()) + ' (heure de Paris) · Sources : Garmin Connect (nutrition, dépense, séances) et planning ERGON</div>' +
         (partial ? '<div class="sub small">Période en cours : les moyennes portent uniquement sur les jours où la nutrition est renseignée (' + logged.length + ' jour' + (logged.length > 1 ? "s" : "") + ' sur ' + nDays + ').</div>' : "") +
-        '<div class="tools"><button type="button" onclick="nxAll(true)">Tout déplier</button><button type="button" onclick="nxAll(false)">Tout replier</button><button type="button" onclick="window.print()">Imprimer / PDF</button></div></header>' +
+        '<div class="tools"><button type="button" onclick="nxAll(true)">Tout déplier</button><button type="button" onclick="nxAll(false)">Tout replier</button></div></header>' +
 
         '<section class="card"><h2>Synthèse de la période</h2><div class="kpis">' +
-          '<div class="kpi"><div class="t">Balance énergétique</div>' +
+          '<div class="kpi"><div class="t">Balance énergétique moyenne</div>' +
             '<div class="l">Ingérées <b>' + (avgIn !== null ? kcal(avgIn) + " kcal/j" : "—") + '</b></div>' +
             '<div class="l">Brûlées <b>' + (avgOutLogged !== null ? kcal(avgOutLogged) + " kcal/j" : "—") + '</b></div>' +
             '<div class="l">Bilan moyen <b class="' + (avgBal !== null && avgBal > 150 ? "pos" : "neg") + '">' + (avgBal !== null ? nutriSigned(avgBal) + " kcal/j" : "—") + '</b></div>' +
             '<div class="small muted" style="margin-top:6px">Moyennes sur ' + logged.length + ' jour' + (logged.length > 1 ? "s" : "") + ' renseigné' + (logged.length > 1 ? "s" : "") + ' / ' + nDays + '</div></div>' +
-          '<div class="kpi"><div class="t">Tenue de la diète · macros</div>' +
+          '<div class="kpi"><div class="t">Tenue de la diète · macros (moyenne)</div>' +
             (logged.length ? '<div class="l">Protéines <b>' + g(avgP) + '/j</b>' + (mp ? " · " + mp.p + " %" : "") + '</div><div class="l">Lipides <b>' + g(avgF) + '/j</b>' + (mp ? " · " + mp.f + " %" : "") + '</div><div class="l">Glucides <b>' + g(avgC) + '/j</b>' + (mp ? " · " + mp.c + " %" : "") + '</div>' + macroBar(mp) : '<div class="l muted">Aucune saisie nutrition sur la période.</div>') +
             '<div class="small" style="margin-top:6px"><b>' + logged.length + ' / ' + nDays + ' jours suivis</b> dans Garmin Nutrition</div>' + tgtTxt + '</div>' +
           '<div class="kpi"><div class="t">Charge d\'entraînement</div>' +
