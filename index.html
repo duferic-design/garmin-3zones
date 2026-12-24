@@ -24,7 +24,7 @@
       --border-strong: rgba(255, 255, 255, 0.16);
       --text: #F5F7FA;
       --text-2: #A5B0C2;
-      --text-3: #6E7B91;
+      --text-3: #94A3B8;
       --fill: #1E2534;
       --fill-primary: #F5F7FA;
       --text-on-primary: #0B0D12;
@@ -32,6 +32,14 @@
       --green: #16A34A;
       --amber: #D97706;
       --red: #DC2626;
+      /* Couleurs de statut pour le TEXTE (pastilles, chiffres) — les jauges/anneaux/points gardent les teintes vives */
+      --green-text: #4ADE80;
+      --amber-text: #FBBF24;
+      --red-text: #F87171;
+      --blue-text: #60A5FA;
+      --muted-text: #94A3B8;
+      --tab-active: #93C5FD;
+      --tab-active-bg: rgba(96, 165, 250, 0.18);
       --shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
       --radius-lg: 20px;
       --radius-md: 14px;
@@ -51,7 +59,14 @@
         --border-strong: rgba(15, 23, 42, 0.16);
         --text: #0F172A;
         --text-2: #475569;
-        --text-3: #64748B;
+        --text-3: #475569;
+        --green-text: #166534;
+        --amber-text: #92400E;
+        --red-text: #B91C1C;
+        --blue-text: #1D4ED8;
+        --muted-text: #475569;
+        --tab-active: #1D4ED8;
+        --tab-active-bg: rgba(37, 99, 235, 0.12);
         --fill: #E9EEF5;
         --fill-primary: #0F172A;
         --text-on-primary: #FFFFFF;
@@ -632,7 +647,7 @@
     .wk-pick { position:relative; flex:1; min-width:0; min-height:48px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; text-align:center; }
     .wk-pick select { position:absolute; inset:0; width:100%; height:100%; opacity:0; font-size:16px; cursor:pointer; }
     .bullet { display:flex; gap:8px; margin-top:8px; font-size:14px; line-height:20px; }
-    .bullet span { color:var(--blue); font-weight:700; }
+    .bullet span { color:var(--blue-text); font-weight:700; }
     .focus { margin-top:12px; padding:10px 12px; border-radius:12px; border:1px solid var(--blue); background:rgba(37,99,235,0.10); }
     .wk-row { display:block; width:100%; margin-top:8px; padding:10px 12px; border-radius:12px; border:1px solid var(--border); background:var(--fill); color:var(--text); font-family:inherit; text-align:left; cursor:pointer; }
     .wk-row:disabled { cursor:default; }
@@ -687,20 +702,90 @@
     .ph-laps .tbl td { font-variant-numeric: tabular-nums; }
     .ph-laps tr.work td:nth-child(2) { color: var(--ph-pace); font-weight: 700; }
     .ph-note { margin-top: 8px; font-size: 13px; color: var(--text-3); }
+
+    /* ===== Ergonomie mobile P0 / P1 ===== */
+    .topbar { padding: calc(4px + var(--safe-top)) 12px 4px; }
+    .topbar-inner { min-height: 44px; }
+    .app-title { font-size: 18px; }
+    button.updated-badge { min-height: 44px; min-width: 44px; padding: 0 12px; font-size: 12px; color: var(--text-2); display: inline-flex; align-items: center; justify-content: center; }
+    #syncKeyBtn { min-width: 44px; min-height: 44px; padding: 0; font-size: 19px; display: inline-flex; align-items: center; justify-content: center; border-color: var(--border-strong); background: var(--fill); }
+    .sync-actions { display: grid; grid-template-columns: 1fr; gap: 8px; margin: 0 0 18px; }
+    .sync-actions .sync-action { min-height: 48px; width: 100%; font-size: 15px; font-weight: 700; padding: 0 14px; border-radius: 12px; border: 1px solid #3b82f6; background: rgba(59, 130, 246, 0.18); color: #f9fafb; text-align: center; overflow: visible; text-overflow: clip; }
+    .sync-panel button { min-height: 44px; }
+
+    .btn { min-height: 44px; }
+    .btn-sm { min-height: 44px; }
+    .btn-icon { width: 44px; }
+    .wk-arrow { min-height: 44px; min-width: 44px; }
+    .chip { min-height: 44px; }
+    .seg button { min-height: 44px; }
+    .sync-btn { min-height: 44px; }
+    .zones-jump { min-height: 44px; }
+    .nx-opt { min-height: 44px; }
+    .ph-laps summary { min-height: 44px; }
+    .ext-link { display: inline-flex; align-items: center; min-height: 44px; padding: 0 2px; }
+
+    /* Sélecteur semaine + jours compact */
+    .wk-bar { gap: 6px; padding: 6px; margin-bottom: 10px; }
+    .wk-day { min-height: 46px; padding: 4px 2px 4px; gap: 1px; justify-content: center; }
+    .wk-wd { font-size: 11px; line-height: 13px; opacity: 0.9; }
+    .wk-num { font-size: 14px; line-height: 17px; }
+
+    /* Carte récupération compacte + ligne « Séance du jour » */
+    .hero-card { padding: 12px 14px; }
+    .hero-advice { margin-top: 10px; padding-top: 10px; }
+    .zones-jump { margin-top: 10px; padding: 8px 14px; }
+    .day-session-row {
+      width: 100%;
+      margin-top: 10px;
+      min-height: 44px;
+      padding: 8px 12px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border);
+      background: var(--bg-elev-2);
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      cursor: pointer;
+      font-family: inherit;
+      font-size: 14px;
+      font-weight: 600;
+      text-align: left;
+    }
+    .day-session-row .dsr-lbl { color: var(--text-2); font-weight: 600; white-space: nowrap; }
+    .day-session-row .dsr-val { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
+    .day-session-row .dsr-chev { color: var(--text-3); font-size: 18px; flex-shrink: 0; }
+    #jourSessionCard { scroll-margin-top: calc(60px + var(--safe-top)); }
+
+    /* Barre d'onglets à 6 entrées */
+    .tabbar-inner { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 3px; }
+    .tab-btn { font-size: 11px; letter-spacing: -0.01em; min-height: 52px; padding: 3px 2px; }
+    .tab-btn svg { width: 21px; height: 21px; }
+    .tab-btn span { display: inline-block; padding: 1px 2px; border-radius: 999px; max-width: 100%; white-space: nowrap; }
+    .tab-btn.active { color: var(--tab-active); background: var(--tab-active-bg); }
+    .tab-btn.active span { font-weight: 750; }
+
+    .trend-switch { margin-bottom: 0; }
+    .nbox-sub { font-size: 11px; line-height: 14px; }
+    .wk-k { font-size: 11px; }
+    .arch-s { font-size: 11px; }
+    /* Pastilles pleines : fond de statut assombri pour que le texte blanc atteigne 4,5:1 */
+    .pill-solid-green { background: #15803D !important; }
+    .pill-solid-amber { background: #B45309 !important; }
+    .pill-solid-red { background: #B91C1C !important; }
+    .nx-range { font-weight: 600; color: var(--text-2); }
   </style>
 </head>
 <body>
   <header class="topbar">
     <div class="topbar-inner">
-      <h1 class="app-title" style="display:flex;align-items:center;gap:10px"><img src="icon-192.png" alt="VFC Botty" width="36" height="36" style="border-radius:9px;display:block">VFC Botty</h1>
+      <h1 class="app-title" style="display:flex;align-items:center;gap:10px"><img src="icon-192.png" alt="VFC Botty" width="30" height="30" style="border-radius:8px;display:block">VFC Botty</h1>
       <div class="sync-wrap">
         <button id="updatedBadge" class="updated-badge nums" type="button" title="Rafraîchir les données" aria-label="Rafraîchir les données">↻ Chargement…</button>
-        <button id="syncKeyBtn" class="sync-btn icon" type="button" aria-label="Clé de synchro">⚙</button>
+        <button id="syncKeyBtn" class="sync-btn icon" type="button" aria-label="Réglages et synchronisation" title="Réglages et synchronisation">⚙</button>
       </div>
-    </div>
-    <div class="sync-row">
-      <button id="syncApiBtn" class="sync-btn" type="button" aria-label="Synchro VFC (API)"><span class="sync-ico">↻</span> Synchro VFC (API)</button>
-      <button id="syncNutBtn" class="sync-btn" type="button" aria-label="Synchro Nutrition (Garmin)"><span class="sync-ico">↻</span> Synchro Nutrition (Garmin)</button>
     </div>
   </header>
 
@@ -712,6 +797,11 @@
   <div id="syncSheet" class="sync-sheet" role="dialog" aria-modal="true" aria-labelledby="syncSheetTitle">
     <div class="sync-panel">
       <h2 id="syncSheetTitle">Réglages de synchronisation</h2>
+      <h3 class="sync-sub">Synchronisation manuelle</h3>
+      <div class="sync-actions">
+        <button id="syncApiBtn" class="sync-btn sync-action" type="button" aria-label="Synchro VFC (API)"><span class="sync-ico">↻</span> Synchro VFC (API)</button>
+        <button id="syncNutBtn" class="sync-btn sync-action" type="button" aria-label="Synchro Nutrition (Garmin)"><span class="sync-ico">↻</span> Synchro Nutrition (Garmin)</button>
+      </div>
       <h3 class="sync-sub">Jeton API VFC Botty</h3>
       <p>Colle ici le jeton de l’API VFC Botty. Avec ce jeton, les données, la synchro VFC et les échanges ERGON passent directement par l’API (instantané). Il reste uniquement sur cet appareil. Sans jeton, l’application lit les données publiées sur GitHub.</p>
       <input id="apiTokenInput" type="password" autocomplete="off" placeholder="Jeton API VFC Botty">
@@ -800,6 +890,7 @@
       histPeriod: "all",
       histFilter: "all",
       histPage: 0,
+      trendView: "tendances",
       ergonWeek: "S3",
       detail: null, // null | { kind: "session", id: string } | { kind: "recovery", date: string }
       savedScrollY: 0,
@@ -1179,10 +1270,20 @@
       return bits.join(" ");
     }
 
+    /* Couleur de texte lisible (WCAG AA) pour une couleur de statut ; les remplissages restent vifs. */
+    function txtColor(color) {
+      if (color === C_GREEN) return "var(--green-text)";
+      if (color === C_AMBER) return "var(--amber-text)";
+      if (color === C_RED) return "var(--red-text)";
+      if (color === C_BLUE) return "var(--blue-text)";
+      if (color === "#6E7B91") return "var(--muted-text)";
+      return color;
+    }
     function pillHtml(text, color, solid, wrap) {
       var bg = solid ? color : hexAlpha(color, 0.16);
-      var fg = solid ? "#FFFFFF" : color;
-      return '<span class="pill' + (wrap ? ' pill-wrap' : '') + '" style="background:' + bg + ';color:' + fg + '">' + esc(text) + '</span>';
+      var solidCls = solid && color === C_GREEN ? " pill-solid-green" : solid && color === C_AMBER ? " pill-solid-amber" : solid && color === C_RED ? " pill-solid-red" : "";
+      var fg = solid ? "#FFFFFF" : txtColor(color);
+      return '<span class="pill' + (wrap ? ' pill-wrap' : '') + solidCls + '" style="background:' + bg + ';color:' + fg + '">' + esc(text) + '</span>';
     }
 
     function getCurrentDay() {
@@ -1298,7 +1399,7 @@
         '<div class="wk-head">' +
           '<button type="button" class="btn wk-arrow" aria-label="Semaine précédente"' + (canPrev ? ' data-week-jump="' + prevMon + '"' : " disabled") + '>‹</button>' +
           '<div class="wk-title nums">' + esc(weekRangeLabel(monday)) + '</div>' +
-          (cur.idx !== 0 ? '<button type="button" class="btn btn-sm" id="todayBtn" aria-label="Revenir à aujourd\'hui" style="min-height:32px;padding:0 10px;font-size:12px">Auj.</button>' : "") +
+          (cur.idx !== 0 ? '<button type="button" class="btn btn-sm" id="todayBtn" aria-label="Revenir à aujourd\'hui" style="min-height:44px;padding:0 12px;font-size:12px">Auj.</button>' : "") +
           '<button type="button" class="btn wk-arrow" aria-label="Semaine suivante"' + (canNext ? ' data-week-jump="' + nextMon + '"' : " disabled") + '>›</button>' +
         '</div>' +
         '<div class="wk-strip">' + strip + '</div>' +
@@ -1320,7 +1421,7 @@
         : has(n.calories) ? Math.round(n.calories) + " kcal ingérées" : Math.round(n.burned) + " kcal brûlées";
       return '<button type="button" class="card energy" data-go-tab="nutrition">' +
         '<span class="energy-lbl">Énergie du jour</span>' +
-        '<span class="energy-val"><strong class="nums">' + esc(txt) + '</strong><span style="color:var(--blue);font-weight:700;font-size:12px;white-space:nowrap">Nutrition ›</span></span>' +
+        '<span class="energy-val"><strong class="nums">' + esc(txt) + '</strong><span style="color:var(--blue-text);font-weight:700;font-size:12px;white-space:nowrap">Nutrition ›</span></span>' +
       '</button>';
     }
 
@@ -1384,7 +1485,7 @@
         (corrs.length ? '<section class="card"><div class="between wrap"><div class="eyebrow">Corrélations mesurées · J → VFC J+1</div><span class="cap">Pearson r</span></div>' +
           corrs.map(function (c) {
             var pos = c.r >= 0, col = pos ? C_GREEN : C_RED, pct = Math.min(100, Math.round(Math.abs(c.r) / 0.5 * 100));
-            return '<div style="margin-top:9px"><div class="between"><span class="cap" style="color:var(--text)">' + esc(c.label + " (n=" + c.n + ")") + '</span><span class="cap nums" style="color:' + col + ';font-weight:700">' + signed(c.r, 2) + '</span></div>' +
+            return '<div style="margin-top:9px"><div class="between"><span class="cap" style="color:var(--text)">' + esc(c.label + " (n=" + c.n + ")") + '</span><span class="cap nums" style="color:' + txtColor(col) + ';font-weight:700">' + signed(c.r, 2) + '</span></div>' +
               '<div class="corr"><i></i><b style="left:' + (pos ? 50 : 50 - pct / 2) + '%;width:' + (pct / 2) + '%;background:' + col + '"></b></div></div>';
           }).join("") +
           '<div class="cap" style="margin-top:10px">' + esc(P.nutritionMode === "learned"
@@ -1402,7 +1503,7 @@
       var outVal = hasOut ? Math.round(nd.burned) : null;
       var delta = hasIn && hasOut ? inVal - outVal : null;
       var ratio = delta !== null && outVal > 0 ? Math.round(inVal / outVal * 100) : null;
-      var deltaCol = delta === null ? "var(--text)" : delta > 150 ? C_AMBER : C_GREEN;
+      var deltaCol = delta === null ? "var(--text)" : txtColor(delta > 150 ? C_AMBER : C_GREEN);
       var activeCal = sessionsOf(iso).filter(function (s) { return !s.dup; }).reduce(function (a, s) { return a + (s.cal || 0); }, 0);
       var burnedSub = nd && (has(nd.burnedResting) || has(nd.burnedActive))
         ? "Repos " + (has(nd.burnedResting) ? Math.round(nd.burnedResting) : "—") + " · Actives " + (has(nd.burnedActive) ? Math.round(nd.burnedActive) : "—")
@@ -1564,6 +1665,10 @@
       for (var d = start; d <= end; d = addDaysIso(d, 1)) dates.push(d);
       return { mode: mode, start: start, end: end, dates: dates, label: nutriRangeLabel(start, end), monday: monday, week: wk };
     }
+    function nutriShortRange(a, b) {
+      var pa = parts(a), pb = parts(b);
+      return WD_SHORT_LOWER[pa.wd] + " " + pa.day + (pa.m !== pb.m ? " " + SHORT_MONTHS[pa.m] : "") + " → " + WD_SHORT_LOWER[pb.wd] + " " + pb.day + " " + SHORT_MONTHS[pb.m];
+    }
     function nutriExportBarHtml() {
       var mode = state.nutriPeriod === "week" ? "week" : "sat";
       var info = nutriPeriodInfo(mode);
@@ -1573,7 +1678,7 @@
       }
       return '<section class="card nx-card" aria-label="Export pour le nutritionniste"><div class="between wrap" style="gap:8px">' +
         '<button type="button" class="btn btn-sm nx-export" id="nutriExportBtn">⤓ Export nutritionniste (.html)</button>' +
-        '<span class="cap nums" id="nutriExportRange">' + esc(info.label + " · " + info.dates.length + " j") + '</span></div>' +
+        '<span class="cap nums nx-range" id="nutriExportRange">' + esc("Rapport nutritionniste : " + nutriShortRange(info.start, info.end)) + '</span></div>' +
         '<div class="nx-seg" role="group" aria-label="Période du rapport">' + opt("sat", "Semaine nutritionniste<br>(Sam. → Sam.)") + opt("week", "Semaine affichée<br>(Lun. → Dim.)") + '</div></section>';
     }
 
@@ -1974,12 +2079,12 @@
       var delta = !has(wk.hrvDeltaVsPrev)
         ? (wk.hrvDays > 0 ? wk.hrvDays + " nuit" + (wk.hrvDays > 1 ? "s" : "") : "Aucune mesure")
         : signedInt(wk.hrvDeltaVsPrev).replace(/[0-9.]+$/, num(Math.abs(wk.hrvDeltaVsPrev), 1)) + " ms vs sem. préc.";
-      var deltaCol = has(wk.hrvDeltaVsPrev) ? (wk.hrvDeltaVsPrev >= 0 ? C_GREEN : C_AMBER) : "var(--text-2)";
+      var deltaCol = has(wk.hrvDeltaVsPrev) ? txtColor(wk.hrvDeltaVsPrev >= 0 ? C_GREEN : C_AMBER) : "var(--text-2)";
       function box(label, body) { return '<div class="kpi"><div class="eyebrow">' + label + '</div>' + body + '</div>'; }
       var kpis = '<div class="ngrid2" style="margin-top:0">' +
         box("VFC moy.", '<div class="kpi-val nums">' + (has(wk.hrvAvg) ? num(wk.hrvAvg, 1) + '<span class="kpi-unit">ms</span>' : "—") + '</div>' +
           '<div class="cap nums" style="font-weight:600;color:' + deltaCol + '">' + esc(delta) + '</div><div class="cap nums">' + esc(has(wk.hrvMin) && has(wk.hrvMax) ? "Min " + Math.round(wk.hrvMin) + " · Max " + Math.round(wk.hrvMax) + " ms (" + wk.hrvDays + " j)" : "—") + '</div>') +
-        box("Score de forme", '<div class="kpi-val nums" style="color:' + (has(wk.recoveryAvg) ? recColor(wk.recoveryAvg) : "var(--text)") + '">' + (has(wk.recoveryAvg) ? Math.round(wk.recoveryAvg) + '<span class="kpi-unit">%</span>' : "—") + '</div>' +
+        box("Score de forme", '<div class="kpi-val nums" style="color:' + (has(wk.recoveryAvg) ? txtColor(recColor(wk.recoveryAvg)) : "var(--text)") + '">' + (has(wk.recoveryAvg) ? Math.round(wk.recoveryAvg) + '<span class="kpi-unit">%</span>' : "—") + '</div>' +
           '<div class="row wrap cap nums" style="gap:8px">' + legend(C_GREEN, wk.greenDays + " V") + legend(C_AMBER, wk.amberDays + " A") + legend(C_RED, wk.redDays + " R") + '</div>' +
           '<div class="cap nums">' + esc(has(wk.sleepAvgH) ? "Sommeil " + fmtSleep(wk.sleepAvgH) + (has(wk.sleepScoreAvg) ? " (" + Math.round(wk.sleepScoreAvg) + ")" : "") : has(wk.rhrAvg) ? "FC repos " + Math.round(wk.rhrAvg) + " bpm" : "—") + '</div>') +
         box("Charge &amp; Volume", '<div class="kpi-val nums">' + wk.sessionsCount + ' <span class="kpi-unit">séance' + (wk.sessionsCount > 1 ? "s" : "") + '</span></div>' +
@@ -2008,7 +2113,7 @@
       var synth = '<section class="card"><div class="eyebrow">Synthèse &amp; Analyse</div>' +
         (wk.summaryBullets || []).map(function (b) { return '<div class="bullet"><span>•</span><div>' + esc(b) + '</div></div>'; }).join("") +
         (wk.verifiedCount > 0 && has(wk.weeklyMae) ? '<div class="sep-top cap nums">' + esc("Prédiction VFC (Bêta) : MAE hebdo " + num(wk.weeklyMae, 2) + " ms sur " + wk.verifiedCount + " nuit" + (wk.verifiedCount > 1 ? "s vérifiées." : " vérifiée.")) + '</div>' : "") +
-        ((wk.nextWeekFocus || []).length ? '<div class="focus"><div class="eyebrow" style="color:var(--blue)">Priorités semaine suivante</div>' + wk.nextWeekFocus.map(function (f) { return '<div style="margin-top:6px;font-size:14px">' + esc("→ " + f) + '</div>'; }).join("") + '</div>' : "") +
+        ((wk.nextWeekFocus || []).length ? '<div class="focus"><div class="eyebrow" style="color:var(--blue-text)">Priorités semaine suivante</div>' + wk.nextWeekFocus.map(function (f) { return '<div style="margin-top:6px;font-size:14px">' + esc("→ " + f) + '</div>'; }).join("") + '</div>' : "") +
         '</section>';
 
       var liveStats = hebdoPlanStats(wk, todayIso);
@@ -2035,7 +2140,7 @@
           return '<button type="button" class="wk-row"' + (dayByIso(d.date) ? ' data-go-day="' + d.date + '"' : " disabled") + '>' +
             '<span class="between"><strong class="nums" style="font-size:13px">' + esc(d.dayName + " " + d.shortDate) + '</strong><span class="row" style="gap:8px">' +
               (has(d.hrv) ? '<span class="cap nums" style="color:var(--text-2)">VFC ' + Math.round(d.hrv) + ' ms</span>' : "") +
-              (has(d.recovery) ? '<span class="lg nums" style="font-size:12px;font-weight:700;color:' + recColor(d.recovery) + '">' + dot(recColor(d.recovery)) + d.recovery + ' %</span>' : "") +
+              (has(d.recovery) ? '<span class="lg nums" style="font-size:12px;font-weight:700;color:' + txtColor(recColor(d.recovery)) + '">' + dot(recColor(d.recovery)) + d.recovery + ' %</span>' : "") +
             '</span></span>' +
             '<span class="wk-k">Prévu ERGON' + (skipped ? " · Sautée" : "") + '</span><span class="wk-v">' + esc(pTxt) + '</span>' + audit +
             '<span class="wk-k">Réalisé Garmin</span><span class="wk-v"' + (actual.length ? "" : ' style="color:var(--text-3)"') + '>' + esc(aTxt) + '</span>' +
@@ -2045,15 +2150,15 @@
       var archive = '<section class="card"><div class="between"><div class="eyebrow">Archive des semaines (' + weeks.length + ')</div><span class="cap">Cliquer pour afficher</span></div>' +
         weeks.map(function (w) {
           return '<button type="button" class="arch' + (w.weekId === wk.weekId ? " active" : "") + '" data-week-id="' + w.weekId + '" data-week-top="1">' +
-            '<span style="min-width:0"><span class="arch-t nums">' + esc(sc(w) + " · " + w.label.replace(/ 20\d\d/, "")) + '</span><span class="arch-s"' + (w.inProgress ? ' style="color:var(--blue);font-weight:700"' : "") + '>' + (w.inProgress ? "En cours" : w.startDate.slice(0, 4)) + '</span></span>' +
+            '<span style="min-width:0"><span class="arch-t nums">' + esc(sc(w) + " · " + w.label.replace(/ 20\d\d/, "")) + '</span><span class="arch-s"' + (w.inProgress ? ' style="color:var(--blue-text);font-weight:700"' : "") + '>' + (w.inProgress ? "En cours" : w.startDate.slice(0, 4)) + '</span></span>' +
             '<span class="arch-c nums">' + (has(w.hrvAvg) ? num(w.hrvAvg, 1) : "—") + '<span class="arch-s">ms</span></span>' +
-            '<span class="arch-c nums" style="color:' + (has(w.recoveryAvg) ? recColor(w.recoveryAvg) : "var(--text-3)") + '">' + (has(w.recoveryAvg) ? Math.round(w.recoveryAvg) + "%" : "—") + '<span class="arch-s">forme</span></span>' +
+            '<span class="arch-c nums" style="color:' + (has(w.recoveryAvg) ? txtColor(recColor(w.recoveryAvg)) : "var(--text-3)") + '">' + (has(w.recoveryAvg) ? Math.round(w.recoveryAvg) + "%" : "—") + '<span class="arch-s">forme</span></span>' +
             '<span class="arch-c nums">' + w.sessionsCount + ' séa.<span class="arch-s">' + w.tssTotal + ' TSS</span></span>' +
             '<span>' + (w.blueMin + w.greenMin + w.redMin > 0 ? zbar(w, 7) + '<span class="arch-s nums" style="text-align:right">' + w.bluePct + "/" + w.greenPct + "/" + w.redPct + '%</span>' : '<span class="arch-s" style="text-align:right">—</span>') + '</span>' +
           '</button>';
         }).join("") + '</section>';
 
-      return '<div class="stack">' + head + nutriExportBarHtml() + kpis + zones + synth + days + archive + '</div>';
+      return '<div class="stack">' + head + kpis + zones + nutriExportBarHtml() + synth + days + archive + '</div>';
     }
 
     /* ---------- Couleurs de zones dynamiques (détail de séance) ---------- */
@@ -2083,7 +2188,6 @@
       { id: "zones", label: "Zones", icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>' },
       { id: "nutrition", label: "Nutrition", icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 2v20M4 2v6a3 3 0 0 0 6 0V2M20 15V2c-3 1-5 4-5 9v4h5zm0 0v7"/></svg>' },
       { id: "tendances", label: "Tendances", icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg>' },
-      { id: "historique", label: "Historique", icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>' },
       { id: "ergon", label: "ERGON", icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 6.5h11M6.5 17.5h11M4 10h2v4H4zM18 10h2v4h-2zM6 12h12"/></svg>' }
     ];
 
@@ -2096,12 +2200,27 @@
       }
       bar.classList.remove("hidden");
       inner.innerHTML = TABS.map(function (t) {
-        var act = state.tab === t.id ? " active" : "";
+        var cur = state.tab === "historique" ? "tendances" : state.tab;
+        var act = cur === t.id ? " active" : "";
         return '<button type="button" class="tab-btn' + act + '" data-tab="' + t.id + '">' + t.icon + '<span>' + t.label + '</span></button>';
       }).join("");
     }
 
     /* ==================== TAB 1: JOUR ==================== */
+    function daySessionRowHtml(dayPlan, dayIsRest, isToday) {
+      var val;
+      if (!dayPlan.length || dayIsRest) {
+        val = "Repos";
+      } else {
+        val = dayPlan.map(function (p) { return p.title + (p.dur && p.dur !== "—" ? " · " + p.dur : ""); }).join(" + ");
+      }
+      var lbl = isToday ? "Séance du jour :" : "Séance prévue :";
+      return '<button type="button" class="day-session-row" id="jourSessionSummary" aria-label="' + esc(lbl + " " + val + " — voir la séance") + '">' +
+        '<span class="dsr-lbl">' + esc(lbl) + '</span>' +
+        '<span class="dsr-val">' + esc(val) + '</span>' +
+        '<span class="dsr-chev" aria-hidden="true">›</span>' +
+      '</button>';
+    }
     function renderJour() {
       var cur = getCurrentDay();
       var d = cur.day;
@@ -2139,7 +2258,7 @@
       var swapBannerHtml = dayIsSwapped
         ? '<div class="swap-banner">' +
             '<span>⇄ Échangé avec ' + esc(dayLabelLower(daySwapSrc)) + '</span>' +
-            '<button type="button" class="btn btn-sm" data-reset-swap="' + d.d + '" style="min-height:30px;padding:0 10px;font-size:12px">Rétablir</button>' +
+            '<button type="button" class="btn btn-sm" data-reset-swap="' + d.d + '" style="min-height:44px;padding:0 12px;font-size:12px">Rétablir</button>' +
           '</div>'
         : '';
 
@@ -2154,7 +2273,7 @@
             var wdSrc = sourceOf(wd);
             var wdSwapped = wdSrc !== wd;
             var wdPlan = effPlannedOf(wd);
-            var tagColor = isCur ? C_BLUE : wdSwapped ? C_AMBER : "var(--text-3)";
+            var tagColor = isCur ? "var(--blue-text)" : wdSwapped ? "var(--amber-text)" : "var(--text-3)";
             var tagTxt = isCur ? "Jour affiché" : wdSwapped ? "Échangé · ⇄" : "⇄ Échanger";
             return '<button type="button" class="swap-day-btn' + (isCur ? ' current' : '') + '"' + (isCur ? ' disabled' : ' data-swap-with="' + wd + '"') + '>' +
               '<div class="swap-day-top">' +
@@ -2186,7 +2305,7 @@
             '<div class="h3">' + esc(p.title) + '</div>' +
             '<div class="row wrap" style="margin-top:5px">' +
               '<span class="sub">' + esc(p.type + (p.dur !== "—" ? " · " + p.dur : "")) + '</span>' +
-              (p.skipped ? pillHtml("Skipped", C_AMBER, false) : "") +
+              (p.skipped ? pillHtml("Sautée", C_AMBER, false) : "") +
             '</div>' +
             (p.sum ? '<div style="margin-top:8px;font-size:14px;line-height:1.5">' + esc(p.sum) + '</div>' : '') +
           '</div>';
@@ -2222,8 +2341,8 @@
       }
 
       return '<div class="stack">' +
-        '<section class="card">' +
-          '<div class="between" style="margin-bottom:12px">' +
+        '<section class="card hero-card">' +
+          '<div class="between" style="margin-bottom:10px">' +
             '<div class="eyebrow">' + esc(fullDate(d.d)) + '</div>' +
             '<span class="cap nums">Décalage : ' + esc(z.shiftShort) + '</span>' +
           '</div>' +
@@ -2234,7 +2353,7 @@
                 '<circle cx="56" cy="56" r="' + R + '" fill="none" stroke="' + rc.color + '" stroke-width="10" stroke-linecap="round" stroke-dasharray="' + C.toFixed(1) + '" stroke-dashoffset="' + dash.toFixed(1) + '" transform="rotate(-90 56 56)"/>' +
               '</svg>' +
               '<div class="ring-center">' +
-                '<div class="ring-val nums" style="color:' + rc.color + '">' + (d.r !== undefined ? d.r + "%" : "—") + '</div>' +
+                '<div class="ring-val nums" style="color:' + txtColor(rc.color) + '">' + (d.r !== undefined ? d.r + "%" : "—") + '</div>' +
                 '<div class="ring-unit">Récup</div>' +
               '</div>' +
             '</div>' +
@@ -2244,6 +2363,7 @@
               '<button type="button" class="btn btn-sm" id="openRecBtn"><span style="font-size:16px;line-height:1">+</span> Détail calcul</button>' +
             '</div>' +
           '</div>' +
+          daySessionRowHtml(dayPlan, dayIsRest, isToday) +
           '<div class="hero-advice">' + esc(heroAdviceTxt) + '</div>' +
           '<button type="button" class="zones-jump nums" data-go-tab="zones">' +
             '<span class="row wrap" style="gap:10px">' +
@@ -2275,13 +2395,13 @@
 
         energyStripHtml(d.d) +
 
-        '<section class="card">' +
+        '<section class="card" id="jourSessionCard">' +
           '<div class="between" style="flex-wrap:wrap;gap:8px">' +
             '<div class="row" style="gap:8px">' +
               '<div class="eyebrow">' + (dayPlan.length > 1 ? "Séances prévues (ERGON)" : "Séance prévue (ERGON)") + '</div>' +
               (dayPlan.length ? pillHtml(dayPlan[0].w, C_BLUE, false) : "") +
             '</div>' +
-            '<button type="button" class="btn btn-sm" id="toggleSwapPicker" aria-expanded="' + (state.swapPickerOpen ? "true" : "false") + '" style="min-height:34px;padding:0 12px;font-size:13px">' + (state.swapPickerOpen ? "Fermer" : "⇄ Échanger") + '</button>' +
+            '<button type="button" class="btn btn-sm" id="toggleSwapPicker" aria-expanded="' + (state.swapPickerOpen ? "true" : "false") + '" style="min-height:44px;padding:0 12px;font-size:13px">' + (state.swapPickerOpen ? "Fermer" : "⇄ Échanger") + '</button>' +
           '</div>' +
           swapBannerHtml +
           swapPickerHtml +
@@ -2489,7 +2609,7 @@
         '<section class="kpi-grid">' +
           '<div class="kpi">' +
             '<div class="eyebrow">Récup moy.</div>' +
-            '<div class="kpi-val nums" style="color:' + recColor(avgR) + '">' + (avgR !== null ? avgR + '<span class="kpi-unit">%</span>' : '—') + '</div>' +
+            '<div class="kpi-val nums" style="color:' + txtColor(recColor(avgR)) + '">' + (avgR !== null ? avgR + '<span class="kpi-unit">%</span>' : '—') + '</div>' +
             '<div class="kpi-sub nums">' + scored.length + ' nuits</div>' +
           '</div>' +
           '<div class="kpi">' +
@@ -2538,6 +2658,15 @@
         }) +
 
         predictionTrendsHtml() +
+      '</div>';
+    }
+
+    /* Sélecteur Tendances | Historique (Historique vit dans l'onglet Tendances) */
+    function trendSwitchHtml() {
+      var v = (state.tab === "historique" || state.trendView === "historique") ? "historique" : "tendances";
+      return '<div class="seg trend-switch" role="tablist" aria-label="Tendances ou Historique" style="grid-template-columns:repeat(2,1fr)">' +
+        '<button type="button" role="tab" aria-selected="' + (v === "tendances") + '" class="' + (v === "tendances" ? "active" : "") + '" data-trend-view="tendances">Tendances</button>' +
+        '<button type="button" role="tab" aria-selected="' + (v === "historique") + '" class="' + (v === "historique" ? "active" : "") + '" data-trend-view="historique">Historique</button>' +
       '</div>';
     }
 
@@ -2630,7 +2759,7 @@
           state.weeks.map(function (w) {
             return '<button type="button" class="' + (w.w === sel.w ? "active" : "") + '" data-ergon-week="' + w.w + '" style="display:flex;flex-direction:column;align-items:center;gap:1px;padding:6px 4px">' +
               '<span>' + w.w + '</span>' +
-              '<span style="font-size:10px;opacity:0.8">' + esc(w.label) + '</span>' +
+              '<span style="font-size:11px;opacity:0.9">' + esc(w.label) + '</span>' +
             '</button>';
           }).join("") +
         '</div>' +
@@ -2639,7 +2768,7 @@
         (sel.dates.some(function (iso) { return !!state.swaps[iso]; })
           ? '<div class="swap-banner" style="margin-top:0;padding:10px 12px">' +
               '<span>⇄ Des séances de cette semaine ont été échangées</span>' +
-              '<button type="button" class="btn btn-sm" data-reset-week="' + sel.dates[0] + '" style="min-height:30px;padding:0 10px;font-size:12px">↺ Rétablir la semaine</button>' +
+              '<button type="button" class="btn btn-sm" data-reset-week="' + sel.dates[0] + '" style="min-height:44px;padding:0 12px;font-size:12px">↺ Rétablir la semaine</button>' +
             '</div>'
           : '') +
 
@@ -2653,7 +2782,7 @@
           var swBadge = swapped
             ? '<div class="swap-banner">' +
                 '<span>⇄ Échangé avec ' + esc(dayLabelLower(srcIso)) + '</span>' +
-                '<button type="button" class="btn btn-sm" data-reset-swap="' + iso + '" style="min-height:28px;padding:0 10px;font-size:12px">Rétablir</button>' +
+                '<button type="button" class="btn btn-sm" data-reset-swap="' + iso + '" style="min-height:44px;padding:0 12px;font-size:12px">Rétablir</button>' +
               '</div>'
             : '';
           if (!items.length) {
@@ -2676,7 +2805,7 @@
                 '<div class="eyebrow">' + esc(dayLabel(iso)) + '</div>' +
                 '<div class="row">' +
                   (isToday ? pillHtml("Aujourd'hui", C_BLUE, true) : '') +
-                  (p.skipped ? pillHtml("Skipped", C_AMBER, false) : '') +
+                  (p.skipped ? pillHtml("Sautée", C_AMBER, false) : '') +
                 '</div>' +
               '</div>' +
               (idx === 0 ? swBadge : '') +
@@ -2775,8 +2904,8 @@
             (s.mh !== undefined ? '<div class="hr-mark dotted" style="left:' + xp(s.mh) + '%"></div>' : '') +
           '</div>' +
           '<div class="hr-scale nums"><span style="left:0;color:var(--text-3)">80</span>' +
-            '<span style="left:' + bx + '%;transform:translateX(-50%);color:' + C_BLUE + ';font-weight:700">' + z.blueMax + '</span>' +
-            '<span style="left:' + gx + '%;transform:translateX(-50%);color:' + C_GREEN + ';font-weight:700">' + z.greenMax + '</span>' +
+            '<span style="left:' + bx + '%;transform:translateX(-50%);color:' + "var(--blue-text)" + ';font-weight:700">' + z.blueMax + '</span>' +
+            '<span style="left:' + gx + '%;transform:translateX(-50%);color:' + "var(--green-text)" + ';font-weight:700">' + z.greenMax + '</span>' +
             '<span style="right:0;color:var(--text-3)">200 bpm</span></div>' +
           '<div class="row wrap cap nums" style="gap:6px 12px;color:var(--text-2)">' + legend(C_BLUE, "Bleu ≤ " + z.blueMax) + legend(C_GREEN, "Vert " + (z.blueMax + 1) + "–" + z.greenMax) + legend(C_RED, "Rouge ≥ " + (z.greenMax + 1)) + '</div>' +
           '<div class="sub" style="margin-top:8px;font-size:13px">' +
@@ -2801,7 +2930,7 @@
             '<div class="h3" style="flex:1">' + esc(s.n) + '</div>' +
           '</div>' +
           '<div style="margin-top:12px">' +
-            '<a href="https://intervals.icu/activities/' + esc(s.id) + '" target="_blank" rel="noreferrer" style="color:var(--blue);font-weight:600;text-decoration:none;font-size:14px">Ouvrir sur Intervals.icu ↗</a>' +
+            '<a href="https://intervals.icu/activities/' + esc(s.id) + '" target="_blank" rel="noreferrer" class="ext-link" style="color:var(--blue-text);font-weight:600;text-decoration:none;font-size:14px">Ouvrir sur Intervals.icu ↗</a>' +
           '</div>' +
           (s.dup ? '<div class="sub" style="margin-top:8px">Double enregistrement d\'un même effort : non additionné dans le bilan du jour.</div>' : '') +
           '<table class="tbl" style="margin-top:12px"><tbody>' +
@@ -2960,11 +3089,11 @@
         grid += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + yy.toFixed(1) + '" y2="' + yy.toFixed(1) + '" stroke="' + gridColor + '" stroke-width="1" ' + (i === rows ? '' : 'stroke-dasharray="3 4"') + '/>';
         if (hasPace) {
           var pv = pFast + (i / rows) * (pSlow - pFast);
-          labels += '<text x="' + (L - 5) + '" y="' + (yy + 3.5).toFixed(1) + '" text-anchor="end" font-size="10" fill="var(--ph-pace)">' + phPace(pv) + '</text>';
+          labels += '<text x="' + (L - 5) + '" y="' + (yy + 3.5).toFixed(1) + '" text-anchor="end" font-size="11" fill="var(--ph-pace)">' + phPace(pv) + '</text>';
         }
         if (hasHr) {
           var hv = hHi - (i / rows) * (hHi - hLo);
-          labels += '<text x="' + (hasPace ? W - R + 5 : W - R + 5) + '" y="' + (yy + 3.5).toFixed(1) + '" text-anchor="start" font-size="10" fill="var(--ph-hr)">' + Math.round(hv) + '</text>';
+          labels += '<text x="' + (hasPace ? W - R + 5 : W - R + 5) + '" y="' + (yy + 3.5).toFixed(1) + '" text-anchor="start" font-size="11" fill="var(--ph-hr)">' + Math.round(hv) + '</text>';
         }
       }
       // Graduations temps
@@ -2973,10 +3102,10 @@
       for (var m = 0; m <= totalMin + 0.001; m += stepMin) {
         var xx = X(m * 60);
         var anchor = m === 0 ? "start" : "middle";
-        labels += '<text x="' + xx.toFixed(1) + '" y="' + (H - 8) + '" text-anchor="' + anchor + '" font-size="10" fill="' + axisColor + '">' + m + "\'" + '</text>';
+        labels += '<text x="' + xx.toFixed(1) + '" y="' + (H - 8) + '" text-anchor="' + anchor + '" font-size="11" fill="' + axisColor + '">' + m + "\'" + '</text>';
       }
       if (tMax - Math.floor(totalMin / stepMin) * stepMin * 60 > stepMin * 60 * 0.45) {
-        labels += '<text x="' + (W - R) + '" y="' + (H - 8) + '" text-anchor="end" font-size="10" fill="' + axisColor + '">' + Math.round(totalMin) + "\'" + '</text>';
+        labels += '<text x="' + (W - R) + '" y="' + (H - 8) + '" text-anchor="end" font-size="11" fill="' + axisColor + '">' + Math.round(totalMin) + "\'" + '</text>';
       }
 
       // ---- Tracés (segments séparés sur les trous) ----
@@ -3154,7 +3283,7 @@
             '</div>' +
           '</div>' +
           '<div class="between wrap" style="margin-top:12px">' +
-            '<div style="font-size:28px;font-weight:800;color:' + rc.color + '" class="nums">' + (d.r !== undefined ? d.r + ' %' : '—') + '</div>' +
+            '<div style="font-size:28px;font-weight:800;color:' + txtColor(rc.color) + '" class="nums">' + (d.r !== undefined ? d.r + ' %' : '—') + '</div>' +
             pillHtml(rc.label, rc.color, false) +
           '</div>' +
         '</section>' +
@@ -3182,8 +3311,7 @@
       else if (state.tab === "zones") app.innerHTML = renderDateBar() + renderZones();
       else if (state.tab === "hebdo") app.innerHTML = renderHebdo();
       else if (state.tab === "nutrition") app.innerHTML = renderDateBar() + renderNutrition();
-      else if (state.tab === "tendances") app.innerHTML = renderTendances();
-      else if (state.tab === "historique") app.innerHTML = renderHistorique();
+      else if (state.tab === "tendances" || state.tab === "historique") app.innerHTML = trendSwitchHtml() + (state.tab === "historique" || state.trendView === "historique" ? renderHistorique() : renderTendances());
       else if (state.tab === "ergon") app.innerHTML = renderErgon();
 
       renderTabbar();
@@ -3209,6 +3337,7 @@
       tabBtns.forEach(function (b) {
         b.onclick = function () {
           state.tab = b.getAttribute("data-tab"); state.swapPickerOpen = false;
+          if (state.tab === "tendances") state.trendView = "tendances";
           render();
           window.scrollTo(0, 0);
         };
@@ -3260,6 +3389,15 @@
       if (weekSel) weekSel.onchange = function () { state.selectedWeekId = weekSel.value; render(); };
 
       // Open detail views
+      var sessSummary = document.getElementById("jourSessionSummary");
+      if (sessSummary) sessSummary.onclick = function () {
+        var card = document.getElementById("jourSessionCard");
+        if (!card) return;
+        var hdr = document.querySelector(".topbar");
+        var off = (hdr ? hdr.getBoundingClientRect().height : 56) + 8;
+        var y = card.getBoundingClientRect().top + (window.scrollY || document.documentElement.scrollTop || 0) - off;
+        window.scrollTo({ top: Math.max(0, y), behavior: "smooth" });
+      };
       var openRec = document.getElementById("openRecBtn");
       if (openRec) openRec.onclick = function () {
         openDetail({ kind: "recovery", date: state.selectedDate });
@@ -3275,6 +3413,16 @@
       var cBot = document.getElementById("closeDetailBottom");
       if (cTop) cTop.onclick = closeDetail;
       if (cBot) cBot.onclick = closeDetail;
+
+      // Tendances | Historique
+      document.querySelectorAll("[data-trend-view]").forEach(function (b) {
+        b.onclick = function () {
+          state.trendView = b.getAttribute("data-trend-view") === "historique" ? "historique" : "tendances";
+          state.tab = "tendances";
+          render();
+          window.scrollTo(0, 0);
+        };
+      });
 
       // Trends period
       document.querySelectorAll("[data-trend-period]").forEach(function (b) {
