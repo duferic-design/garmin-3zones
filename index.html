@@ -654,6 +654,13 @@
     .hr-scale { position:relative; height:18px; font-size:12px; }
     .hr-scale span { position:absolute; white-space:nowrap; }
   
+
+    /* Export nutritionniste (Hebdo) */
+    .nx-card { padding:12px 14px; }
+    .nx-export { min-height:44px; }
+    .nx-seg { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:4px; margin-top:10px; padding:4px; border-radius:12px; background:var(--fill); border:1px solid var(--border); }
+    .nx-opt { min-height:40px; padding:4px 6px; border:none; border-radius:9px; background:transparent; color:var(--text-2); font-family:inherit; font-size:12px; font-weight:600; line-height:1.2; cursor:pointer; }
+    .nx-opt.on { background:var(--bg-elev-2); color:var(--text); box-shadow:0 1px 3px rgba(0,0,0,0.18); }
   </style>
 </head>
 <body>
@@ -1507,6 +1514,415 @@
       return out;
     }
 
+    /* ==================== EXPORT NUTRITIONNISTE (.html autonome) ==================== */
+    var NUTRI_PERIOD_KEY = "vfc_botty_nutri_export_period_v1";
+    state.nutriPeriod = (function () { try { return localStorage.getItem(NUTRI_PERIOD_KEY) === "week" ? "week" : "sat"; } catch (e) { return "sat"; } })();
+
+    function nutriHebdoWeek() {
+      var weeks = (state.weekly && state.weekly.weeks) || [];
+      if (!weeks.length) return null;
+      var idx = 0;
+      weeks.forEach(function (w, i) { if (w.weekId === state.selectedWeekId) idx = i; });
+      return weeks[idx];
+    }
+    function nutriRangeLabel(a, b) {
+      var pa = parts(a), pb = parts(b);
+      return WD_SHORT[pa.wd] + " " + pa.day + " " + SHORT_MONTHS[pa.m] + " – " + WD_SHORT[pb.wd] + " " + pb.day + " " + SHORT_MONTHS[pb.m] + " " + pb.y;
+    }
+    function nutriPeriodInfo(mode) {
+      var wk = nutriHebdoWeek();
+      var monday = wk && wk.startDate ? wk.startDate : isoMondayOf(state.days.length ? state.days[0].d : new Date().toISOString().slice(0, 10));
+      var start = mode === "week" ? monday : addDaysIso(monday, -2);
+      var end = mode === "week" ? addDaysIso(monday, 6) : addDaysIso(monday, 5);
+      var dates = [];
+      for (var d = start; d <= end; d = addDaysIso(d, 1)) dates.push(d);
+      return { mode: mode, start: start, end: end, dates: dates, label: nutriRangeLabel(start, end), monday: monday, week: wk };
+    }
+    function nutriExportBarHtml() {
+      var mode = state.nutriPeriod === "week" ? "week" : "sat";
+      var info = nutriPeriodInfo(mode);
+      function opt(m, txt) {
+        var on = mode === m;
+        return '<button type="button" class="nx-opt' + (on ? " on" : "") + '" data-nutri-period="' + m + '" aria-pressed="' + on + '">' + txt + '</button>';
+      }
+      return '<section class="card nx-card" aria-label="Export pour le nutritionniste"><div class="between wrap" style="gap:8px">' +
+        '<button type="button" class="btn btn-sm nx-export" id="nutriExportBtn">⤓ Export nutritionniste (.html)</button>' +
+        '<span class="cap nums" id="nutriExportRange">' + esc(info.label + " · " + info.dates.length + " j") + '</span></div>' +
+        '<div class="nx-seg" role="group" aria-label="Période du rapport">' + opt("sat", "Semaine nutritionniste<br>(Sam. → Sam.)") + opt("week", "Semaine affichée<br>(Lun. → Dim.)") + '</div></section>';
+    }
+
+    function nutriNum(v) { return has(v) && isFinite(Number(v)) ? Number(v) : null; }
+    function nutriRound(v) { return v === null ? null : Math.round(v); }
+    function nutriMacroPct(p, f, c) {
+      if (!has(p) || !has(f) || !has(c)) return null;
+      var pk = p * 4, fk = f * 9, ck = c * 4, tot = pk + fk + ck;
+      if (!(tot > 0)) return null;
+      var pp = Math.round(pk / tot * 100), cp = Math.round(ck / tot * 100);
+      return { p: pp, c: cp, f: Math.max(0, 100 - pp - cp) };
+    }
+    function nutriFmtMin(m) { m = Math.round(m || 0); var h = Math.floor(m / 60), r = m % 60; return h > 0 ? h + " h " + String(r).padStart(2, "0") : r + " min"; }
+    function nutriSigned(v) { return (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(Math.round(v)); }
+    function nutriParisStamp() {
+      try {
+        return new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe/Paris", weekday: "long", day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(new Date());
+      } catch (e) { return new Date().toLocaleString("fr-FR"); }
+    }
+    function nutriParisDateIso() {
+      try { return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date()); }
+      catch (e) { return new Date().toISOString().slice(0, 10); }
+    }
+    // Répartition d'une séance dans les 3 zones du jour (Z1 Endurance / Z2 Tempo / Z3 Intensité), en secondes.
+    function nutriSessionZones(s) {
+      var day = dayByIso(s.d) || { d: s.d, sh: 0 };
+      var z = zonesFor(day.sh || 0);
+      var ex = state.exact[s.id];
+      var out = { z1: 0, z2: 0, z3: 0, estimated: false, z: z };
+      if (ex && ex.length) {
+        ex.forEach(function (row) {
+          var lo = Number(row[2]), hi = Number(row[3]), sec = Number(row[4]) || 0;
+          if (s.mh !== undefined) hi = Math.min(hi, s.mh);
+          if (!(hi > lo)) { var n0 = zoneName(lo, z); out[n0 === "Bleu" ? "z1" : n0 === "Vert" ? "z2" : "z3"] += sec; return; }
+          var a = lo <= 0 ? Math.min(80, hi - 1) : lo;
+          var b = Math.max(hi, a + 1);
+          var span = b - a;
+          var bTop = z.blueMax + 0.5, gTop = z.greenMax + 0.5;
+          var o1 = Math.max(0, Math.min(b, bTop) - a);
+          var o2 = Math.max(0, Math.min(b, gTop) - Math.max(a, bTop));
+          var o3 = Math.max(0, b - Math.max(a, gTop));
+          out.z1 += sec * o1 / span; out.z2 += sec * o2 / span; out.z3 += sec * o3 / span;
+        });
+      } else if (s.ah !== undefined) {
+        out.estimated = true;
+        var n = zoneName(s.ah, z), mv = s.mv || s.el || 0;
+        out[n === "Bleu" ? "z1" : n === "Vert" ? "z2" : "z3"] = mv;
+      }
+      return out;
+    }
+    function nutriZonePct(zz) {
+      var t = zz.z1 + zz.z2 + zz.z3;
+      if (!(t > 0)) return null;
+      var p1 = Math.round(zz.z1 / t * 100), p2 = Math.round(zz.z2 / t * 100);
+      return { z1: p1, z2: p2, z3: Math.max(0, 100 - p1 - p2), total: t };
+    }
+    function nutriIntensity(pct) {
+      if (!pct) return { key: "na", label: "Intensité non mesurée", cls: "b-na" };
+      if (pct.z3 >= 15 || (pct.z2 + pct.z3 >= 50 && pct.z3 >= 5)) return { key: "z3", label: "Intensité Z3", cls: "b-z3" };
+      if (pct.z2 >= 25) return { key: "z2", label: "Tempo Z2", cls: "b-z2" };
+      return { key: "z1", label: "Endurance Z1", cls: "b-z1" };
+    }
+
+    function nutriCollect(mode) {
+      var info = nutriPeriodInfo(mode);
+      var todayIso = nutriParisDateIso();
+      var N = state.nutrition || { days: {} };
+      var days = info.dates.map(function (iso) {
+        var nd = N.days ? N.days[iso] : null;
+        var cal = nd ? nutriNum(nd.calories) : null;
+        var burned = nd ? nutriNum(nd.burned) : null;
+        var sess = sessionsOf(iso).filter(function (s) { return !s.dup; });
+        var wday = null;
+        ((state.weekly && state.weekly.weeks) || []).some(function (w) {
+          return (w.days || []).some(function (d) { if (d.date === iso) { wday = d; return true; } return false; });
+        });
+        var res = hebdoPlannedOf(wday || { date: iso, planned: plannedOf(iso) });
+        var zz = { z1: 0, z2: 0, z3: 0, estimated: false };
+        var sList = sess.map(function (s) {
+          var sz = nutriSessionZones(s);
+          zz.z1 += sz.z1; zz.z2 += sz.z2; zz.z3 += sz.z3; if (sz.estimated) zz.estimated = true;
+          return { s: s, pct: nutriZonePct(sz), estimated: sz.estimated, z: sz.z };
+        });
+        var slots = MEAL_SLOTS.map(function (slot) { return { key: slot[0], label: slot[1], hours: slot[2], items: nd ? garminSlotItems(iso, slot[0]) : [] }; });
+        return {
+          iso: iso, nd: nd, cal: cal, burned: burned,
+          protein: nd ? nutriNum(nd.protein) : null, fat: nd ? nutriNum(nd.fat) : null, carbs: nd ? nutriNum(nd.carbs) : null,
+          burnedResting: nd ? nutriNum(nd.burnedResting) : null, burnedActive: nd ? nutriNum(nd.burnedActive) : null,
+          future: iso > todayIso, today: iso === todayIso,
+          sessions: sList, zones: zz, plan: res, slots: slots,
+          durationSec: sess.reduce(function (a, s) { return a + (s.mv || s.el || 0); }, 0),
+          tss: sess.reduce(function (a, s) { return a + (s.load || 0); }, 0)
+        };
+      });
+      return { info: info, days: days, todayIso: todayIso, targets: N.targets || null };
+    }
+
+    function nutriBuildHtml(mode) {
+      var R = nutriCollect(mode);
+      var info = R.info, days = R.days;
+      var e = esc;
+      var logged = days.filter(function (d) { return d.cal !== null; });
+      var bothBal = logged.filter(function (d) { return d.burned !== null; });
+      function avg(list, f) { var v = list.map(f).filter(function (x) { return x !== null; }); return v.length ? v.reduce(function (a, b) { return a + b; }, 0) / v.length : null; }
+      var avgIn = avg(logged, function (d) { return d.cal; });
+      var avgOutLogged = avg(bothBal, function (d) { return d.burned; });
+      var avgBal = avgIn !== null && avgOutLogged !== null && bothBal.length === logged.length ? avgIn - avgOutLogged : (bothBal.length ? avg(bothBal, function (d) { return d.cal - d.burned; }) : null);
+      var avgP = avg(logged, function (d) { return d.protein; }), avgF = avg(logged, function (d) { return d.fat; }), avgC = avg(logged, function (d) { return d.carbs; });
+      var mp = nutriMacroPct(avgP, avgF, avgC);
+      var nDays = days.length;
+      var sessionsCount = days.reduce(function (a, d) { return a + d.sessions.length; }, 0);
+      var durSec = days.reduce(function (a, d) { return a + d.durationSec; }, 0);
+      var tssTot = days.reduce(function (a, d) { return a + d.tss; }, 0);
+      var wz = { z1: 0, z2: 0, z3: 0, estimated: false };
+      days.forEach(function (d) { wz.z1 += d.zones.z1; wz.z2 += d.zones.z2; wz.z3 += d.zones.z3; if (d.zones.estimated) wz.estimated = true; });
+      var wpct = nutriZonePct(wz);
+      var partial = days.some(function (d) { return d.today || d.future; });
+      var T = R.targets || {};
+
+      function kcal(v) { return v === null ? "—" : Math.round(v).toLocaleString("fr-FR"); }
+      function g(v) { return v === null ? "—" : Math.round(v) + " g"; }
+
+      // ---- Graphique barres ingérées / brûlées (SVG inline) ----
+      var W = 680, H = 230, padL = 44, padB = 44, padT = 14, padR = 8;
+      var maxV = 0;
+      days.forEach(function (d) { if (d.cal !== null) maxV = Math.max(maxV, d.cal); if (d.burned !== null) maxV = Math.max(maxV, d.burned); });
+      maxV = Math.max(1000, Math.ceil(maxV / 500) * 500);
+      var plotH = H - padT - padB, gw = (W - padL - padR) / nDays;
+      var bw = Math.min(22, gw * 0.32);
+      var svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Calories ingérées et brûlées par jour" xmlns="http://www.w3.org/2000/svg">';
+      for (var t = 0; t <= maxV; t += (maxV > 3000 ? 1000 : 500)) {
+        var y = padT + plotH - t / maxV * plotH;
+        svg += '<line x1="' + padL + '" x2="' + (W - padR) + '" y1="' + y.toFixed(1) + '" y2="' + y.toFixed(1) + '" stroke="#E3E8EF"/>' +
+          '<text x="' + (padL - 6) + '" y="' + (y + 4).toFixed(1) + '" text-anchor="end" font-size="11" fill="#64748B">' + t + '</text>';
+      }
+      days.forEach(function (d, i) {
+        var cx = padL + gw * i + gw / 2;
+        var p = parts(d.iso);
+        function bar(v, x, color) {
+          if (v === null) return '<text x="' + (x + bw / 2).toFixed(1) + '" y="' + (padT + plotH - 4) + '" text-anchor="middle" font-size="10" fill="#94A3B8">—</text>';
+          var h = Math.max(1, v / maxV * plotH);
+          return '<rect x="' + x.toFixed(1) + '" y="' + (padT + plotH - h).toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + h.toFixed(1) + '" rx="3" fill="' + color + '"/>';
+        }
+        svg += bar(d.cal, cx - bw - 2, "#0F766E") + bar(d.burned, cx + 2, "#CBD5E1");
+        if (d.cal !== null) svg += '<text x="' + (cx - 2 - bw / 2).toFixed(1) + '" y="' + (padT + plotH - d.cal / maxV * plotH - 4).toFixed(1) + '" text-anchor="middle" font-size="10" fill="#0F766E" font-weight="700">' + Math.round(d.cal) + '</text>';
+        svg += '<text x="' + cx.toFixed(1) + '" y="' + (H - padB + 17) + '" text-anchor="middle" font-size="11" fill="#334155" font-weight="600">' + e(WD_SHORT[p.wd]) + '</text>' +
+          '<text x="' + cx.toFixed(1) + '" y="' + (H - padB + 31) + '" text-anchor="middle" font-size="10" fill="#64748B">' + p.day + " " + e(SHORT_MONTHS[p.m]) + '</text>';
+      });
+      svg += '</svg>';
+
+      // ---- Barres de macros / zones ----
+      function macroBar(pct) {
+        if (!pct) return "";
+        return '<div class="bar" role="img" aria-label="Protéines ' + pct.p + ' %, Lipides ' + pct.f + ' %, Glucides ' + pct.c + ' %">' +
+          (pct.p ? '<span style="width:' + pct.p + '%;background:#0284C7"></span>' : "") + (pct.f ? '<span style="width:' + pct.f + '%;background:#D97706"></span>' : "") + (pct.c ? '<span style="width:' + pct.c + '%;background:#16A34A"></span>' : "") + '</div>' +
+          '<div class="legend"><span><i style="background:#0284C7"></i>P ' + pct.p + ' %</span><span><i style="background:#D97706"></i>L ' + pct.f + ' %</span><span><i style="background:#16A34A"></i>G ' + pct.c + ' %</span></div>';
+      }
+      function zbar(pct, zz) {
+        if (!pct) return '<div class="muted">Pas de données de fréquence cardiaque.</div>';
+        return '<div class="bar" role="img" aria-label="Z1 ' + pct.z1 + ' %, Z2 ' + pct.z2 + ' %, Z3 ' + pct.z3 + ' %">' +
+          (pct.z1 ? '<span style="width:' + pct.z1 + '%;background:#2563EB"></span>' : "") + (pct.z2 ? '<span style="width:' + pct.z2 + '%;background:#16A34A"></span>' : "") + (pct.z3 ? '<span style="width:' + pct.z3 + '%;background:#DC2626"></span>' : "") + '</div>' +
+          '<div class="legend"><span><i style="background:#2563EB"></i>Z1 Endurance ' + pct.z1 + ' %' + (zz ? " · " + nutriFmtMin(zz.z1 / 60) : "") + '</span>' +
+          '<span><i style="background:#16A34A"></i>Z2 Tempo ' + pct.z2 + ' %' + (zz ? " · " + nutriFmtMin(zz.z2 / 60) : "") + '</span>' +
+          '<span><i style="background:#DC2626"></i>Z3 Intensité ' + pct.z3 + ' %' + (zz ? " · " + nutriFmtMin(zz.z3 / 60) : "") + '</span></div>';
+      }
+
+      function planText(list) { return hebdoPlannedText(list || []); }
+      function auditText(res) {
+        return res.swapped ? "Prévu initialement : " + planText(res.original) + " · permuté avec " + dayLabelLower(res.swappedWith) : "";
+      }
+      function sessShort(d) {
+        if (!d.sessions.length) return d.future ? "À venir" : "Aucune séance (repos)";
+        return d.sessions.map(function (x) {
+          var s = x.s, it = nutriIntensity(x.pct);
+          return e(s.n || SPORT[s.ty] || s.ty) + " · " + nutriFmtMin((s.mv || s.el || 0) / 60) + (has(s.cal) ? " · " + Math.round(s.cal) + " kcal" : "") +
+            ' <span class="badge ' + it.cls + '">' + it.label + '</span>';
+        }).join("<br>");
+      }
+
+      // ---- Cartes jours ----
+      var dayCards = days.map(function (d) {
+        var p = parts(d.iso);
+        var bal = d.cal !== null && d.burned !== null ? d.cal - d.burned : null;
+        var pct = d.cal !== null ? nutriMacroPct(d.protein, d.fat, d.carbs) : null;
+        var macroTxt = d.cal !== null
+          ? '<span class="nb">' + g(d.protein) + ' P' + (pct ? ' (' + pct.p + '&nbsp;%)' : '') + '</span> · <span class="nb">' + g(d.fat) + ' L' + (pct ? ' (' + pct.f + '&nbsp;%)' : '') + '</span> · <span class="nb">' + g(d.carbs) + ' G' + (pct ? ' (' + pct.c + '&nbsp;%)' : '') + '</span>'
+          : "Nutrition non renseignée";
+        var tag = d.today ? ' <span class="badge b-today">Journée en cours</span>' : d.future ? ' <span class="badge b-na">À venir</span>' : "";
+        var audit = auditText(d.plan);
+        var head = '<summary><span class="d-main">' +
+          '<span class="d-date">' + e(WD_SHORT[p.wd] + " " + p.day + " " + SHORT_MONTHS[p.m]) + tag + '</span>' +
+          '<span class="d-kcal"><b>' + (d.cal !== null ? kcal(d.cal) : "—") + '</b> ingérées · <b>' + (d.burned !== null ? kcal(d.burned) : "—") + '</b> brûlées' +
+            (bal !== null ? ' · <b class="' + (bal > 150 ? "pos" : "neg") + '">' + nutriSigned(bal) + ' kcal</b>' : "") + '</span>' +
+          '<span class="d-macro">' + macroTxt + '</span>' +
+          '<span class="d-line"><span class="k">Garmin</span> ' + sessShort(d) + '</span>' +
+          '<span class="d-line"><span class="k">Prévu ERGON</span> ' + e(planText(d.plan.planned)) + '</span>' +
+          (audit ? '<span class="audit">' + e(audit) + '</span>' : "") +
+          '</span><span class="loupe" aria-hidden="true"><span class="loupe-ico">🔍</span><span class="loupe-t">Détail</span></span></summary>';
+
+        // Alimentation détaillée
+        var food;
+        if (d.cal === null) {
+          food = '<p class="muted">Aucun aliment enregistré dans Garmin Nutrition pour ce jour.</p>';
+        } else {
+          var anyItems = d.slots.some(function (sl) { return sl.items.length; });
+          food = macroBar(pct) +
+            '<div class="tot">Total du jour : <b>' + kcal(d.cal) + ' kcal</b> · P ' + g(d.protein) + ' · L ' + g(d.fat) + ' · G ' + g(d.carbs) +
+            (pct ? " · soit " + pct.p + " % / " + pct.f + " % / " + pct.c + " % des kcal" : "") + '</div>' +
+            (anyItems ? d.slots.map(function (sl) {
+              var sk = sl.items.reduce(function (a, it) { return a + (Number(it.calories) || 0); }, 0);
+              var rows = sl.items.length ? '<table class="food"><tbody>' + sl.items.map(function (it) {
+                return '<tr><td><span class="fn">' + e(it.name) + '</span>' + (it.qty ? '<span class="fq">' + e(it.qty) + '</span>' : "") + '</td>' +
+                  '<td class="r">' + (has(it.calories) ? Math.round(it.calories) + " kcal" : "—") + '</td>' +
+                  '<td class="r m">P ' + (has(it.protein) ? Math.round(it.protein) : "—") + ' · L ' + (has(it.fat) ? Math.round(it.fat) : "—") + ' · G ' + (has(it.carbs) ? Math.round(it.carbs) : "—") + ' g</td></tr>';
+              }).join("") + '</tbody></table>' : '<div class="muted small">Aucun aliment.</div>';
+              return '<div class="slot"><div class="slot-h"><b>' + e(sl.label) + '</b>' + (sl.items.length ? '<span>' + Math.round(sk) + ' kcal</span>' : "") + '</div>' + rows + '</div>';
+            }).join("") : '<p class="muted">Détail des aliments non disponible.</p>');
+        }
+
+        // Entraînement détaillé
+        var train = '<div class="kv"><span class="k">Séance ERGON prévue</span><span>' + e(planText(d.plan.planned)) + '</span></div>' +
+          (audit ? '<div class="audit">' + e(audit) + '</div>' : "");
+        (d.plan.planned || []).forEach(function (pp) {
+          if (pp.sum) train += '<div class="psum"><b>' + e(pp.title) + '</b> — ' + e(pp.sum) + '</div>';
+        });
+        if (!d.sessions.length) {
+          train += '<div class="kv" style="margin-top:8px"><span class="k">Séance Garmin réalisée</span><span>' + (d.future ? "À venir" : "Aucune séance enregistrée") + '</span></div>';
+        } else {
+          train += d.sessions.map(function (x) {
+            var s = x.s, it = nutriIntensity(x.pct);
+            function kv(k, v) { return v === null || v === undefined || v === "" ? "" : '<div class="m-cell"><span>' + k + '</span><b>' + v + '</b></div>'; }
+            return '<div class="sess"><div class="sess-h"><b>' + e(s.n || SPORT[s.ty] || s.ty) + '</b><span class="badge ' + it.cls + '">' + it.label + '</span></div>' +
+              '<div class="m-grid">' +
+                kv("Sport", e(SPORT[s.ty] || s.ty)) +
+                kv("Début", e(s.t || "")) +
+                kv("Durée", nutriFmtMin((s.mv || s.el || 0) / 60)) +
+                kv("Distance", s.km > 0 ? num(s.km, 2) + " km" : null) +
+                kv("Kcal brûlées", has(s.cal) ? Math.round(s.cal) + " kcal" : null) +
+                kv("FC moyenne", has(s.ah) ? Math.round(s.ah) + " bpm" : null) +
+                kv("FC max", has(s.mh) ? Math.round(s.mh) + " bpm" : null) +
+                kv("TSS", has(s.load) ? Math.round(s.load) : null) +
+              '</div>' +
+              '<div class="small muted" style="margin:8px 0 4px">Répartition dans les 3 zones FC du jour (Z1 ≤ ' + x.z.blueMax + ', Z2 ≤ ' + x.z.greenMax + ', Z3 ≥ ' + (x.z.greenMax + 1) + ' bpm)' + (x.estimated ? " · estimée d'après la FC moyenne" : "") + '</div>' +
+              zbar(x.pct, null) + '</div>';
+          }).join("");
+        }
+        if (d.burned !== null && (d.burnedResting !== null || d.burnedActive !== null)) {
+          train += '<div class="small muted" style="margin-top:8px">Dépense Garmin du jour : ' + kcal(d.burned) + ' kcal (repos ' + (d.burnedResting !== null ? kcal(d.burnedResting) : "—") + ' · actives ' + (d.burnedActive !== null ? kcal(d.burnedActive) : "—") + ')</div>';
+        }
+
+        return '<details class="day">' + head +
+          '<div class="d-body"><h3>Alimentation Garmin détaillée</h3>' + food + '<h3>Détail entraînement</h3>' + train + '</div></details>';
+      }).join("");
+
+      // ---- Tableau récapitulatif ----
+      var table = '<div class="scroll"><table class="recap"><thead><tr><th>Jour</th><th class="r">Ingérées</th><th class="r">Brûlées</th><th class="r">Bilan</th><th class="r">P</th><th class="r">L</th><th class="r">G</th><th>Séance Garmin</th></tr></thead><tbody>' +
+        days.map(function (d) {
+          var bal = d.cal !== null && d.burned !== null ? d.cal - d.burned : null;
+          return '<tr' + (d.future ? ' class="fut"' : "") + '><td>' + e(dayLabel(d.iso)) + '</td><td class="r">' + (d.cal !== null ? kcal(d.cal) : "—") + '</td><td class="r">' + (d.burned !== null ? kcal(d.burned) : "—") + '</td>' +
+            '<td class="r">' + (bal !== null ? nutriSigned(bal) : "—") + '</td><td class="r">' + (d.cal !== null ? g(d.protein) : "—") + '</td><td class="r">' + (d.cal !== null ? g(d.fat) : "—") + '</td><td class="r">' + (d.cal !== null ? g(d.carbs) : "—") + '</td>' +
+            '<td>' + (d.sessions.length ? e(d.sessions.map(function (x) { return x.s.n || SPORT[x.s.ty] || x.s.ty; }).join(" / ")) : d.future ? "À venir" : "Repos") + '</td></tr>';
+        }).join("") +
+        '<tr class="avg"><td>Moyenne (' + logged.length + ' j)</td><td class="r">' + (avgIn !== null ? kcal(avgIn) : "—") + '</td><td class="r">' + (avgOutLogged !== null ? kcal(avgOutLogged) : "—") + '</td><td class="r">' + (avgBal !== null ? nutriSigned(avgBal) : "—") + '</td><td class="r">' + g(avgP) + '</td><td class="r">' + g(avgF) + '</td><td class="r">' + g(avgC) + '</td><td></td></tr>' +
+        '</tbody></table></div>';
+
+      var periodName = info.mode === "week" ? "Semaine affichée (lundi → dimanche)" : "Semaine nutritionniste (samedi → samedi)";
+      var tgtTxt = "";
+      if (T && (has(T.calories) || has(T.protein) || has(T.fat) || has(T.carbs))) {
+        tgtTxt = '<div class="small muted" style="margin-top:6px">Objectifs : ' + [has(T.calories) ? Math.round(T.calories) + " kcal" : "", has(T.protein) ? "P " + Math.round(T.protein) + " g" : "", has(T.fat) ? "L " + Math.round(T.fat) + " g" : "", has(T.carbs) ? "G " + Math.round(T.carbs) + " g" : ""].filter(Boolean).join(" · ") + '</div>';
+      }
+
+      var css = 'body{margin:0;background:#F4F6F9;color:#0F172A;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;font-size:15px;line-height:1.45;-webkit-text-size-adjust:100%}' +
+        '.wrap{max-width:860px;margin:0 auto;padding:16px 14px 40px}header.top{background:#fff;border:1px solid #E2E8F0;border-radius:16px;padding:18px 18px 14px;margin-bottom:14px}' +
+        'h1{font-size:21px;line-height:1.25;margin:0 0 6px}h2{font-size:16px;margin:0 0 10px}h3{font-size:14px;margin:16px 0 8px;color:#0F766E;text-transform:uppercase;letter-spacing:.03em}' +
+        '.sub{color:#475569;font-size:14px}.small{font-size:12.5px}.muted{color:#64748B}.tools{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}' +
+        '.tools button{font:inherit;font-size:13px;font-weight:600;border:1px solid #CBD5E1;background:#F8FAFC;color:#0F172A;border-radius:999px;padding:7px 12px;cursor:pointer}' +
+        'section.card{background:#fff;border:1px solid #E2E8F0;border-radius:16px;padding:16px;margin-bottom:14px}' +
+        '.kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.kpi{border:1px solid #E2E8F0;border-radius:12px;padding:12px;background:#F8FAFC}' +
+        '.kpi .t{font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:#64748B;margin-bottom:6px}.kpi .big{font-size:24px;font-weight:800;letter-spacing:-.01em}.kpi .u{font-size:13px;font-weight:600;color:#475569}' +
+        '.kpi .l{font-size:13.5px;margin-top:3px}.kpi b{font-weight:700}.neg{color:#0F766E}.pos{color:#B45309}' +
+        '.bar{display:flex;height:12px;border-radius:6px;overflow:hidden;background:#E2E8F0;margin-top:8px}.bar span{display:block;height:100%}' +
+        '.legend{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12.5px;color:#334155;margin-top:6px}.legend i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px}' +
+        '.chart svg{width:100%;height:auto;display:block}.cl{display:flex;gap:14px;font-size:12.5px;color:#334155;margin-top:4px}.cl i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:5px;vertical-align:-1px}' +
+        '.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:13px}th,td{padding:6px 7px;border-bottom:1px solid #E2E8F0;text-align:left;white-space:nowrap}th{font-size:11.5px;color:#64748B;text-transform:uppercase;letter-spacing:.03em}' +
+        'td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}tr.avg td{font-weight:700;background:#F8FAFC}tr.fut td{color:#94A3B8}' +
+        'details.day{background:#fff;border:1px solid #E2E8F0;border-radius:14px;margin-bottom:10px;overflow:hidden}details.day summary{list-style:none;cursor:pointer;display:flex;gap:10px;align-items:flex-start;padding:12px 14px}' +
+        'details.day summary::-webkit-details-marker{display:none}.d-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}' +
+        '.d-date{font-weight:800;font-size:15.5px}.d-kcal{font-size:14px}.d-macro{font-size:13.5px;color:#334155}.nb{white-space:nowrap}.d-line{font-size:13.5px}.k{display:inline-block;font-size:10.5px;font-weight:700;text-transform:uppercase;color:#64748B;letter-spacing:.03em;margin-right:4px}' +
+        '.audit{font-size:12.5px;color:#475569;font-style:italic}' +
+        '.loupe{flex-shrink:0;display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:52px;min-height:48px;border:1px solid #CBD5E1;border-radius:12px;background:#F8FAFC;font-size:11px;font-weight:700;color:#0F766E}.loupe-ico{font-size:19px;line-height:1.1}' +
+        'details[open] .loupe{background:#0F766E;color:#fff;border-color:#0F766E}details[open] summary{border-bottom:1px solid #E2E8F0;background:#F8FAFC}' +
+        '.d-body{padding:4px 14px 14px}.badge{display:inline-block;font-size:11px;font-weight:700;border-radius:999px;padding:1px 8px;vertical-align:1px;white-space:nowrap}' +
+        '.b-z1{background:#DBEAFE;color:#1D4ED8}.b-z2{background:#DCFCE7;color:#15803D}.b-z3{background:#FEE2E2;color:#B91C1C}.b-na{background:#F1F5F9;color:#475569}.b-today{background:#FEF3C7;color:#92400E}.b-rest{background:#F1F5F9;color:#475569}' +
+        '.tot{font-size:13.5px;margin-top:8px}.slot{border:1px solid #E2E8F0;border-radius:10px;padding:8px 10px;margin-top:8px}.slot-h{display:flex;justify-content:space-between;font-size:14px}' +
+        'table.food td{white-space:normal;padding:5px 4px;vertical-align:top}table.food td.r{white-space:nowrap}.fn{display:block;font-weight:600}.fq{display:block;font-size:12px;color:#64748B}td.m{font-size:12px;color:#475569}' +
+        '.kv{display:flex;gap:8px;flex-wrap:wrap;font-size:14px;margin-top:4px}.psum{font-size:12.5px;color:#475569;margin-top:4px}' +
+        '.sess{border:1px solid #E2E8F0;border-radius:10px;padding:10px;margin-top:8px}.sess-h{display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap}' +
+        '.m-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:8px}.m-cell{background:#F8FAFC;border-radius:8px;padding:6px 8px}.m-cell span{display:block;font-size:11px;color:#64748B}.m-cell b{font-size:13.5px}' +
+        'footer{color:#64748B;font-size:12px;text-align:center;margin-top:18px}' +
+        '@media (max-width:640px){.kpis{grid-template-columns:1fr}.m-grid{grid-template-columns:repeat(2,minmax(0,1fr))}h1{font-size:19px}table.food td.m{display:block}' +
+        'table.food tr{display:grid;grid-template-columns:minmax(0,1fr) auto}table.food td.m{grid-column:1 / span 2;text-align:left;padding-top:0}}' +
+        '@media print{body{background:#fff}.tools{display:none}details.day{break-inside:avoid}section.card{break-inside:avoid}}';
+
+      var html = '<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">' +
+        '<meta name="color-scheme" content="light"><title>Bilan hebdomadaire nutrition &amp; entraînement — Eric Dufour — ' + e(info.label) + '</title><style>' + css + '</style></head><body><div class="wrap">' +
+        '<header class="top"><h1>Bilan Hebdomadaire Nutrition &amp; Entraînement — Eric Dufour</h1>' +
+        '<div class="sub"><b>' + e(info.label) + '</b> · ' + e(periodName) + ' · ' + nDays + ' jours</div>' +
+        '<div class="sub small">Généré le ' + e(nutriParisStamp()) + ' (heure de Paris) · Sources : Garmin Connect (nutrition, dépense, séances) et planning ERGON</div>' +
+        (partial ? '<div class="sub small">Période en cours : les moyennes portent uniquement sur les jours où la nutrition est renseignée (' + logged.length + ' jour' + (logged.length > 1 ? "s" : "") + ' sur ' + nDays + ').</div>' : "") +
+        '<div class="tools"><button type="button" onclick="nxAll(true)">Tout déplier</button><button type="button" onclick="nxAll(false)">Tout replier</button><button type="button" onclick="window.print()">Imprimer / PDF</button></div></header>' +
+
+        '<section class="card"><h2>Synthèse de la période</h2><div class="kpis">' +
+          '<div class="kpi"><div class="t">Balance énergétique</div>' +
+            '<div class="l">Ingérées <b>' + (avgIn !== null ? kcal(avgIn) + " kcal/j" : "—") + '</b></div>' +
+            '<div class="l">Brûlées <b>' + (avgOutLogged !== null ? kcal(avgOutLogged) + " kcal/j" : "—") + '</b></div>' +
+            '<div class="l">Bilan moyen <b class="' + (avgBal !== null && avgBal > 150 ? "pos" : "neg") + '">' + (avgBal !== null ? nutriSigned(avgBal) + " kcal/j" : "—") + '</b></div>' +
+            '<div class="small muted" style="margin-top:6px">Moyennes sur ' + logged.length + ' jour' + (logged.length > 1 ? "s" : "") + ' renseigné' + (logged.length > 1 ? "s" : "") + ' / ' + nDays + '</div></div>' +
+          '<div class="kpi"><div class="t">Tenue de la diète · macros</div>' +
+            (logged.length ? '<div class="l">Protéines <b>' + g(avgP) + '/j</b>' + (mp ? " · " + mp.p + " %" : "") + '</div><div class="l">Lipides <b>' + g(avgF) + '/j</b>' + (mp ? " · " + mp.f + " %" : "") + '</div><div class="l">Glucides <b>' + g(avgC) + '/j</b>' + (mp ? " · " + mp.c + " %" : "") + '</div>' + macroBar(mp) : '<div class="l muted">Aucune saisie nutrition sur la période.</div>') +
+            '<div class="small" style="margin-top:6px"><b>' + logged.length + ' / ' + nDays + ' jours suivis</b> dans Garmin Nutrition</div>' + tgtTxt + '</div>' +
+          '<div class="kpi"><div class="t">Charge d\'entraînement</div>' +
+            '<div class="big">' + sessionsCount + ' <span class="u">séance' + (sessionsCount > 1 ? "s" : "") + ' réalisée' + (sessionsCount > 1 ? "s" : "") + '</span></div>' +
+            '<div class="l">' + nutriFmtMin(durSec / 60) + ' · <b>' + Math.round(tssTot) + ' TSS</b></div>' +
+            zbar(wpct, wz) + (wz.estimated ? '<div class="small muted">Certaines séances estimées d\'après la FC moyenne.</div>' : "") + '</div>' +
+        '</div>' +
+        '<h3>Ingérées vs brûlées par jour</h3><div class="chart">' + svg + '</div><div class="cl"><span><i style="background:#0F766E"></i>Ingérées</span><span><i style="background:#CBD5E1"></i>Brûlées</span></div>' +
+        '<h3>Récapitulatif jour par jour</h3>' + table + '</section>' +
+
+        '<section class="card" style="background:transparent;border:none;padding:0"><h2 style="padding:0 2px">Détail jour par jour <span class="small muted" style="font-weight:400">— toucher la loupe 🔍 pour voir les aliments et la séance</span></h2>' + dayCards + '</section>' +
+        '<footer>Rapport généré par VFC Botty pour le suivi nutritionnel d\'Eric Dufour. Fichier autonome, lisible hors connexion.</footer>' +
+        '</div><script>function nxAll(o){var d=document.querySelectorAll("details.day");for(var i=0;i<d.length;i++){d[i].open=o;}}window.addEventListener("beforeprint",function(){nxAll(true);});<\/script></body></html>';
+      return { html: html, filename: "rapport-nutritionniste-eric-" + info.end + ".html", info: info, loggedDays: logged.length };
+    }
+
+    function nutriDownload(blob, name) {
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement("a");
+      a.href = url; a.download = name; a.rel = "noopener"; a.style.display = "none";
+      document.body.appendChild(a); a.click();
+      setTimeout(function () { try { document.body.removeChild(a); } catch (e) {} URL.revokeObjectURL(url); }, 4000);
+    }
+    async function nutriExport() {
+      var mode = state.nutriPeriod === "week" ? "week" : "sat";
+      var rep;
+      try { rep = nutriBuildHtml(mode); }
+      catch (err) { try { console.error(err); } catch (_) {} showToast("Export impossible : " + (err && err.message ? err.message : err), 5000); return; }
+      var blob = new Blob([rep.html], { type: "text/html;charset=utf-8" });
+      var file = null;
+      try { file = new File([blob], rep.filename, { type: "text/html" }); } catch (e) { file = null; }
+      var canShareFiles = false;
+      try { canShareFiles = !!(file && navigator.share && navigator.canShare && navigator.canShare({ files: [file] })); } catch (e) { canShareFiles = false; }
+      if (canShareFiles) {
+        try {
+          await navigator.share({ files: [file], title: "Bilan hebdomadaire nutrition & entraînement — " + rep.info.label });
+          showToast("Rapport partagé : " + rep.info.label, 3000);
+          return;
+        } catch (err) {
+          if (err && err.name === "AbortError") { showToast("Partage annulé — le fichier est téléchargé.", 3000); }
+        }
+      }
+      nutriDownload(blob, rep.filename);
+      if (!canShareFiles) showToast("Rapport téléchargé : " + rep.filename, 3500);
+    }
+    function bindNutriExport() {
+      var b = document.getElementById("nutriExportBtn");
+      if (b) b.onclick = function () { nutriExport(); };
+      document.querySelectorAll("[data-nutri-period]").forEach(function (o) {
+        o.onclick = function () {
+          state.nutriPeriod = o.getAttribute("data-nutri-period") === "week" ? "week" : "sat";
+          try { localStorage.setItem(NUTRI_PERIOD_KEY, state.nutriPeriod); } catch (e) {}
+          render();
+        };
+      });
+    }
+
     /* ---------- Hebdo ---------- */
     function renderHebdo() {
       var weeks = (state.weekly && state.weekly.weeks) || [];
@@ -1612,7 +2028,7 @@
           '</button>';
         }).join("") + '</section>';
 
-      return '<div class="stack">' + head + kpis + zones + synth + days + archive + '</div>';
+      return '<div class="stack">' + head + nutriExportBarHtml() + kpis + zones + synth + days + archive + '</div>';
     }
 
     /* ---------- Couleurs de zones dynamiques (détail de séance) ---------- */
@@ -2550,6 +2966,7 @@
           if (b.getAttribute("data-week-top")) window.scrollTo(0, 0);
         };
       });
+      bindNutriExport();
       var weekSel = document.getElementById("weekSelect");
       if (weekSel) weekSel.onchange = function () { state.selectedWeekId = weekSel.value; render(); };
 
