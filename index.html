@@ -1839,6 +1839,8 @@
         '<tr class="avg"><td>Moyenne (' + logged.length + ' j)</td><td class="r">' + (avgIn !== null ? kcal(avgIn) : "—") + '</td><td class="r">' + (avgOutLogged !== null ? kcal(avgOutLogged) : "—") + '</td><td class="r">' + (avgBal !== null ? nutriSigned(avgBal) : "—") + '</td><td class="r">' + g(avgP) + '</td><td class="r">' + g(avgF) + '</td><td class="r">' + g(avgC) + '</td><td></td></tr>' +
         '</tbody></table></div>';
 
+      function fullDay(iso) { var p = parts(iso); return WEEKDAYS[p.wd] + " " + p.day + " " + SHORT_MONTHS[p.m] + (parts(info.start).y !== parts(info.end).y ? " " + p.y : ""); }
+      var personRange = "Éric Dufour · " + fullDay(info.start) + " au " + fullDay(info.end);
       var periodName = info.mode === "week" ? "Semaine affichée (lundi → dimanche)" : "Semaine nutritionniste (samedi → samedi)";
       var tgtTxt = "";
       if (T && (has(T.calories) || has(T.protein) || has(T.fat) || has(T.carbs))) {
@@ -1878,11 +1880,9 @@
         '@media print{body{background:#fff}.tools{display:none}details.day{break-inside:avoid}section.card{break-inside:avoid}}';
 
       var html = '<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">' +
-        '<meta name="color-scheme" content="light"><title>Bilan hebdomadaire nutrition &amp; entraînement — Eric Dufour — ' + e(info.label) + '</title><style>' + css + '</style></head><body><div class="wrap">' +
-        '<header class="top"><h1>Bilan Hebdomadaire Nutrition &amp; Entraînement — Eric Dufour</h1>' +
-        '<div class="sub"><b>' + e(info.label) + '</b> · ' + e(periodName) + ' · ' + nDays + ' jours</div>' +
-        '<div class="sub small">Généré le ' + e(nutriParisStamp()) + ' (heure de Paris) · Sources : Garmin Connect (nutrition, dépense, séances) et planning ERGON</div>' +
-        (partial ? '<div class="sub small">Période en cours : les moyennes portent uniquement sur les jours où la nutrition est renseignée (' + logged.length + ' jour' + (logged.length > 1 ? "s" : "") + ' sur ' + nDays + ').</div>' : "") +
+        '<meta name="color-scheme" content="light"><title>Bilan hebdomadaire · Nutrition &amp; Entraînement — ' + e(personRange) + '</title><style>' + css + '</style></head><body><div class="wrap">' +
+        '<header class="top"><h1>Bilan hebdomadaire · Nutrition &amp; Entraînement</h1>' +
+        '<div class="sub" style="font-size:15px;color:#334155">' + e(personRange) + '</div>' +
         '<div class="tools"><button type="button" onclick="nxAll(true)">Tout déplier</button><button type="button" onclick="nxAll(false)">Tout replier</button></div></header>' +
 
         '<section class="card"><h2>Synthèse de la période</h2><div class="kpis">' +
@@ -1903,7 +1903,6 @@
         '<h3>Récapitulatif jour par jour</h3>' + table + '</section>' +
 
         '<section class="card" style="background:transparent;border:none;padding:0"><h2 style="padding:0 2px">Détail jour par jour <span class="small muted" style="font-weight:400">— toucher la loupe 🔍 pour voir les aliments et la séance</span></h2>' + dayCards + '</section>' +
-        '<footer>Rapport généré par VFC Botty pour le suivi nutritionnel d\'Eric Dufour. Fichier autonome, lisible hors connexion.</footer>' +
         '</div><script>function nxAll(o){var d=document.querySelectorAll("details.day");for(var i=0;i<d.length;i++){d[i].open=o;}}window.addEventListener("beforeprint",function(){nxAll(true);});<\/script></body></html>';
       return { html: html, filename: "rapport-nutritionniste-eric-" + info.end + ".html", info: info, loggedDays: logged.length };
     }
