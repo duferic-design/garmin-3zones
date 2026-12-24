@@ -661,6 +661,32 @@
     .nx-seg { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:4px; margin-top:10px; padding:4px; border-radius:12px; background:var(--fill); border:1px solid var(--border); }
     .nx-opt { min-height:40px; padding:4px 6px; border:none; border-radius:9px; background:transparent; color:var(--text-2); font-family:inherit; font-size:12px; font-weight:600; line-height:1.2; cursor:pointer; }
     .nx-opt.on { background:var(--bg-elev-2); color:var(--text); box-shadow:0 1px 3px rgba(0,0,0,0.18); }
+    /* Allure & FC (détail de séance course) */
+    .ph-card { --ph-pace: #3B82F6; --ph-hr: #EF4444; }
+    @media (prefers-color-scheme: light) { .ph-card { --ph-pace: #2563EB; --ph-hr: #DC2626; } }
+    .ph-kpis { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
+    .ph-kpi { background: var(--bg-elev-2); border: 1px solid var(--border); border-radius: 12px; padding: 8px 10px; min-width: 0; }
+    .ph-kpi .l { font-size: 11px; color: var(--text-3); font-weight: 600; display: flex; align-items: center; gap: 5px; white-space: nowrap; }
+    .ph-kpi .v { font-size: 17px; font-weight: 700; margin-top: 2px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .ph-kpi .v small { font-size: 11px; font-weight: 600; color: var(--text-3); margin-left: 2px; }
+    .ph-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex: none; }
+    .ph-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12px; color: var(--text-2); margin-top: 10px; }
+    .ph-legend span { display: inline-flex; align-items: center; gap: 6px; }
+    .ph-legend i { width: 16px; height: 3px; border-radius: 2px; display: inline-block; }
+    .ph-wrap { position: relative; width: 100%; margin-top: 4px; }
+    .ph-wrap svg { width: 100%; height: auto; display: block; touch-action: pan-y; -webkit-user-select: none; user-select: none; }
+    .ph-tip { min-height: 22px; margin-top: 4px; font-size: 12px; color: var(--text-2); font-variant-numeric: tabular-nums; text-align: center; }
+    .ph-tip b { color: var(--text); }
+    .ph-laps { margin-top: 12px; border-top: 1px solid var(--border); padding-top: 6px; }
+    .ph-laps summary { list-style: none; cursor: pointer; min-height: 40px; display: flex; align-items: center; justify-content: space-between; font-size: 13px; font-weight: 700; color: var(--text); }
+    .ph-laps summary::-webkit-details-marker { display: none; }
+    .ph-laps summary::after { content: "▾"; color: var(--text-3); font-size: 14px; transition: transform .15s; }
+    .ph-laps:not([open]) summary::after { transform: rotate(-90deg); }
+    .ph-laps .tbl { font-size: 12px; }
+    .ph-laps .tbl th, .ph-laps .tbl td { padding: 7px 4px; white-space: nowrap; }
+    .ph-laps .tbl td { font-variant-numeric: tabular-nums; }
+    .ph-laps tr.work td:nth-child(2) { color: var(--ph-pace); font-weight: 700; }
+    .ph-note { margin-top: 8px; font-size: 13px; color: var(--text-3); }
   </style>
 </head>
 <body>
@@ -2786,6 +2812,8 @@
           '</tbody></table>' +
         '</section>' +
 
+        paceHrCardHtml(s) +
+
         '<section class="card">' +
           '<div class="eyebrow">Zones FC de la séance</div>' +
           exactHtml +
@@ -2794,6 +2822,267 @@
 
         '<button type="button" class="btn btn-primary btn-block" id="closeDetailBottom">Fermer et revenir</button>' +
       '</div>';
+    }
+
+    /* ==================== ALLURE & FC : streams de séance (API Postgres vfc-botty) ==================== */
+    var paceHrCache = {};   // activityId -> réponse /streams (mémoire, instantané à la réouverture)
+    var paceHrPending = {}; // activityId -> Promise en cours
+    var paceHrLapsOpen = true;
+
+    function isRunSession(s) {
+      if (!s) return false;
+      var ty = String(s.ty || "");
+      if (/^(Run|VirtualRun|TrailRun|Treadmill|TreadmillRun)$/i.test(ty)) return true;
+      return /course|tapis|running|trail/i.test(String(s.n || "") + " " + ty) && !/v[ée]lo|ride|marche|walk/i.test(ty);
+    }
+    function phPace(sec) {
+      if (sec === null || sec === undefined || !isFinite(sec) || sec <= 0) return "—";
+      sec = Math.round(sec);
+      return Math.floor(sec / 60) + ":" + String(sec % 60).padStart(2, "0");
+    }
+    function phDur(sec) {
+      sec = Math.round(sec || 0);
+      var h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
+      if (h) return h + ":" + String(m).padStart(2, "0") + ":" + String(s).padStart(2, "0");
+      return m + ":" + String(s).padStart(2, "0");
+    }
+    function phElapsed(sec) {
+      sec = Math.round(sec || 0);
+      return Math.floor(sec / 60) + "'" + String(sec % 60).padStart(2, "0");
+    }
+    function phDist(m) {
+      if (m === null || m === undefined || !isFinite(m)) return "—";
+      if (m < 1000) return Math.round(m) + " m";
+      return num(m / 1000, 2) + " km";
+    }
+    var PH_LAP_FR = { WORK: "Effort", ACTIVE: "Effort", INTERVAL: "Effort", RECOVERY: "Récup", REST: "Récup", WARMUP: "Échauff.", COOLDOWN: "Retour calme" };
+    function phLapType(l) {
+      var k = String(l.type || l.label || "").toUpperCase().replace(/[\s_-]/g, "");
+      return PH_LAP_FR[k] || (l.label ? String(l.label) : "—");
+    }
+
+    function paceHrCardHtml(s) {
+      if (!isRunSession(s) || !s.id) return "";
+      return '<section class="card ph-card" id="paceHrCard" data-sid="' + esc(s.id) + '">' +
+        '<div class="eyebrow">Allure &amp; Fréquence cardiaque</div>' +
+        '<div class="ph-note" id="paceHrBody">Chargement de la courbe d\'allure…</div>' +
+      '</section>';
+    }
+
+    function mountPaceHr(id) {
+      var card = document.getElementById("paceHrCard");
+      if (!card || card.getAttribute("data-sid") !== String(id)) return;
+      var body = document.getElementById("paceHrBody");
+      var s = state.sessions.filter(function (x) { return x.id === id; })[0];
+      if (paceHrCache[id]) { renderPaceHr(card, paceHrCache[id], s); return; }
+      var token = getApiToken();
+      if (!token) {
+        body.outerHTML = '<div class="ph-note">Renseigne ton jeton API dans ⚙ pour charger la courbe d\'allure.</div>';
+        return;
+      }
+      if (!paceHrPending[id]) {
+        paceHrPending[id] = fetch(VFC_API_BASE + "/api/sessions/" + encodeURIComponent(id) + "/streams", { cache: "no-store", headers: apiHeaders(token, false) })
+          .then(function (res) { if (!res.ok) throw new Error("HTTP " + res.status); return res.json(); })
+          .then(function (d) { paceHrCache[id] = d; return d; })
+          .finally(function () { delete paceHrPending[id]; });
+      }
+      paceHrPending[id].then(function (d) {
+        var c = document.getElementById("paceHrCard");
+        if (c && c.getAttribute("data-sid") === String(id)) renderPaceHr(c, d, s);
+      }).catch(function () {
+        var c = document.getElementById("paceHrCard");
+        if (c && c.getAttribute("data-sid") === String(id)) {
+          var b = c.querySelector("#paceHrBody");
+          if (b) b.textContent = "Courbe d'allure indisponible pour le moment.";
+        }
+      });
+    }
+
+    function renderPaceHr(card, d, s) {
+      var pts = (d && Array.isArray(d.points)) ? d.points.filter(function (p) { return p && isFinite(p.t); }) : [];
+      var hasPace = pts.some(function (p) { return p.paceSecKm > 0; });
+      var hasHr = pts.some(function (p) { return p.hr > 0; });
+      if (!d || d.ok === false || d.available === false || !pts.length || (!hasPace && !hasHr)) {
+        card.innerHTML = '<div class="eyebrow">Allure &amp; Fréquence cardiaque</div><div class="ph-note">Pas de courbe d\'allure disponible pour cette séance.</div>';
+        return;
+      }
+      var sum = d.summary || {};
+      var laps = Array.isArray(d.laps) ? d.laps : [];
+
+      // ---- KPI ----
+      function kpi(label, value, unit, color) {
+        return '<div class="ph-kpi"><div class="l">' + (color ? '<i class="ph-dot" style="background:' + color + '"></i>' : '') + esc(label) + '</div>' +
+          '<div class="v">' + value + (unit ? '<small>' + unit + '</small>' : '') + '</div></div>';
+      }
+      var kpis = "";
+      if (hasPace) {
+        kpis += kpi("Allure moy.", phPace(sum.avgPaceSecKm), " /km", "var(--ph-pace)");
+        kpis += kpi("Meilleure allure", phPace(sum.minPaceSecKm), " /km", "var(--ph-pace)");
+      }
+      if (hasHr || sum.avgHr) kpis += kpi("FC moy. / max", (sum.avgHr != null ? sum.avgHr : "—") + " / " + (sum.maxHr != null ? sum.maxHr : "—"), " bpm", "var(--ph-hr)");
+      if (sum.decouplingPct !== null && sum.decouplingPct !== undefined && isFinite(sum.decouplingPct)) {
+        kpis += kpi("Dérive FC", num(sum.decouplingPct, 1), " %");
+      }
+
+      // ---- Géométrie ----
+      var W = 360, H = 230, L = 40, R = hasHr && hasPace ? 34 : 12, T = 10, B = 26;
+      if (!hasPace) { L = 12; R = 34; }
+      var pw = W - L - R, ph = H - T - B;
+      var tMax = Math.max.apply(null, pts.map(function (p) { return p.t; })) || 1;
+      function X(t) { return L + (t / tMax) * pw; }
+
+      // Allure : bornes robustes (2e–98e centile) pour que les arrêts ne tassent pas la courbe ; axe inversé.
+      var paces = pts.map(function (p) { return p.paceSecKm; }).filter(function (v) { return v > 0; }).sort(function (a, b) { return a - b; });
+      var pFast = 0, pSlow = 1, paceClipped = false;
+      if (paces.length) {
+        var q = function (f) { return paces[Math.min(paces.length - 1, Math.max(0, Math.round(f * (paces.length - 1))))]; };
+        pFast = q(0.02); pSlow = q(0.98);
+        paceClipped = paces[paces.length - 1] > pSlow + 1 || paces[0] < pFast - 1;
+        var pad = Math.max(10, (pSlow - pFast) * 0.12);
+        pFast = Math.max(60, pFast - pad); pSlow = pSlow + pad;
+      }
+      function YP(v) { v = Math.max(pFast, Math.min(pSlow, v)); return T + ((v - pFast) / (pSlow - pFast)) * ph; }
+
+      var hrs = pts.map(function (p) { return p.hr; }).filter(function (v) { return v > 0; });
+      var hLo = 60, hHi = 180;
+      if (hrs.length) {
+        hLo = Math.floor((Math.min.apply(null, hrs) - 5) / 10) * 10;
+        hHi = Math.ceil((Math.max.apply(null, hrs) + 5) / 10) * 10;
+        if (hHi - hLo < 30) hHi = hLo + 30;
+      }
+      function YH(v) { return T + (1 - (v - hLo) / (hHi - hLo)) * ph; }
+
+      var grid = "", labels = "";
+      var axisColor = "var(--text-3)", gridColor = "var(--border-strong)";
+      // Lignes horizontales + graduations allure (gauche) / FC (droite)
+      var rows = 4;
+      for (var i = 0; i <= rows; i++) {
+        var yy = T + (i / rows) * ph;
+        grid += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + yy.toFixed(1) + '" y2="' + yy.toFixed(1) + '" stroke="' + gridColor + '" stroke-width="1" ' + (i === rows ? '' : 'stroke-dasharray="3 4"') + '/>';
+        if (hasPace) {
+          var pv = pFast + (i / rows) * (pSlow - pFast);
+          labels += '<text x="' + (L - 5) + '" y="' + (yy + 3.5).toFixed(1) + '" text-anchor="end" font-size="10" fill="var(--ph-pace)">' + phPace(pv) + '</text>';
+        }
+        if (hasHr) {
+          var hv = hHi - (i / rows) * (hHi - hLo);
+          labels += '<text x="' + (hasPace ? W - R + 5 : W - R + 5) + '" y="' + (yy + 3.5).toFixed(1) + '" text-anchor="start" font-size="10" fill="var(--ph-hr)">' + Math.round(hv) + '</text>';
+        }
+      }
+      // Graduations temps
+      var totalMin = tMax / 60;
+      var stepMin = totalMin <= 20 ? 5 : totalMin <= 45 ? 10 : totalMin <= 100 ? 15 : 30;
+      for (var m = 0; m <= totalMin + 0.001; m += stepMin) {
+        var xx = X(m * 60);
+        var anchor = m === 0 ? "start" : "middle";
+        labels += '<text x="' + xx.toFixed(1) + '" y="' + (H - 8) + '" text-anchor="' + anchor + '" font-size="10" fill="' + axisColor + '">' + m + "\'" + '</text>';
+      }
+      if (tMax - Math.floor(totalMin / stepMin) * stepMin * 60 > stepMin * 60 * 0.45) {
+        labels += '<text x="' + (W - R) + '" y="' + (H - 8) + '" text-anchor="end" font-size="10" fill="' + axisColor + '">' + Math.round(totalMin) + "\'" + '</text>';
+      }
+
+      // ---- Tracés (segments séparés sur les trous) ----
+      function segments(key, ok, Y) {
+        var segs = [], cur = [];
+        pts.forEach(function (p) {
+          if (ok(p[key])) cur.push([X(p.t), Y(p[key])]);
+          else if (cur.length) { segs.push(cur); cur = []; }
+        });
+        if (cur.length) segs.push(cur);
+        return segs;
+      }
+      function linePath(segs) {
+        return segs.map(function (sg) {
+          return sg.map(function (c, k) { return (k ? "L" : "M") + c[0].toFixed(1) + " " + c[1].toFixed(1); }).join(" ");
+        }).join(" ");
+      }
+      var paceSegs = hasPace ? segments("paceSecKm", function (v) { return v > 0; }, YP) : [];
+      var hrSegs = hasHr ? segments("hr", function (v) { return v > 0; }, YH) : [];
+      var area = paceSegs.map(function (sg) {
+        if (sg.length < 2) return "";
+        return "M" + sg[0][0].toFixed(1) + " " + (T + ph) + " " + sg.map(function (c) { return "L" + c[0].toFixed(1) + " " + c[1].toFixed(1); }).join(" ") + " L" + sg[sg.length - 1][0].toFixed(1) + " " + (T + ph) + " Z";
+      }).join(" ");
+
+      var svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Allure et fréquence cardiaque sur la durée de la séance" id="paceHrSvg">' +
+        '<defs><clipPath id="phClip"><rect x="' + L + '" y="' + (T - 2) + '" width="' + pw + '" height="' + (ph + 4) + '"/></clipPath></defs>' +
+        grid + labels +
+        '<g clip-path="url(#phClip)">' +
+          (area ? '<path class="ph-pace-area" d="' + area + '" fill="var(--ph-pace)" fill-opacity="0.13" stroke="none"/>' : '') +
+          (paceSegs.length ? '<path class="ph-pace-line" d="' + linePath(paceSegs) + '" fill="none" stroke="var(--ph-pace)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>' : '') +
+          (hrSegs.length ? '<path class="ph-hr-line" d="' + linePath(hrSegs) + '" fill="none" stroke="var(--ph-hr)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>' : '') +
+        '</g>' +
+        '<g id="phCursor" style="display:none">' +
+          '<line id="phCursorLine" y1="' + T + '" y2="' + (T + ph) + '" stroke="var(--text-2)" stroke-width="1" stroke-dasharray="2 3"/>' +
+          '<circle id="phCursorPace" r="4" fill="var(--ph-pace)" stroke="var(--bg-elev)" stroke-width="1.5"/>' +
+          '<circle id="phCursorHr" r="4" fill="var(--ph-hr)" stroke="var(--bg-elev)" stroke-width="1.5"/>' +
+        '</g>' +
+        '<rect id="phHit" x="' + L + '" y="' + T + '" width="' + pw + '" height="' + ph + '" fill="transparent"/>' +
+      '</svg>';
+
+      var legend = '<div class="ph-legend">' +
+        (hasPace ? '<span><i style="background:var(--ph-pace)"></i>Allure (min/km, rapide en haut)</span>' : '') +
+        (hasHr ? '<span><i style="background:var(--ph-hr)"></i>FC (bpm)</span>' : '') +
+      '</div>';
+
+      var lapsHtml = "";
+      if (laps.length) {
+        lapsHtml = '<details class="ph-laps"' + (paceHrLapsOpen ? " open" : "") + ' id="phLaps"><summary>Intervalles / tours (' + laps.length + ')</summary>' +
+          '<div style="overflow-x:auto"><table class="tbl"><thead><tr><th>#</th><th>Type</th><th class="r">Durée</th><th class="r">Distance</th><th class="r">Allure</th><th class="r">FC moy.</th></tr></thead><tbody>' +
+          laps.map(function (l, k) {
+            var tp = phLapType(l);
+            return '<tr class="' + (tp === "Effort" ? "work" : "") + '"><td>' + esc(l.index != null ? l.index : k + 1) + '</td><td>' + esc(tp) + '</td>' +
+              '<td class="r">' + esc(phDur(l.durationSec)) + '</td><td class="r">' + esc(phDist(l.distM)) + '</td>' +
+              '<td class="r">' + esc(l.avgPaceSecKm > 0 ? phPace(l.avgPaceSecKm) + " /km" : "—") + '</td>' +
+              '<td class="r">' + esc(l.avgHr > 0 ? l.avgHr + " bpm" : "—") + '</td></tr>';
+          }).join("") +
+          '</tbody></table></div></details>';
+      }
+
+      card.innerHTML = '<div class="eyebrow">Allure &amp; Fréquence cardiaque</div>' +
+        '<div class="ph-kpis">' + kpis + '</div>' +
+        legend +
+        '<div class="ph-wrap">' + svg + '</div>' +
+        '<div class="ph-tip" id="phTip">Touche ou survole le graphique pour le détail seconde par seconde.</div>' +
+        (paceClipped ? '<div class="cap" style="margin-top:2px">Les arrêts ou passages très lents sont ramenés au bas de l\'échelle d\'allure pour garder le détail des fractions lisible.</div>' : '') +
+        lapsHtml;
+
+      var lapsEl = document.getElementById("phLaps");
+      if (lapsEl) lapsEl.addEventListener("toggle", function () { paceHrLapsOpen = lapsEl.open; });
+      bindPaceHrScrub(pts, { W: W, L: L, R: R, X: X, YP: YP, YH: YH, tMax: tMax, hasPace: hasPace, hasHr: hasHr });
+    }
+
+    function bindPaceHrScrub(pts, g) {
+      var svg = document.getElementById("paceHrSvg");
+      if (!svg) return;
+      var cursor = document.getElementById("phCursor");
+      var line = document.getElementById("phCursorLine");
+      var cP = document.getElementById("phCursorPace");
+      var cH = document.getElementById("phCursorHr");
+      var tip = document.getElementById("phTip");
+      function nearest(t) {
+        var best = 0, bd = Infinity;
+        for (var i = 0; i < pts.length; i++) { var dd = Math.abs(pts[i].t - t); if (dd < bd) { bd = dd; best = i; } }
+        return pts[best];
+      }
+      function show(ev) {
+        var r = svg.getBoundingClientRect();
+        if (!r.width) return;
+        var vx = ((ev.clientX - r.left) / r.width) * g.W;
+        vx = Math.max(g.L, Math.min(g.W - g.R, vx));
+        var t = ((vx - g.L) / (g.W - g.L - g.R)) * g.tMax;
+        var p = nearest(t);
+        var x = g.X(p.t).toFixed(1);
+        cursor.style.display = "";
+        line.setAttribute("x1", x); line.setAttribute("x2", x);
+        if (g.hasPace && p.paceSecKm > 0) { cP.style.display = ""; cP.setAttribute("cx", x); cP.setAttribute("cy", g.YP(p.paceSecKm).toFixed(1)); } else cP.style.display = "none";
+        if (g.hasHr && p.hr > 0) { cH.style.display = ""; cH.setAttribute("cx", x); cH.setAttribute("cy", g.YH(p.hr).toFixed(1)); } else cH.style.display = "none";
+        tip.innerHTML = '<b>' + phElapsed(p.t) + '</b> · <span style="color:var(--ph-pace);font-weight:700">' + (p.paceSecKm > 0 ? phPace(p.paceSecKm) + " /km" : "— /km") + '</span>' +
+          ' · <span style="color:var(--ph-hr);font-weight:700">' + (p.hr > 0 ? p.hr + " bpm" : "— bpm") + '</span>' +
+          (p.distM != null ? ' · ' + phDist(p.distM) : '');
+      }
+      function hide() { cursor.style.display = "none"; }
+      svg.addEventListener("pointerdown", function (ev) { show(ev); });
+      svg.addEventListener("pointermove", function (ev) { if (ev.pointerType === "mouse" || ev.buttons || ev.pressure > 0) show(ev); });
+      svg.addEventListener("pointerleave", function (ev) { if (ev.pointerType === "mouse") hide(); });
     }
 
     /* ==================== FULL-SCREEN DETAIL 2: RECOVERY CALC ==================== */
@@ -2885,6 +3174,7 @@
         renderTabbar();
         window.scrollTo(0, 0);
         bindEvents();
+        if (state.detail.kind === "session") mountPaceHr(state.detail.id);
         return;
       }
 
