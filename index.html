@@ -638,6 +638,7 @@
     .wk-row:disabled { cursor:default; }
     .wk-k { display:block; margin-top:6px; font-size:10px; font-weight:700; text-transform:uppercase; color:var(--text-3); }
     .wk-v { display:block; font-size:13px; }
+    .wk-audit { display:block; margin-top:4px; font-size:12px; line-height:1.35; color:var(--text-2); font-style:italic; }
     .arch { display:grid; grid-template-columns:minmax(0,1.45fr) 40px 40px 52px minmax(56px,1fr); gap:6px; align-items:center; width:100%; margin-top:6px; padding:9px 10px; border-radius:12px; border:1px solid var(--border); background:var(--fill); color:var(--text); font-family:inherit; text-align:left; cursor:pointer; }
     .arch.active { border-color:var(--blue); background:rgba(37,99,235,0.14); }
     .arch-t { display:block; font-size:12px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
@@ -1444,6 +1445,68 @@
         balance + overview + '<div class="eyebrow">Ligne du temps quotidienne</div>' + meals + synth + '</div>';
     }
 
+    /* Hebdo : séance prévue EFFECTIVE après permutations ERGON + piste d'audit.
+       Résolu en direct depuis les échanges en mémoire (state.swaps) et le planning d'origine
+       (state.planned, déjà « dé-permuté » quand il vient de l'API). Si la date est hors planning
+       connu, repli sur les champs du rapport (day.planned / originalPlanned / swappedWith). */
+    function hebdoHasLivePlan(iso) {
+      return !!state.planned && Object.prototype.hasOwnProperty.call(state.planned, iso);
+    }
+    function hebdoPlannedOf(d) {
+      var iso = d.date;
+      var swaps = state.swaps || {};
+      var src = swaps[iso];
+      var swapped = !!src && src !== iso;
+      if (hebdoHasLivePlan(iso) && (!swapped || hebdoHasLivePlan(src))) {
+        return {
+          planned: swapped ? plannedOf(src) : plannedOf(iso),
+          original: plannedOf(iso),
+          swapped: swapped,
+          swappedWith: swapped ? src : null,
+          live: true
+        };
+      }
+      if (d.swappedWith && Array.isArray(d.originalPlanned)) {
+        return { planned: d.planned || [], original: d.originalPlanned, swapped: true, swappedWith: d.swappedWith, live: false };
+      }
+      return { planned: d.planned || [], original: d.planned || [], swapped: false, swappedWith: null, live: false };
+    }
+    function hebdoPlannedText(list) {
+      list = list || [];
+      return list.length ? list.map(function (p) { return p.title + (p.dur && p.dur !== "—" ? " (" + p.dur + ")" : ""); }).join(" + ") : "Repos / Off";
+    }
+    function hebdoSkipped(d, res, actual, todayIso) {
+      var planned = res.planned || [];
+      if (!planned.length || isRestPlanned(planned)) return false; // repos / récup : jamais « Sautée »
+      if (actual && actual.length) return false;
+      // Séance déplacée par une permutation vers aujourd'hui ou un jour à venir : de nouveau prévue, pas sautée.
+      if (res.swapped && todayIso && d.date >= todayIso) return false;
+      return planned.some(function (p) { return p.skipped; });
+    }
+    function hebdoPlanStats(wk, todayIso) {
+      var out = { plannedCount: 0, completedPlannedCount: 0, skippedPlannedCount: 0, extraCount: 0 };
+      var allLive = true;
+      (wk.days || []).forEach(function (d) {
+        var res = hebdoPlannedOf(d);
+        if (!res.live) allLive = false;
+        var planned = res.planned || [], actual = d.actual || [];
+        var nonRest = planned.filter(function (p) { return !isRestPlanned([p]); });
+        out.plannedCount += nonRest.length;
+        if (nonRest.length) {
+          if (actual.length) {
+            out.completedPlannedCount += Math.min(nonRest.length, actual.length);
+            if (actual.length > nonRest.length) out.extraCount += actual.length - nonRest.length;
+          } else if (d.date < todayIso || hebdoSkipped(d, res, actual, todayIso)) {
+            out.skippedPlannedCount += nonRest.length;
+          }
+        } else if (actual.length) {
+          out.extraCount += actual.length;
+        }
+      });
+      out.live = allLive;
+      return out;
+    }
+
     /* ---------- Hebdo ---------- */
     function renderHebdo() {
       var weeks = (state.weekly && state.weekly.weeks) || [];
@@ -1507,25 +1570,33 @@
         ((wk.nextWeekFocus || []).length ? '<div class="focus"><div class="eyebrow" style="color:var(--blue)">Priorités semaine suivante</div>' + wk.nextWeekFocus.map(function (f) { return '<div style="margin-top:6px;font-size:14px">' + esc("→ " + f) + '</div>'; }).join("") + '</div>' : "") +
         '</section>';
 
+      var liveStats = hebdoPlanStats(wk, todayIso);
+      var pc = liveStats.live ? liveStats.plannedCount : wk.plannedCount;
+      var cc = liveStats.live ? liveStats.completedPlannedCount : wk.completedPlannedCount;
+      var xc = liveStats.live ? liveStats.extraCount : wk.extraCount;
       var days = '<section class="card"><div class="between wrap"><div class="eyebrow">Prévu ERGON vs Réalisé Garmin</div><div class="row" style="gap:6px">' +
-        (wk.plannedCount > 0 ? pillHtml(wk.completedPlannedCount + "/" + wk.plannedCount + " prévues", wk.completedPlannedCount >= wk.plannedCount ? C_GREEN : C_BLUE, false) : pillHtml("Hors bloc ERGON", "#6E7B91", false)) +
-        (wk.extraCount > 0 ? pillHtml("+" + wk.extraCount + " hors plan", C_AMBER, false) : "") + '</div></div>' +
+        (pc > 0 ? pillHtml(cc + "/" + pc + " prévues", cc >= pc ? C_GREEN : C_BLUE, false) : pillHtml("Hors bloc ERGON", "#6E7B91", false)) +
+        (xc > 0 ? pillHtml("+" + xc + " hors plan", C_AMBER, false) : "") + '</div></div>' +
         (wk.days || []).map(function (d) {
-          var planned = d.planned || [], actual = d.actual || [];
-          var pTxt = planned.length ? planned.map(function (p) { return p.title + (p.dur && p.dur !== "—" ? " (" + p.dur + ")" : ""); }).join(" + ") : "Repos / Off";
+          var res = hebdoPlannedOf(d);
+          var planned = res.planned, actual = d.actual || [];
+          var pTxt = hebdoPlannedText(planned);
           var aTxt = actual.length ? actual.map(function (a) {
             var bits = [a.name, fmtMin(a.durationMin)];
             if (has(a.tss)) bits.push(a.tss + " TSS");
             if (has(a.avgHr)) bits.push(a.avgHr + " bpm");
             return bits.join(" · ");
           }).join(" / ") : todayIso && d.date > todayIso ? "À venir" : "—";
-          var skipped = planned.some(function (p) { return p.skipped; });
+          var skipped = hebdoSkipped(d, res, actual, todayIso);
+          var audit = res.swapped
+            ? '<span class="wk-audit">' + esc("Prévu initialement : " + hebdoPlannedText(res.original) + " · permuté avec " + dayLabelLower(res.swappedWith)) + '</span>'
+            : '';
           return '<button type="button" class="wk-row"' + (dayByIso(d.date) ? ' data-go-day="' + d.date + '"' : " disabled") + '>' +
             '<span class="between"><strong class="nums" style="font-size:13px">' + esc(d.dayName + " " + d.shortDate) + '</strong><span class="row" style="gap:8px">' +
               (has(d.hrv) ? '<span class="cap nums" style="color:var(--text-2)">VFC ' + Math.round(d.hrv) + ' ms</span>' : "") +
               (has(d.recovery) ? '<span class="lg nums" style="font-size:12px;font-weight:700;color:' + recColor(d.recovery) + '">' + dot(recColor(d.recovery)) + d.recovery + ' %</span>' : "") +
             '</span></span>' +
-            '<span class="wk-k">Prévu ERGON' + (skipped ? " · Sautée" : "") + '</span><span class="wk-v">' + esc(pTxt) + '</span>' +
+            '<span class="wk-k">Prévu ERGON' + (skipped ? " · Sautée" : "") + '</span><span class="wk-v">' + esc(pTxt) + '</span>' + audit +
             '<span class="wk-k">Réalisé Garmin</span><span class="wk-v"' + (actual.length ? "" : ' style="color:var(--text-3)"') + '>' + esc(aTxt) + '</span>' +
           '</button>';
         }).join("") + '</section>';
