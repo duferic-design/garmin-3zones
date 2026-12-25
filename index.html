@@ -654,6 +654,16 @@
     .wk-k { display:block; margin-top:6px; font-size:10px; font-weight:700; text-transform:uppercase; color:var(--text-3); }
     .wk-v { display:block; font-size:13px; }
     .wk-audit { display:block; margin-top:4px; font-size:12px; line-height:1.35; color:var(--text-2); font-style:italic; }
+    .sess-line { display:flex; align-items:flex-start; gap:7px; margin-top:2px; }
+    .sess-line + .sess-line { margin-top:4px; }
+    .sess-ico { width:18px; height:18px; flex-shrink:0; margin-top:0; color:var(--blue-text); }
+    .sess-ico.k-strength { color:var(--amber-text); }
+    .sess-ico.k-hyrox { color:var(--red-text); }
+    .sess-ico.k-mobility { color:var(--green-text); }
+    .sess-txt { min-width:0; }
+    .rest-badge { display:inline-flex; align-items:center; gap:5px; margin-top:2px; padding:2px 9px 2px 7px; border-radius:var(--radius-pill); background:rgba(110,123,145,0.16); color:var(--text-2); font-size:12px; font-weight:700; line-height:1.4; }
+    .rest-badge svg { width:13px; height:13px; flex-shrink:0; }
+    .pred-dir { font-size:12px; font-weight:700; white-space:nowrap; }
     .arch { display:grid; grid-template-columns:minmax(0,1.45fr) 40px 40px 52px minmax(56px,1fr); gap:6px; align-items:center; width:100%; margin-top:6px; padding:9px 10px; border-radius:12px; border:1px solid var(--border); background:var(--fill); color:var(--text); font-family:inherit; text-align:left; cursor:pointer; }
     .arch.active { border-color:var(--blue); background:rgba(37,99,235,0.14); }
     .arch-t { display:block; font-size:12px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
@@ -1462,6 +1472,44 @@
     function kpiHtml(label, val, unit, sub) {
       return '<div class="kpi"><div class="eyebrow">' + esc(label) + '</div><div class="kpi-val nums">' + esc(val) + (unit ? '<span class="kpi-unit">' + unit + '</span>' : "") + '</div><div class="kpi-sub nums">' + esc(sub) + '</div></div>';
     }
+    function predictionTomorrowHtml() {
+      var P = state.hrvPred;
+      if (!P || !P.latest) return "";
+      var pr = P.latest;
+      var today = state.days.length ? state.days[0].d : "";
+      var tomorrow = today ? addDaysIso(today, 1) : "";
+      var title, when;
+      if (pr.targetDate === tomorrow) { title = "Prédiction pour demain"; when = "Demain · " + shortDate(pr.targetDate); }
+      else if (pr.targetDate === today) { title = "Prédiction pour ce matin"; when = "Aujourd'hui · " + shortDate(pr.targetDate); }
+      else { title = "Dernière prédiction"; when = dayLabel(pr.targetDate); }
+      var factors = (pr.factors || []).slice(0, 3).map(function (f) {
+        var col = Math.abs(f.impactMs) < 0.05 ? "#6E7B91" : f.impactMs >= 0 ? C_GREEN : C_RED;
+        return '<div class="between"><span class="cap" style="color:var(--text-2)">' + esc(f.label) + '</span>' + pillHtml(signed(f.impactMs, 1) + " ms", col, false) + '</div>';
+      }).join("");
+      var verified = "";
+      var hv = (P.history || []).filter(function (x) { return x.targetDate === pr.targetDate && has(x.actualMs); })[0];
+      if (hv) {
+        verified = '<div class="sep-top between wrap"><span class="cap nums" style="color:var(--text-2)">' +
+          esc("VFC réellement mesurée : " + num(hv.actualMs, 1) + " ms (écart " + signed(hv.errorMs, 1) + " ms)") + '</span>' +
+          pillHtml(hv.inRange ? "Dans la fourchette" : "Hors fourchette", hv.inRange ? C_GREEN : C_AMBER, false) + '</div>';
+      }
+      return '<section class="card" style="border-left:4px solid ' + C_BLUE + '">' +
+        '<div class="between wrap"><div class="row" style="gap:8px"><span class="eyebrow">' + esc(title) + '</span>' + pillHtml("Bêta", C_BLUE, false) + '</div>' +
+        '<span class="cap nums">' + esc(when) + '</span></div>' +
+        '<div class="between wrap" style="margin-top:10px;align-items:flex-end"><div>' +
+          '<div class="big nums" style="font-size:32px">' + num(pr.predictedMs, 1) + '<span class="kpi-unit" style="font-size:15px"> ms</span></div>' +
+          '<div class="sub nums" style="font-size:13px">' + esc("Fourchette probable " + num(pr.rangeLow, 1) + "–" + num(pr.rangeHigh, 1) + " ms · ta référence " + num(pr.baselineMs, 1) + " ms") + '</div>' +
+        '</div><div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px">' +
+          '<span class="lg nums" style="font-size:13px;font-weight:600;color:var(--text)">' + dot(recColor(pr.predictedRecoveryPct)) + esc(pr.recoveryColor + " · ~" + pr.predictedRecoveryPct + " %") + '</span>' +
+          pillHtml("Confiance : " + String(pr.confidence || "").replace(/\s*·\s*Bêta\s*$/, ""), "#6E7B91", false) +
+        '</div></div>' +
+        (factors ? '<div class="sep-top" style="display:flex;flex-direction:column;gap:6px"><div class="cap" style="font-weight:700;color:var(--text-3);text-transform:uppercase;font-size:10px">Ce qui pèse sur cette prédiction</div>' + factors + '</div>' : "") +
+        verified +
+        '<div class="sep-top between wrap cap"><span>' + esc("Calculée à " + pr.computedTime + " · chaque soir à 21h") + '</span><span>' +
+          esc(pr.nutritionMode === "learned" ? "Ta nutrition est prise en compte" : "Nutrition encore en apprentissage (" + (P.pairedNutritionNights || 0) + "/7 nuits)") + '</span></div>' +
+        (pr.targetDate === today && hv ? '<div class="cap" style="margin-top:6px">La prédiction pour demain sera calculée ce soir à 21h.</div>' : "") +
+      '</section>';
+    }
     function predictionTrendsHtml() {
       var P = state.hrvPred;
       if (!P || !P.backtest) return "";
@@ -1470,27 +1518,29 @@
       var rows = (live.length ? live : (bt.recent || [])).slice(0, 7);
       var corrs = (P.correlations || []).slice(0, 8);
       return screenHead("Prédiction VFC (Bêta)", pillHtml("Auto 21h", C_BLUE, false)) +
+        predictionTomorrowHtml() +
         '<section class="kpi-grid">' +
-          kpiHtml("MAE backtest", has(bt.mae) ? num(bt.mae, 2) : "—", has(bt.mae) ? "ms" : "", bt.n + " nuits OOS") +
-          kpiHtml("Dans fourchette", has(bt.inRangePct) ? String(Math.round(bt.inRangePct)) : "—", has(bt.inRangePct) ? "%" : "", "±" + num(bt.halfWidth, 1) + " ms") +
-          kpiHtml("Suivi live", lv.liveCount > 0 && has(lv.liveMae) ? num(lv.liveMae, 1) : String(lv.liveCount || 0), lv.liveCount > 0 && has(lv.liveMae) ? "ms" : "", lv.liveCount > 0 ? "MAE · " + lv.liveCount + " nuit(s)" : "nuit vérifiée") +
+          kpiHtml("Précision moyenne", has(bt.mae) ? "± " + num(bt.mae, 1) : "—", has(bt.mae) ? "ms" : "", bt.n + " nuits vérifiées") +
+          kpiHtml("Fiabilité", has(bt.inRangePct) ? String(Math.round(bt.inRangePct)) : "—", has(bt.inRangePct) ? "%" : "", "dans la fourchette") +
+          kpiHtml("Depuis le lancement", lv.liveCount > 0 && has(lv.liveMae) ? "± " + num(lv.liveMae, 1) : String(lv.liveCount || 0), lv.liveCount > 0 && has(lv.liveMae) ? "ms" : "", lv.liveCount > 0 ? lv.liveCount + " nuit" + (lv.liveCount > 1 ? "s" : "") + " réelle" + (lv.liveCount > 1 ? "s" : "") : "nuit vérifiée en conditions réelles") +
         '</section>' +
-        (rows.length ? '<section class="card"><div class="between wrap"><div class="eyebrow">Prédit vs Réel</div><span class="cap">' + (live.length ? "Suivi live 21h" : "Backtest hors échantillon") + '</span></div>' +
+        (rows.length ? '<section class="card"><div class="between wrap"><div class="eyebrow">Historique : prédit vs réel</div><span class="cap">' + (live.length ? "Prédictions de 21h" : "Nuits déjà vérifiées") + '</span></div>' +
           rows.map(function (r) {
             var col = r.inRange ? C_GREEN : C_AMBER;
             return '<div class="between" style="margin-top:10px"><div><div style="font-weight:700;font-size:13px">' + esc(dayLabel(r.targetDate)) + '</div>' +
               '<div class="cap nums">' + esc("Prédit " + num(r.predictedMs, 1) + " · Réel " + num(r.actualMs, 1) + " ms") + '</div></div>' +
               pillHtml(signed(r.errorMs, 1) + " ms", col, false) + '</div>';
           }).join("") + '</section>' : "") +
-        (corrs.length ? '<section class="card"><div class="between wrap"><div class="eyebrow">Corrélations mesurées · J → VFC J+1</div><span class="cap">Pearson r</span></div>' +
+        (corrs.length ? '<section class="card"><div class="between wrap"><div class="eyebrow">Ce qui fait monter / baisser ta VFC</div><span class="cap">le lendemain matin</span></div>' +
           corrs.map(function (c) {
-            var pos = c.r >= 0, col = pos ? C_GREEN : C_RED, pct = Math.min(100, Math.round(Math.abs(c.r) / 0.5 * 100));
-            return '<div style="margin-top:9px"><div class="between"><span class="cap" style="color:var(--text)">' + esc(c.label + " (n=" + c.n + ")") + '</span><span class="cap nums" style="color:' + txtColor(col) + ';font-weight:700">' + signed(c.r, 2) + '</span></div>' +
+            var pos = c.r >= 0, col = pos ? C_GREEN : C_RED, a = Math.abs(c.r), pct = Math.min(100, Math.round(a / 0.5 * 100));
+            var strength = a >= 0.3 ? "lien net" : a >= 0.15 ? "lien modéré" : "lien faible";
+            return '<div style="margin-top:9px"><div class="between"><span class="cap" style="color:var(--text)">' + esc(c.label) + '</span><span class="pred-dir" style="color:' + txtColor(col) + '">' + (pos ? "↑ Fait monter" : "↓ Fait baisser") + ' <span class="cap" style="font-weight:600">· ' + strength + '</span></span></div>' +
               '<div class="corr"><i></i><b style="left:' + (pos ? 50 : 50 - pct / 2) + '%;width:' + (pct / 2) + '%;background:' + col + '"></b></div></div>';
           }).join("") +
           '<div class="cap" style="margin-top:10px">' + esc(P.nutritionMode === "learned"
-            ? "Nutrition intégrée au modèle appris (" + P.pairedNutritionNights + " nuits appariées)."
-            : "Les corrélations Nutrition (solde calorique, glucides) s'ajouteront automatiquement à partir de 7 nuits appariées (" + (P.pairedNutritionNights || 0) + "/7).") + '</div></section>' : "");
+            ? "Ta nutrition est intégrée au calcul (" + P.pairedNutritionNights + " nuits avec nutrition)."
+            : "L'effet de ta nutrition (solde calorique, glucides) sera ajouté automatiquement à partir de 7 nuits avec nutrition (" + (P.pairedNutritionNights || 0) + "/7).") + '</div></section>' : "");
     }
 
     /* ---------- Nutrition ---------- */
@@ -1605,6 +1655,63 @@
       }
       return { planned: d.planned || [], original: d.planned || [], swapped: false, swappedWith: null, live: false };
     }
+    /* ---------- Pictogrammes de séances & badge Repos ---------- */
+    var DISC_PATHS = {
+      run: '<circle cx="14.5" cy="4.5" r="2"/><path d="M6 20.5l3.2-4.2 2.3-3.3-1.2-3.6-3.6 1.8"/><path d="M11.7 13l3.1 2.4.9 5.1"/><path d="M10.3 9.4l3.9-1.6 2.6 3 3 .9"/>',
+      strength: '<path d="M6.5 6.5v11M17.5 6.5v11M3.5 9v6M20.5 9v6M6.5 12h11"/>',
+      hyrox: '<path d="M13 2.5L4.5 13.5H11l-1 8 8.5-11H12z"/>',
+      bike: '<circle cx="5.5" cy="16.5" r="3.5"/><circle cx="18.5" cy="16.5" r="3.5"/><path d="M5.5 16.5l4-7h5.5l3.5 7M9.5 9.5L12 16.5h-6.5M14 6.5h2.5"/>',
+      swim: '<circle cx="16" cy="6" r="2"/><path d="M3 12.5l5-3 4.5 2.5 3-2"/><path d="M2.5 17c1.6 0 1.6 1.4 3.2 1.4s1.6-1.4 3.2-1.4 1.6 1.4 3.2 1.4 1.6-1.4 3.2-1.4 1.6 1.4 3.2 1.4 1.6-1.4 3-1.4"/><path d="M2.5 21c1.6 0 1.6-1.2 3.2-1.2"/>',
+      mobility: '<circle cx="12" cy="4.5" r="2"/><path d="M12 7v6M12 9.5L6 6.5M12 9.5l6-3M12 13l-4 7.5M12 13l4 7.5"/>',
+      other: '<path d="M22 12h-4l-3 8-6-16-3 8H2"/>',
+      rest: '<path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11z"/>'
+    };
+    function discIconSvg(kind, cls) {
+      return '<svg class="' + (cls || "sess-ico") + ' k-' + kind + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (DISC_PATHS[kind] || DISC_PATHS.other) + '</svg>';
+    }
+    var DISC_LABELS = { run: "Course", strength: "Renfo", hyrox: "Conditioning", bike: "Vélo", swim: "Natation", mobility: "Mobilité", other: "Séance", rest: "Repos" };
+    function sessionKind(name, type) {
+      var t = String(name || "").toLowerCase();
+      var ty = String(type || "");
+      if (/natation|piscine|\bnat\.|\bswim/.test(t) || /swim/i.test(ty)) return "swim";
+      if (/hyrox|conditioning|\bhiit\b|race stimuli|cardio/.test(t)) return "hyrox";
+      if (ty === "Force" || ty === "WeightTraining" || /renfo|muscu|poids|weight|renforcement/.test(t)) return "strength";
+      if (ty === "Récup" || ty === "Mobilité" || /récup|recup|mobilit|mobility|étirement|stretch|yoga/.test(t)) return "mobility";
+      if (/vélo|velo|\bbike|cycl|\bride|ftp|ergo/.test(t) || /ride/i.test(ty)) return "bike";
+      if (/\brun|course|footing|sortie longue|shakeout|allure|trail|fractionné/.test(t) || /run/i.test(ty)) return "run";
+      return "other";
+    }
+    function restBadgeHtml() {
+      return '<span class="rest-badge">' + discIconSvg("rest", "rest-ico") + '<span>Repos</span></span>';
+    }
+    function sessLineHtml(kind, text) {
+      return '<span class="sess-line" title="' + esc(DISC_LABELS[kind] || "") + '">' + discIconSvg(kind) + '<span class="sess-txt">' + esc(text) + '</span></span>';
+    }
+    function plannedSessionsHtml(list) {
+      list = list || [];
+      if (!list.length || isRestPlanned(list)) {
+        var detail = list.map(function (p) { return p.title; }).filter(function (x) { return x && !/^(repos|rest|off|jour off)\b/i.test(x); }).join(" + ");
+        return restBadgeHtml() + (detail ? '<span class="cap" style="display:block;margin-top:3px">' + esc(detail) + '</span>' : "");
+      }
+      return list.map(function (p) {
+        return sessLineHtml(sessionKind(p.title, p.type), p.title + (p.dur && p.dur !== "—" ? " (" + p.dur + ")" : ""));
+      }).join("");
+    }
+    function actualSessionsHtml(actual, isFuture, plannedRest) {
+      if (actual && actual.length) {
+        return actual.map(function (a) {
+          var m = Math.round(a.durationMin || 0), hh = Math.floor(m / 60), mm = m % 60;
+          var bits = [a.name, hh > 0 ? hh + " h " + String(mm).padStart(2, "0") : mm + " min"];
+          if (has(a.tss)) bits.push(a.tss + " TSS");
+          if (has(a.avgHr)) bits.push(a.avgHr + " bpm");
+          return sessLineHtml(sessionKind(a.name, a.type), bits.join(" · "));
+        }).join("");
+      }
+      if (isFuture) return '<span style="color:var(--text-3)">À venir</span>';
+      if (plannedRest) return restBadgeHtml();
+      return '<span style="color:var(--text-3)">Aucune séance enregistrée</span>';
+    }
+
     function hebdoPlannedText(list) {
       list = list || [];
       return list.length ? list.map(function (p) { return p.title + (p.dur && p.dur !== "—" ? " (" + p.dur + ")" : ""); }).join(" + ") : "Repos / Off";
@@ -2112,7 +2219,7 @@
 
       var synth = '<section class="card"><div class="eyebrow">Synthèse &amp; Analyse</div>' +
         (wk.summaryBullets || []).map(function (b) { return '<div class="bullet"><span>•</span><div>' + esc(b) + '</div></div>'; }).join("") +
-        (wk.verifiedCount > 0 && has(wk.weeklyMae) ? '<div class="sep-top cap nums">' + esc("Prédiction VFC (Bêta) : MAE hebdo " + num(wk.weeklyMae, 2) + " ms sur " + wk.verifiedCount + " nuit" + (wk.verifiedCount > 1 ? "s vérifiées." : " vérifiée.")) + '</div>' : "") +
+        (wk.verifiedCount > 0 && has(wk.weeklyMae) ? '<div class="sep-top cap nums">' + esc("Prédiction VFC (Bêta) : écart moyen de " + num(wk.weeklyMae, 1) + " ms sur " + wk.verifiedCount + " nuit" + (wk.verifiedCount > 1 ? "s vérifiées." : " vérifiée.")) + '</div>' : "") +
         ((wk.nextWeekFocus || []).length ? '<div class="focus"><div class="eyebrow" style="color:var(--blue-text)">Priorités semaine suivante</div>' + wk.nextWeekFocus.map(function (f) { return '<div style="margin-top:6px;font-size:14px">' + esc("→ " + f) + '</div>'; }).join("") + '</div>' : "") +
         '</section>';
 
@@ -2126,13 +2233,9 @@
         (wk.days || []).map(function (d) {
           var res = hebdoPlannedOf(d);
           var planned = res.planned, actual = d.actual || [];
-          var pTxt = hebdoPlannedText(planned);
-          var aTxt = actual.length ? actual.map(function (a) {
-            var bits = [a.name, fmtMin(a.durationMin)];
-            if (has(a.tss)) bits.push(a.tss + " TSS");
-            if (has(a.avgHr)) bits.push(a.avgHr + " bpm");
-            return bits.join(" · ");
-          }).join(" / ") : todayIso && d.date > todayIso ? "À venir" : "—";
+          var plannedRest = !planned.length || isRestPlanned(planned);
+          var pHtml = plannedSessionsHtml(planned);
+          var aHtml = actualSessionsHtml(actual, !!(todayIso && d.date > todayIso), plannedRest);
           var skipped = hebdoSkipped(d, res, actual, todayIso);
           var audit = res.swapped
             ? '<span class="wk-audit">' + esc("Prévu initialement : " + hebdoPlannedText(res.original) + " · permuté avec " + dayLabelLower(res.swappedWith)) + '</span>'
@@ -2142,8 +2245,8 @@
               (has(d.hrv) ? '<span class="cap nums" style="color:var(--text-2)">VFC ' + Math.round(d.hrv) + ' ms</span>' : "") +
               (has(d.recovery) ? '<span class="lg nums" style="font-size:12px;font-weight:700;color:' + txtColor(recColor(d.recovery)) + '">' + dot(recColor(d.recovery)) + d.recovery + ' %</span>' : "") +
             '</span></span>' +
-            '<span class="wk-k">Prévu ERGON' + (skipped ? " · Sautée" : "") + '</span><span class="wk-v">' + esc(pTxt) + '</span>' + audit +
-            '<span class="wk-k">Réalisé Garmin</span><span class="wk-v"' + (actual.length ? "" : ' style="color:var(--text-3)"') + '>' + esc(aTxt) + '</span>' +
+            '<span class="wk-k">Prévu ERGON' + (skipped ? " · Sautée" : "") + '</span><span class="wk-v">' + pHtml + '</span>' + audit +
+            '<span class="wk-k">Réalisé Garmin</span><span class="wk-v">' + aHtml + '</span>' +
           '</button>';
         }).join("") + '</section>';
 
