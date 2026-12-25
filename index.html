@@ -3724,7 +3724,62 @@
       if (getApiToken()) return triggerSyncApiDirect();
       return triggerSync("SYNC_INTERVALS_API", "syncApiBtn", "Synchro VFC (API)");
     }
-    function triggerSyncNutrition() { return triggerSync("SYNC_GARMIN_NUTRITION", "syncNutBtn", "Synchro Nutrition (Garmin)"); }
+    function nutritionSyncSummary(day) {
+      if (!day) return "Synchro Nutrition (Garmin) : données à jour.";
+      var parts = [];
+      if (day.calories != null && day.calories !== "") parts.push(Math.round(day.calories) + " kcal mangées");
+      if (day.burned != null && day.burned !== "") parts.push(Math.round(day.burned) + " kcal brûlées");
+      var macros = [];
+      if (day.protein != null && day.protein !== "") macros.push("P " + Math.round(day.protein) + " g");
+      if (day.fat != null && day.fat !== "") macros.push("L " + Math.round(day.fat) + " g");
+      if (day.carbs != null && day.carbs !== "") macros.push("G " + Math.round(day.carbs) + " g");
+      var msg = "Synchro Nutrition (Garmin) : données à jour";
+      if (parts.length) msg += " — " + parts.join(", ");
+      if (macros.length) msg += " (" + macros.join(", ") + ")";
+      return msg + ".";
+    }
+    function applyNutritionSyncDay(date, day) {
+      if (!date || !day || typeof day !== "object") return;
+      if (!state.nutrition) state.nutrition = { source: "Garmin Nutrition", targets: null, days: {} };
+      if (!state.nutrition.days) state.nutrition.days = {};
+      state.nutrition.days[date] = Object.assign({}, state.nutrition.days[date] || {}, day);
+    }
+    async function triggerSyncNutritionDirect() {
+      if (syncRunning) return;
+      var token = getApiToken();
+      if (!token) return triggerSync("SYNC_GARMIN_NUTRITION", "syncNutBtn", "Synchro Nutrition (Garmin)");
+      setSyncBusy(true, "syncNutBtn");
+      showToast("Synchro Nutrition (Garmin) en cours…");
+      try {
+        var res = await fetch(VFC_API_BASE + "/api/sync/nutrition", { method: "POST", cache: "no-store", headers: apiHeaders(token, true), body: "{}" });
+        var body = null; try { body = await res.json(); } catch (_) {}
+        if (res.status === 503 || res.status === 404) {
+          setSyncBusy(false);
+          return triggerSync("SYNC_GARMIN_NUTRITION", "syncNutBtn", "Synchro Nutrition (Garmin)");
+        }
+        if (res.status === 401 || res.status === 403) {
+          setSyncBusy(false); showToast("Jeton API VFC Botty refusé — vérifie-le.", 5000); openSheet(); return;
+        }
+        if (!res.ok || (body && body.ok === false)) {
+          setSyncBusy(false);
+          try { await init(true); } catch (_) {}
+          showToast("Synchro Nutrition (Garmin) impossible" + (body && body.error ? " : " + body.error : " (HTTP " + res.status + ")") + ". Données rechargées.", 6000);
+          return;
+        }
+        applyNutritionSyncDay(body && body.date, body && body.day);
+        render();
+        setSyncBusy(false);
+        showToast(nutritionSyncSummary(body && body.day), 4500);
+      } catch (e) {
+        setSyncBusy(false);
+        try { await init(true); } catch (_) {}
+        showToast("Synchro Nutrition (Garmin) : connexion à l’API impossible. Données rechargées.", 6000);
+      }
+    }
+    function triggerSyncNutrition() {
+      if (getApiToken()) return triggerSyncNutritionDirect();
+      return triggerSync("SYNC_GARMIN_NUTRITION", "syncNutBtn", "Synchro Nutrition (Garmin)");
+    }
     // Rafraîchissement rapide : relit data.json via l'API GitHub, sans appeler le webhook.
     async function refreshJson() {
       var b = document.getElementById("updatedBadge");
