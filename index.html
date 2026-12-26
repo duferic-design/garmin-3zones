@@ -547,15 +547,27 @@
         '<button class="gear" data-settings aria-label="Réglages et jeton API" title="Réglages et jeton API">⚙</button>' +
         '</div>';
     }
-    function header() {
-      var today = parisToday();
-      var dates = state.days.map(function (d) { return d.d; });
-      var idx = dates.indexOf(state.date);
-      return '<header class="top"><div><div class="nav">' +
-        '<button class="icon-btn" data-shift="-1"' + (idx < 0 || idx >= dates.length - 1 ? " disabled" : "") + ' aria-label="Jour précédent">‹</button>' +
-        '<div class="date-label">' + esc(state.date ? dateLabel(state.date) : "VFC Botty") + '</div>' +
-        '<button class="icon-btn" data-shift="1"' + (idx <= 0 ? " disabled" : "") + ' aria-label="Jour suivant">›</button>' +
-        '</div></div>' + headerTools() + '</header>';
+    function compactHeader() {
+      return '<header class="top">' + headerTools(true) + "</header>";
+    }
+    function isoWeekNumber(iso) {
+      var date = parts(iso);
+      var day = date.getUTCDay() || 7;
+      date.setUTCDate(date.getUTCDate() + 4 - day);
+      var yearStart = new Date(Date.UTC(date.getUTCFullYear(), 0, 1));
+      return Math.ceil((((date - yearStart) / 86400000) + 1) / 7);
+    }
+    function hebdoWeekTitle(wk) {
+      var start = wk && wk.startDate ? mondayOf(wk.startDate) : mondayOf(state.date || parisToday());
+      return "Semaine " + isoWeekNumber(start) + " · " + weekRangeLabel(start);
+    }
+    function hebdoHeader(weeks, idx) {
+      var wk = weeks[idx];
+      return '<header class="top"><div class="week-nav">' +
+        '<button class="icon-btn" data-week="' + esc((weeks[idx + 1] || {}).weekId || "") + '"' + (idx >= weeks.length - 1 ? " disabled" : "") + ' aria-label="Semaine précédente">‹</button>' +
+        '<div class="week-range">' + esc(hebdoWeekTitle(wk)) + "</div>" +
+        '<button class="icon-btn" data-week="' + esc((weeks[idx - 1] || {}).weekId || "") + '"' + (idx <= 0 ? " disabled" : "") + ' aria-label="Semaine suivante">›</button>' +
+        "</div>" + headerTools(true) + "</header>";
     }
     function mondayOf(iso) {
       var day = parts(iso).getUTCDay();
@@ -723,7 +735,7 @@
         ["Zone 3 — Rouge", "≥ " + z.z3 + " bpm", "Haute intensité, au-dessus du seuil.", advice[2], RED]
       ];
       halo(r);
-      return header() + '<div class="stack">' + cards.map(function (c) {
+      return jourHeader() + '<div class="stack">' + cards.map(function (c) {
         return '<section class="card zone-card"><div class="stripe" style="background:' + c[4] + '"></div><div><div class="eyebrow">' + esc(c[0]) + '</div><strong>' + esc(c[1]) + '</strong><p class="muted">' + esc(c[2]) + '</p><span class="pill">' + esc(c[3]) + "</span></div></section>";
       }).join("") + "</div>";
     }
@@ -754,7 +766,7 @@
           var bal = has(x.calories) && has(x.burned) ? signed(Math.round(x.calories - x.burned), "") : "—";
           return "<tr><td>" + esc(dateLabel(k)) + "</td><td class='r'>" + esc(has(x.calories) ? fr(x.calories, 0) : "—") + "</td><td class='r'>" + esc(has(x.burned) ? fr(x.burned, 0) : "—") + "</td><td class='r'>" + esc(bal) + "</td></tr>";
         }).join("") + "</tbody></table></section>" : "";
-      return header() + '<div class="stack"><section class="card"><div class="between"><h2>Nutrition</h2>' + balancePill(n.calories, n.burned) + '</div><div class="gauge-row" style="margin-top:12px">' +
+      return jourHeader() + '<div class="stack"><section class="card"><div class="between"><h2>Nutrition</h2>' + balancePill(n.calories, n.burned) + '</div><div class="gauge-row" style="margin-top:12px">' +
         calorieRings(n.calories, n.burned) + '<div class="legend-rows">' +
         legendRow("#22C55E", "Ingéré", has(n.calories) ? fr(n.calories, 0) + " kcal" : "—") +
         legendRow("#F59E0B", "Brûlé", has(n.burned) ? fr(n.burned, 0) + " kcal" : "—") +
@@ -881,7 +893,7 @@
         ["Charge ATL", trendChart("trendAtl", days, function (d) { return num(d.atl); }, "ATL", "#F59E0B")],
         ["Stress diurne", trendChart("trendStress", days, function (d) { return num(d.stressPrev); }, "stress", "#D97706")]
       ];
-      return header() + '<div class="seg"><button class="' + (state.trend === "tendances" ? "on" : "") + '" data-trend="tendances">Tendances</button><button class="' + (state.trend === "historique" ? "on" : "") + '" data-trend="historique">Historique</button></div>' +
+      return compactHeader() + '<div class="seg"><button class="' + (state.trend === "tendances" ? "on" : "") + '" data-trend="tendances">Tendances</button><button class="' + (state.trend === "historique" ? "on" : "") + '" data-trend="historique">Historique</button></div>' +
         '<div class="period-row">' + periods.map(function (p) { return '<button class="today' + (state.period === p[0] ? " on" : "") + '" data-period="' + p[0] + '">' + p[1] + "</button>"; }).join("") + "</div>" +
         '<div class="tiles" style="margin-bottom:12px">' +
           metric("Récup moy.", avgOf(days.map(function (d) { return num(d.r); })) == null ? "—" : Math.round(avgOf(days.map(function (d) { return num(d.r); }))) + " %", "") +
@@ -895,7 +907,7 @@
       halo(num(day.r));
       var types = ["Tous"].concat(Array.from(new Set(state.sessions.map(function (s) { return sportName(s.ty); }))));
       var list = state.sessions.filter(function (s) { return !s.dup && (state.filter === "Tous" || sportName(s.ty) === state.filter); });
-      return header() + '<div class="seg" style="margin-bottom:12px"><button data-trend="tendances">Tendances</button><button class="on" data-trend="historique">Historique</button></div>' +
+      return compactHeader() + '<div class="seg" style="margin-bottom:12px"><button data-trend="tendances">Tendances</button><button class="on" data-trend="historique">Historique</button></div>' +
         '<div class="filters">' + types.map(function (t) { return '<button class="' + (state.filter === t ? "on" : "") + '" data-filter="' + esc(t) + '">' + esc(t) + "</button>"; }).join("") + "</div>" +
         '<section class="card" style="margin-top:12px">' + (list.length ? list.map(function (s) {
           var dayRow = dayOf(s.d) || { sh: 0 };
@@ -914,7 +926,7 @@
       if (!state.ergon && weeks.length) state.ergon = weeks[weeks.length - 1].tag;
       var week = weeks.filter(function (w) { return w.tag === state.ergon; })[0] || weeks[0];
       halo(num((dayOf(state.date) || {}).r));
-      return header() + (weeks.length ? '<div class="filters" style="margin-bottom:12px">' + weeks.map(function (w) {
+      return compactHeader() + (weeks.length ? '<div class="filters" style="margin-bottom:12px">' + weeks.map(function (w) {
         return '<button class="' + (week && week.tag === w.tag ? "on" : "") + '" data-ergon="' + esc(w.tag) + '">' + esc(w.tag) + "</button>";
       }).join("") + "</div>" : "") + swapSyncNoteHtml() + (week && week.dates.some(function (iso) { return isSwapped(iso); }) ? '<div class="swap-note between" style="margin-bottom:12px"><span>⇄ Des séances de cette semaine ont été échangées</span><button type="button" class="today" data-reset-week="' + esc(week.dates[0]) + '">↺ Rétablir la semaine</button></div>' : "") + '<div class="stack">' + (week ? week.dates.map(function (iso) {
         var planned = effPlannedOf(iso);
@@ -1025,7 +1037,7 @@
     function renderHebdo() {
       var weeks = (state.weekly && state.weekly.weeks) || [];
       halo(num((dayOf(state.date) || {}).r));
-      if (!weeks.length) return header() + '<section class="card"><h2>Bilan hebdo</h2><p class="muted">Aucune semaine archivée pour le moment.</p></section>';
+      if (!weeks.length) return compactHeader() + '<section class="card"><h2>Bilan hebdo</h2><p class="muted">Aucune semaine archivée pour le moment.</p></section>';
       if (!state.weekId || !weekById(state.weekId)) state.weekId = weeks[0].weekId;
       var idx = 0;
       weeks.forEach(function (w, i) { if (w.weekId === state.weekId) idx = i; });
@@ -1035,7 +1047,7 @@
       var nutritionReady = showNutrition && (num(wk.loggedDays) > 0 || has(wk.avgCalories));
       var bullets = hebdoTakeaways(wk);
       var days = Array.isArray(wk.days) ? wk.days : [];
-      return header() + '<div class="between" style="margin-bottom:12px"><button class="icon-btn" data-week="' + esc((weeks[idx + 1] || {}).weekId || "") + '"' + (idx >= weeks.length - 1 ? " disabled" : "") + ' aria-label="Semaine précédente">‹</button><b>' + esc(wk.label || wk.weekId) + '</b><button class="icon-btn" data-week="' + esc((weeks[idx - 1] || {}).weekId || "") + '"' + (idx <= 0 ? " disabled" : "") + ' aria-label="Semaine suivante">›</button></div>' +
+      return hebdoHeader(weeks, idx) +
         '<div class="stack"><section class="card"><div class="kpi-grid">' +
           '<div class="kpi-card"><span>VFC moy.</span><b>' + (has(wk.hrvAvg) ? esc(fr(wk.hrvAvg, 1)) + " ms" : "—") + "</b><em>" +
             (has(wk.hrvMin) && has(wk.hrvMax) ? esc(fr(wk.hrvMin, 0) + "–" + fr(wk.hrvMax, 0) + " ms") : "min–max —") +
