@@ -2591,7 +2591,8 @@
           '<div class="sub" style="margin-top:8px;line-height:1.55">' +
             'Chaque matin, le score de récupération (v2) est une moyenne pondérée de 5 sous-scores : VFC nocturne ln(rMSSD) comparée à ta référence des 30 jours précédents (45 %), sommeil — score et durée (22 %), FC repos comparée à tes 30 jours précédents (13 %), stress diurne Garmin de la veille comparé à tes 30 jours précédents (12 %) et charge d\'entraînement de la veille (8 %). Si une métrique manque, les poids sont renormalisés. ' +
             'Un déficit calorique de plus de 500 kcal la veille retire jusqu\'à 6 points. Garde-fou jours rouges : le score ne peut jamais dépasser le sous-score VFC + 15, pour qu\'un vrai décrochage de VFC reste visible. ' +
-            'Le score final (0–100 %) décale les 3 zones de base (Bleu 115–138, Vert 139–162, Rouge ≥ 163 bpm) entre −5 bpm et +4 bpm.' +
+            'Le score final (0–100 %) décale les 3 zones de base (Bleu 115–138, Vert 139–162, Rouge ≥ 163 bpm) entre −5 bpm et +4 bpm. ' +
+             'Sources : Garmin Connect (API personnelle) pour la VFC, le sommeil, la FC repos, le stress diurne et la charge (calculée depuis les zones FC Garmin).' +
           '</div>' +
         '</section>' +
       '</div>';
@@ -2988,7 +2989,7 @@
               '<div class="bar-track"><div class="bar-fill" style="width:' + w + '%;background:' + zoneBarBg(r[2], r[3], z) + '"></div></div>' +
             '</div>';
           }).join("") +
-          '<div class="cap">Temps relevés sur Intervals.icu dans ses propres zones ; les zones non listées sont à 0 %. Les couleurs reflètent tes zones du jour (Bleu ≤ ' + z.blueMax + ', Vert ' + (z.blueMax + 1) + '–' + z.greenMax + ', Rouge ≥ ' + (z.greenMax + 1) + ').</div>' +
+          '<div class="cap">Temps par zone FC Garmin Connect (API personnelle) ; les zones non listées sont à 0 %. Les couleurs reflètent tes zones du jour (Bleu ≤ ' + z.blueMax + ', Vert ' + (z.blueMax + 1) + '–' + z.greenMax + ', Rouge ≥ ' + (z.greenMax + 1) + ').</div>' +
           '<table class="tbl"><thead><tr><th>Zones du jour (Bleu ≤ ' + z.blueMax + ', Vert ≤ ' + z.greenMax + ')</th><th class="r">Temps</th><th class="r">Part</th></tr></thead><tbody>' + splitRows + '</tbody></table>' +
         '</div>';
       }
@@ -3021,7 +3022,7 @@
           '</div>' +
           (!ex
             ? '<div class="cap" style="margin-top:6px">' +
-                (s.z2 !== undefined ? 'Champ « HR Z2 Mins » de l\'export : ' + s.z2 + ' min (découpage Intervals.icu). ' : '') +
+                (s.z2 !== undefined ? 'Champ « HR Z2 Mins » de l\'export : ' + s.z2 + ' min (zone 2 Garmin Connect). ' : '') +
                 'Ce graphique situe la FC moyenne et max dans les 3 zones du jour.' +
               '</div>'
             : '') +
@@ -3037,7 +3038,7 @@
             '<div class="h3" style="flex:1">' + esc(s.n) + '</div>' +
           '</div>' +
           '<div style="margin-top:12px">' +
-            '<a href="https://intervals.icu/activities/' + esc(s.id) + '" target="_blank" rel="noreferrer" class="ext-link" style="color:var(--blue-text);font-weight:600;text-decoration:none;font-size:14px">Ouvrir sur Intervals.icu ↗</a>' +
+            (s.gid ? '<a href="https://connect.garmin.com/modern/activity/' + esc(s.gid) + '" target="_blank" rel="noreferrer" class="ext-link" style="color:var(--blue-text);font-weight:600;text-decoration:none;font-size:14px">Ouvrir sur Garmin Connect ↗</a>' : '') +
           '</div>' +
           (s.dup ? '<div class="sub" style="margin-top:8px">Double enregistrement d\'un même effort : non additionné dans le bilan du jour.</div>' : '') +
           '<table class="tbl" style="margin-top:12px"><tbody>' +
