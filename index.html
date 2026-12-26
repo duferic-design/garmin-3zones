@@ -115,6 +115,34 @@
     }
     .date-label { font-size: 20px; font-weight: 700; letter-spacing: -0.03em; white-space: nowrap; }
     .tools { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px; }
+    .week-nav { display: flex; align-items: center; gap: 6px; }
+    .week-range { flex: 1; min-width: 0; text-align: center; font-size: 15px; font-weight: 750; letter-spacing: -0.02em; }
+    .week-nav .today { flex: none; padding: 0 8px; }
+    .week-strip { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin-top: 10px; }
+    .week-day {
+      border: 0; background: transparent; color: var(--text); border-radius: 14px;
+      min-height: 62px; padding: 6px 0 7px; display: flex; flex-direction: column; align-items: center; gap: 2px;
+    }
+    .week-day span { font-size: 11px; font-weight: 700; color: var(--text-3); }
+    .week-day b { font-size: 15px; letter-spacing: -0.03em; }
+    .week-day i { width: 7px; height: 7px; border-radius: 99px; display: block; background: #CBD5E1; }
+    .week-day.on { background: var(--blue); color: #fff; }
+    .week-day.on span, .week-day.on b { color: #fff; }
+    .week-day.on i { box-shadow: 0 0 0 1.5px rgba(255,255,255,0.9); }
+    .today.on { background: var(--dock-selected); color: #fff; border-color: transparent; }
+    .zone-band { opacity: 0.06; }
+    html[data-theme="dark"] .zone-band { opacity: 0.10; }
+    @media (prefers-color-scheme: dark) {
+      html[data-theme="auto"] .zone-band { opacity: 0.10; }
+    }
+    .trend-chart { touch-action: none; }
+    .chart-readout {
+      margin: 8px 0 6px; min-height: 28px; padding: 6px 10px; border-radius: 12px;
+      background: color-mix(in srgb, var(--fill) 80%, transparent);
+      font-size: 12px; font-weight: 700; letter-spacing: -0.01em;
+    }
+    .period-row { display: flex; gap: 6px; overflow-x: auto; margin: 12px 0; }
+    .period-row button { flex: none; }
     .today, .theme, .coach-pill {
       min-height: 32px; border-radius: 999px; padding: 0 10px; font-size: 12px; font-weight: 650;
     }
@@ -510,6 +538,15 @@
       return { p: Math.round(p / t * 100), c: Math.round(c / t * 100), f: Math.round(f / t * 100) };
     }
 
+    function headerTools(hideToday) {
+      var today = parisToday();
+      return '<div class="tools">' +
+        (!hideToday && state.date && state.date !== today ? '<button class="today" data-today>Aujourd’hui</button>' : "") +
+        '<button class="theme" data-theme aria-label="Thème">' + esc(themeLabel()) + '</button>' +
+        '<button class="sync-vfc" data-sync-vfc aria-label="Synchro VFC">↻ Synchro VFC</button>' +
+        '<button class="gear" data-settings aria-label="Réglages et jeton API" title="Réglages et jeton API">⚙</button>' +
+        '</div>';
+    }
     function header() {
       var today = parisToday();
       var dates = state.days.map(function (d) { return d.d; });
@@ -518,12 +555,45 @@
         '<button class="icon-btn" data-shift="-1"' + (idx < 0 || idx >= dates.length - 1 ? " disabled" : "") + ' aria-label="Jour précédent">‹</button>' +
         '<div class="date-label">' + esc(state.date ? dateLabel(state.date) : "VFC Botty") + '</div>' +
         '<button class="icon-btn" data-shift="1"' + (idx <= 0 ? " disabled" : "") + ' aria-label="Jour suivant">›</button>' +
-        '</div></div><div class="tools">' +
+        '</div></div>' + headerTools() + '</header>';
+    }
+    function mondayOf(iso) {
+      var day = parts(iso).getUTCDay();
+      return addDays(iso, day === 0 ? -6 : 1 - day);
+    }
+    function weekRangeLabel(monday) {
+      var sunday = addDays(monday, 6);
+      var a = parts(monday), b = parts(sunday);
+      var months = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
+      if (a.getUTCMonth() === b.getUTCMonth()) return a.getUTCDate() + "–" + b.getUTCDate() + " " + months[a.getUTCMonth()];
+      return a.getUTCDate() + " " + months[a.getUTCMonth()] + " – " + b.getUTCDate() + " " + months[b.getUTCMonth()];
+    }
+    function recoveryDot(iso) {
+      var day = dayOf(iso);
+      var r = day ? num(day.r) : null;
+      if (r == null) return "#94A3B8";
+      return r >= 81 ? "#16A34A" : r >= 41 ? "#D97706" : "#DC2626";
+    }
+    function jourHeader() {
+      var today = parisToday();
+      var anchor = state.date || today;
+      var monday = mondayOf(anchor);
+      var names = ["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"];
+      var dates = state.days.map(function (d) { return d.d; }).sort();
+      var first = dates[0], last = dates[dates.length - 1];
+      var nextMonday = addDays(monday, 7);
+      var days = names.map(function (name, i) {
+        var iso = addDays(monday, i);
+        var selected = iso === state.date;
+        return '<button class="week-day' + (selected ? " on" : "") + '" data-day="' + iso + '" aria-pressed="' + (selected ? "true" : "false") + '">' +
+          "<span>" + name + "</span><b>" + parts(iso).getUTCDate() + '</b><i style="background:' + recoveryDot(iso) + '"></i></button>';
+      }).join("");
+      return '<header class="top"><div class="week-nav">' +
+        '<button class="icon-btn" data-week-shift="-7"' + (first && addDays(monday, -1) < first ? " disabled" : "") + ' aria-label="Semaine précédente">‹</button>' +
+        '<div class="week-range">' + esc(weekRangeLabel(monday)) + "</div>" +
+        '<button class="icon-btn" data-week-shift="7"' + (last && nextMonday > last ? " disabled" : "") + ' aria-label="Semaine suivante">›</button>' +
         (state.date && state.date !== today ? '<button class="today" data-today>Aujourd’hui</button>' : "") +
-        '<button class="theme" data-theme aria-label="Thème">' + esc(themeLabel()) + '</button>' +
-        '<button class="sync-vfc" data-sync-vfc aria-label="Synchro VFC">↻ Synchro VFC</button>' +
-        '<button class="gear" data-settings aria-label="Réglages et jeton API" title="Réglages et jeton API">⚙</button>' +
-        '</div></header>';
+        '</div><div class="week-strip">' + days + "</div>" + headerTools(true) + "</header>";
     }
     function themeLabel() {
       var t = document.documentElement.getAttribute("data-theme") || "light";
@@ -637,7 +707,7 @@
     function renderJour() {
       var day = dayOf(state.date) || { d: state.date, sh: 0 };
       halo(num(day.r));
-      return header() + '<div class="stack">' + recoveryCard(day) + zonesCard(day) + plannedCard(day) + caloriesCard(day) + bilanCard(day) + predictionCard(day) + "</div>";
+      return jourHeader() + '<div class="stack">' + recoveryCard(day) + zonesCard(day) + plannedCard(day) + caloriesCard(day) + bilanCard(day) + predictionCard(day) + "</div>";
     }
     function renderZones() {
       var day = dayOf(state.date) || { d: state.date, sh: 0 };
@@ -695,36 +765,130 @@
         metric("Lipides", has(n.fat) ? fr(n.fat, 0) + " g" : "—", pct.f ? pct.f + " %" : "") +
         "</div></section>" + meals + table + "</div>";
     }
-    function chart(values, color, invert) {
-      var pts = values.filter(function (p) { return p.y != null; });
-      if (pts.length < 2) return '<div class="faint">Pas assez de points.</div>';
-      var ys = pts.map(function (p) { return p.y; });
-      var min = Math.min.apply(null, ys), max = Math.max.apply(null, ys);
-      if (min === max) { min -= 1; max += 1; }
-      var w = 320, h = 140, pad = 8;
-      function x(i) { return pad + (w - pad * 2) * (i / (pts.length - 1)); }
-      function y(v) {
-        var t = (v - min) / (max - min);
-        return pad + (h - pad * 2) * (invert ? t : 1 - t);
+    function avgOf(values) {
+      var nums = values.filter(function (v) { return v != null; });
+      if (!nums.length) return null;
+      return nums.reduce(function (a, b) { return a + b; }, 0) / nums.length;
+    }
+    function hrvMean10(iso) {
+      var end = state.days.filter(function (d) { return d.d <= iso; }).sort(function (a, b) { return a.d < b.d ? -1 : 1; }).slice(-10);
+      return avgOf(end.map(function (d) { return num(d.hrv); }));
+    }
+    var trendSeries = {};
+    function trendChart(id, days, pick, unit, color, opts) {
+      opts = opts || {};
+      var pts = days.map(function (d) { return { d: d.d, y: pick(d), ref: opts.ref ? opts.ref(d) : null }; });
+      var ys = pts.map(function (p) { return p.y; }).filter(function (v) { return v != null; });
+      if (opts.ref) pts.forEach(function (p) { if (p.ref != null) ys.push(p.ref); });
+      if (ys.length < 2) return '<div class="faint">Pas assez de points.</div>';
+      var min = opts.yMin != null ? opts.yMin : Math.min.apply(null, ys);
+      var max = opts.yMax != null ? opts.yMax : Math.max.apply(null, ys);
+      if (opts.yMin == null || opts.yMax == null) {
+        var pad = Math.max(1, (max - min) * 0.12);
+        if (opts.yMin == null) min -= pad;
+        if (opts.yMax == null) max += pad;
       }
-      var d = pts.map(function (p, i) { return (i ? "L" : "M") + x(i).toFixed(1) + " " + y(p.y).toFixed(1); }).join(" ");
-      return '<svg class="chart" viewBox="0 0 ' + w + " " + h + '" role="img"><path d="' + d + '" fill="none" stroke="' + color + '" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/></svg>';
+      if (min === max) { min -= 1; max += 1; }
+      var w = 340, h = 196, left = 54, right = 12, top = 12, bottom = 30;
+      var plotW = w - left - right, plotH = h - top - bottom;
+      function X(i) { return left + plotW * (pts.length === 1 ? 0.5 : i / (pts.length - 1)); }
+      function Y(v) { return top + plotH * (1 - (v - min) / (max - min)); }
+      var ticks = [];
+      var tickCount = 4;
+      for (var t = 0; t <= tickCount; t++) ticks.push(min + (max - min) * t / tickCount);
+      var tickDigits = (unit === "ms" || unit === "h" || (max - min) < 8) ? 1 : 0;
+      var grid = ticks.map(function (tick) {
+        var y = Y(tick).toFixed(1);
+        var label = fr(tick, tickDigits) + " " + unit;
+        return '<line x1="' + left + '" y1="' + y + '" x2="' + (w - right) + '" y2="' + y + '" stroke="rgba(148,163,184,0.38)" stroke-dasharray="3 4"/>' +
+          '<text x="' + (left - 6) + '" y="' + (Number(y) + 3) + '" text-anchor="end" fill="currentColor" font-size="9" opacity="0.78">' + label + "</text>";
+      }).join("");
+      var guides = "";
+      (opts.guides || []).forEach(function (g) {
+        var y = Y(g.v).toFixed(1);
+        guides += '<line x1="' + left + '" y1="' + y + '" x2="' + (w - right) + '" y2="' + y + '" stroke="' + g.color + '" stroke-dasharray="4 4" opacity="0.7"/>';
+      });
+      var xIdx = [];
+      var xCount = Math.min(5, pts.length);
+      for (var x = 0; x < xCount; x++) xIdx.push(Math.round(x * (pts.length - 1) / Math.max(1, xCount - 1)));
+      var xLabels = xIdx.map(function (i, n) {
+        var anchor = n === 0 ? "start" : n === xIdx.length - 1 ? "end" : "middle";
+        return '<text x="' + X(i).toFixed(1) + '" y="' + (h - 8) + '" text-anchor="' + anchor + '" fill="currentColor" font-size="9" opacity="0.78">' + esc(shortDate(pts[i].d)) + "</text>";
+      }).join("");
+      function pathOf(key) {
+        var d = "", started = false;
+        pts.forEach(function (p, i) {
+          if (p[key] == null) { started = false; return; }
+          d += (started ? "L" : "M") + X(i).toFixed(1) + " " + Y(p[key]).toFixed(1) + " ";
+          started = true;
+        });
+        return d.trim();
+      }
+      var refPath = opts.ref ? pathOf("ref") : "";
+      trendSeries[id] = { pts: pts, unit: unit, left: left, plotW: plotW, w: w, refLabel: opts.refLabel || "" };
+      var last = pts.filter(function (p) { return p.y != null; }).slice(-1)[0];
+      var initial = last ? shortDate(last.d) + " · " + fr(last.y, unit === "ms" || unit === "h" ? 1 : 0) + " " + unit + (last.ref != null && opts.refLabel ? " · " + opts.refLabel + " " + fr(last.ref, 1) + " ms" : "") : "—";
+      return '<div class="chart-readout" id="readout-' + id + '">' + esc(initial) + "</div>" +
+        '<div class="chart-wrap"><svg class="chart trend-chart" id="' + id + '" viewBox="0 0 ' + w + " " + h + '" role="img">' +
+        grid + guides +
+        (refPath ? '<path d="' + refPath + '" fill="none" stroke="#94A3B8" stroke-width="1.8" stroke-dasharray="4 4"/>' : "") +
+        '<path d="' + pathOf("y") + '" fill="none" stroke="' + color + '" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>' +
+        '<line class="cross" x1="0" y1="' + top + '" x2="0" y2="' + (top + plotH) + '" stroke="#64748B" stroke-width="1" opacity="0"/>' +
+        xLabels + "</svg></div>";
+    }
+    function bindTrendTips() {
+      document.querySelectorAll(".trend-chart").forEach(function (svg) {
+        var info = trendSeries[svg.id];
+        var readout = document.getElementById("readout-" + svg.id);
+        var cross = svg.querySelector(".cross");
+        if (!info || !readout) return;
+        var fallback = readout.textContent;
+        function show(ev) {
+          var rect = svg.getBoundingClientRect();
+          var x = (ev.clientX - rect.left) / rect.width * info.w;
+          var best = 0, dist = Infinity;
+          info.pts.forEach(function (p, i) {
+            var px = info.left + info.plotW * (info.pts.length === 1 ? 0.5 : i / (info.pts.length - 1));
+            var d = Math.abs(px - x);
+            if (d < dist) { dist = d; best = i; }
+          });
+          var p = info.pts[best];
+          var px = info.left + info.plotW * (info.pts.length === 1 ? 0.5 : best / (info.pts.length - 1));
+          if (cross) { cross.setAttribute("x1", px.toFixed(1)); cross.setAttribute("x2", px.toFixed(1)); cross.setAttribute("opacity", "0.8"); }
+          readout.textContent = shortDate(p.d) + " · " + (p.y == null ? "—" : fr(p.y, info.unit === "ms" || info.unit === "h" ? 1 : 0) + " " + info.unit) +
+            (p.ref != null && info.refLabel ? " · " + info.refLabel + " " + fr(p.ref, 1) + " ms" : "");
+        }
+        svg.addEventListener("pointermove", show);
+        svg.addEventListener("pointerdown", show);
+        svg.addEventListener("pointerleave", function () {
+          readout.textContent = fallback;
+          if (cross) cross.setAttribute("opacity", "0");
+        });
+      });
     }
     function renderTrends() {
       var day = dayOf(state.date) || state.days[0] || { r: null };
       halo(num(day.r));
-      var days = state.days.slice().sort(function (a, b) { return a.d < b.d ? -1 : 1; }).slice(-state.period);
-      function series(pick) { return days.map(function (d) { return { y: pick(d) }; }); }
+      var ordered = state.days.slice().sort(function (a, b) { return a.d < b.d ? -1 : 1; });
+      var days = state.period > 0 ? ordered.slice(-state.period) : ordered;
+      var periods = [[7, "7 j"], [14, "14 j"], [30, "30 j"], [90, "90 j"], [0, "Tout"]];
       var cards = [
-        ["VFC", chart(series(function (d) { return num(d.hrv); }), "#38BDF8", false), state.period + " j"],
-        ["Sommeil", chart(series(function (d) { return has(d.ss) ? d.ss / 3600 : null; }), "#A78BFA", false), "heures"],
-        ["FC repos", chart(series(function (d) { return num(d.rhr); }), "#F87171", true), "bpm"],
-        ["Charge CTL / ATL", chart(series(function (d) { return num(d.ctl); }), BLUE, false) + chart(series(function (d) { return num(d.atl); }), "#F59E0B", false), "CTL bleu · ATL ambre"],
-        ["Stress diurne", chart(series(function (d) { return num(d.stressPrev); }), "#FBBF24", false), "veille"]
+        ["Score de récupération", trendChart("trendR", days, function (d) { return num(d.r); }, "%", "#16A34A", { yMin: 0, yMax: 100, guides: [{ v: 80, color: "#16A34A" }, { v: 40, color: "#DC2626" }] })],
+        ["VFC + moyenne 10 j", trendChart("trendHrv", days, function (d) { return num(d.hrv); }, "ms", "#0284C7", { ref: function (d) { return hrvMean10(d.d); }, refLabel: "réf." })],
+        ["FC au repos", trendChart("trendRhr", days, function (d) { return num(d.rhr); }, "bpm", "#E11D48")],
+        ["Sommeil", trendChart("trendSleep", days, function (d) { return has(d.ss) ? d.ss / 3600 : null; }, "h", "#6366F1")],
+        ["Charge CTL", trendChart("trendCtl", days, function (d) { return num(d.ctl); }, "CTL", BLUE)],
+        ["Charge ATL", trendChart("trendAtl", days, function (d) { return num(d.atl); }, "ATL", "#F59E0B")],
+        ["Stress diurne", trendChart("trendStress", days, function (d) { return num(d.stressPrev); }, "stress", "#D97706")]
       ];
       return header() + '<div class="seg"><button class="' + (state.trend === "tendances" ? "on" : "") + '" data-trend="tendances">Tendances</button><button class="' + (state.trend === "historique" ? "on" : "") + '" data-trend="historique">Historique</button></div>' +
-        '<div class="row" style="margin:12px 0"><button class="today" data-period="30">30 j</button><button class="today" data-period="90">90 j</button></div>' +
-        '<div class="stack">' + cards.map(function (c) { return '<section class="card"><div class="between"><h2>' + c[0] + '</h2><span class="faint">' + esc(c[2]) + "</span></div>" + c[1] + "</section>"; }).join("") + "</div>";
+        '<div class="period-row">' + periods.map(function (p) { return '<button class="today' + (state.period === p[0] ? " on" : "") + '" data-period="' + p[0] + '">' + p[1] + "</button>"; }).join("") + "</div>" +
+        '<div class="tiles" style="margin-bottom:12px">' +
+          metric("Récup moy.", avgOf(days.map(function (d) { return num(d.r); })) == null ? "—" : Math.round(avgOf(days.map(function (d) { return num(d.r); }))) + " %", "") +
+          metric("VFC moy.", avgOf(days.map(function (d) { return num(d.hrv); })) == null ? "—" : fr(avgOf(days.map(function (d) { return num(d.hrv); })), 1) + " ms", "") +
+          metric("FC repos", avgOf(days.map(function (d) { return num(d.rhr); })) == null ? "—" : Math.round(avgOf(days.map(function (d) { return num(d.rhr); }))) + " bpm", "") +
+        "</div>" +
+        '<div class="stack">' + cards.map(function (c) { return '<section class="card"><h2>' + c[0] + "</h2>" + c[1] + "</section>"; }).join("") + "</div>";
     }
     function renderHistory() {
       var day = dayOf(state.date) || state.days[0] || { r: null };
@@ -956,6 +1120,13 @@
       if (hr <= z.z2b) return "Zone 2 · Vert";
       return "Zone 3 · Rouge";
     }
+    function zoneShort(hr, z) {
+      if (hr == null) return "—";
+      if (hr < z.z1a) return "Sous Z1";
+      if (hr <= z.z1b) return "Zone 1";
+      if (hr <= z.z2b) return "Zone 2";
+      return "Zone 3";
+    }
     function streamZoneSeconds(points, z) {
       var acc = { z0: 0, z1: 0, z2: 0, z3: 0 };
       for (var i = 1; i < points.length; i++) {
@@ -1014,6 +1185,7 @@
       else if (state.tab === "hebdo") html = renderHebdo();
       else { state.tab = "jour"; html = renderJour(); }
       document.getElementById("app").innerHTML = html;
+      if (state.tab === "tendances" && state.trend !== "historique") bindTrendTips();
       renderDock();
       bindNutriExport();
       var meta = document.querySelector('meta[name="theme-color"]');
@@ -1105,6 +1277,14 @@
       var lo = Math.floor(i), hi = Math.ceil(i);
       return sorted[lo] + (sorted[hi] - sorted[lo]) * (i - lo);
     }
+    function smoothPoints(series, window) {
+      var half = Math.floor(window / 2);
+      return series.map(function (point, i) {
+        var sum = 0, n = 0;
+        for (var j = Math.max(0, i - half); j <= Math.min(series.length - 1, i + half); j++) { sum += series[j].v; n++; }
+        return { t: point.t, v: sum / n };
+      });
+    }
     function smoothSeries(series, radiusSec) {
       var out = [], left = 0, right = 0;
       for (var i = 0; i < series.length; i++) {
@@ -1134,7 +1314,7 @@
         raw.push({ t: Number(p.t), v: v });
       });
       if (raw.length < 2) return null;
-      var series = smoothSeries(raw, kind === "pace" ? 20 : 8);
+      var series = smoothPoints(raw, kind === "pace" ? 11 : 5);
       var values = series.map(function (p) { return p.v; }).slice().sort(function (a, b) { return a - b; });
       var yMin, yMax;
       if (kind === "hr") {
@@ -1171,16 +1351,19 @@
       var maxHr = has(stateChart.summary.maxHr) ? stateChart.summary.maxHr : (hrs.length ? Math.max.apply(null, hrs) : stateChart.session.mh);
       var avgPace = has(stateChart.summary.avgPaceSecKm) ? stateChart.summary.avgPaceSecKm : (has(stateChart.session.pa) ? stateChart.session.pa : (paces.length ? paces.reduce(function (a, b) { return a + b; }, 0) / paces.length : null));
       var bestPace = paces.length ? Math.min.apply(null, paces) : null;
-      var pills = '<button class="pill chart-toggle' + (stateChart.hr ? "" : " off") + '" data-chart="hr" aria-pressed="' + (stateChart.hr ? "true" : "false") + '"><i class="swatch" style="background:#F43F5E"></i>FC (' +
-        (has(avgHr) ? Math.round(avgHr) : "—") + " / " + (has(maxHr) ? Math.round(maxHr) : "—") + ")</button>" +
-        '<button class="pill chart-toggle' + (stateChart.pace ? "" : " off") + '" data-chart="pace" aria-pressed="' + (stateChart.pace ? "true" : "false") + '"><i class="swatch" style="background:#38BDF8"></i>Allure (' +
-        (has(avgPace) ? esc(pace(avgPace).replace(" /km", "")) : "—") + " / " + (has(bestPace) ? esc(pace(bestPace).replace(" /km", "")) : "—") + ")</button>" +
+      var pills = '<button class="pill chart-toggle' + (stateChart.hr ? "" : " off") + '" data-chart="hr" aria-pressed="' + (stateChart.hr ? "true" : "false") + '"><i class="swatch" style="background:#E11D48"></i>FC</button>' +
+        '<button class="pill chart-toggle' + (stateChart.pace ? "" : " off") + '" data-chart="pace" aria-pressed="' + (stateChart.pace ? "true" : "false") + '"><i class="swatch" style="background:#0284C7"></i>Allure</button>' +
         (has(stateChart.summary.decouplingPct) ? '<span class="pill">' + esc(fr(stateChart.summary.decouplingPct, 1)) + " % découplage</span>" : "");
+      var summary = [
+        has(avgHr) ? Math.round(avgHr) + " bpm" : "",
+        has(avgHr) ? zoneShort(avgHr, stateChart.z) : "",
+        has(avgPace) ? pace(avgPace) : ""
+      ].filter(Boolean).join(" · ") || "Survolez la courbe";
       return '<section class="subcard"><div class="chart-head"><h2>Fréquence cardiaque & Allure</h2><div class="pills">' + pills + "</div></div>" +
-        ((hrModel || paceModel) ? dualChart(hrModel, paceModel, stateChart) : '<p class="faint">Courbe indisponible.</p>') + "</section>";
+        ((hrModel || paceModel) ? '<div class="chart-readout" id="dualReadout">' + esc(summary) + "</div>" + dualChart(hrModel, paceModel, stateChart, summary) : '<p class="faint">Courbe indisponible.</p>') + "</section>";
     }
-    function dualChart(hrModel, paceModel, stateChart) {
-      var w = 360, h = 214, left = 34, right = 40, top = 12, bottom = 26;
+    function dualChart(hrModel, paceModel, stateChart, summary) {
+      var w = 360, h = 240, left = 40, right = 48, top = 14, bottom = 32;
       var plotW = w - left - right, plotH = h - top - bottom;
       var t0 = (hrModel || paceModel).t0, t1 = (hrModel || paceModel).t1;
       function X(t) { return left + plotW * (t - t0) / (t1 - t0); }
@@ -1194,34 +1377,34 @@
       }
       var bands = "";
       if (hrModel) {
-        [[hrModel.yMin, hrModel.z.z1a, "rgba(148,163,184,0.16)"], [hrModel.z.z1a, hrModel.z.z1b, "rgba(37,99,235,0.16)"], [hrModel.z.z1b, hrModel.z.z2b, "rgba(22,163,74,0.16)"], [hrModel.z.z2b, hrModel.yMax, "rgba(220,38,38,0.16)"]].forEach(function (b) {
+        [[hrModel.yMin, hrModel.z.z1a, "#94A3B8"], [hrModel.z.z1a, hrModel.z.z1b, "#2563EB"], [hrModel.z.z1b, hrModel.z.z2b, "#16A34A"], [hrModel.z.z2b, hrModel.yMax, "#DC2626"]].forEach(function (b) {
           var lo = Math.max(hrModel.yMin, b[0]), hi = Math.min(hrModel.yMax, b[1]);
           if (!(hi > lo)) return;
           var y1 = Yhr(hi), y2 = Yhr(lo);
-          bands += '<rect x="' + left + '" y="' + Math.min(y1, y2).toFixed(1) + '" width="' + plotW + '" height="' + Math.abs(y2 - y1).toFixed(1) + '" fill="' + b[2] + '"/>';
+          var y = Math.min(y1, y2), bh = Math.abs(y2 - y1);
+          bands += '<rect class="zone-band" x="' + left + '" y="' + y.toFixed(1) + '" width="' + plotW + '" height="' + bh.toFixed(1) + '" fill="' + b[2] + '"/>' +
+            '<rect x="' + left + '" y="' + y.toFixed(1) + '" width="3" height="' + bh.toFixed(1) + '" fill="' + b[2] + '"/>';
         });
       }
       var grid = "";
-      if (hrModel) {
-        var step = hrModel.yMax - hrModel.yMin > 40 ? 20 : 10;
-        for (var bpm = Math.ceil(hrModel.yMin / step) * step; bpm <= hrModel.yMax; bpm += step) {
-          var y = Yhr(bpm).toFixed(1);
-          grid += '<line x1="' + left + '" y1="' + y + '" x2="' + (w - right) + '" y2="' + y + '" stroke="rgba(148,163,184,0.38)" stroke-dasharray="3 4"/>' +
-            '<text x="' + (left - 6) + '" y="' + (Number(y) + 3) + '" text-anchor="end" fill="#F43F5E" font-size="10">' + Math.round(bpm) + "</text>";
+      var gridN = 3;
+      for (var g = 0; g <= gridN; g++) {
+        var gy = top + plotH * g / gridN;
+        grid += '<line x1="' + left + '" y1="' + gy.toFixed(1) + '" x2="' + (w - right) + '" y2="' + gy.toFixed(1) + '" stroke="rgba(148,163,184,0.32)" stroke-dasharray="3 4"/>';
+        if (hrModel) {
+          var bpm = hrModel.yMax - (hrModel.yMax - hrModel.yMin) * g / gridN;
+          grid += '<text x="' + (left - 6) + '" y="' + (gy + 3).toFixed(1) + '" text-anchor="end" fill="#E11D48" font-size="10">' + Math.round(bpm) + "</text>";
         }
-      }
-      if (paceModel) {
-        var paceStep = paceModel.yMax - paceModel.yMin > 90 ? 30 : 15;
-        for (var paceTick = Math.ceil(paceModel.yMin / paceStep) * paceStep; paceTick <= paceModel.yMax; paceTick += paceStep) {
-          var py = Ypace(paceTick).toFixed(1);
-          grid += '<text x="' + (w - right + 6) + '" y="' + (Number(py) + 3) + '" text-anchor="start" fill="#2563EB" font-size="10">' + pace(paceTick).replace(" /km", "") + "</text>";
+        if (paceModel) {
+          var paceTick = paceModel.yMin + (paceModel.yMax - paceModel.yMin) * g / gridN;
+          grid += '<text x="' + (w - right + 6) + '" y="' + (gy + 3).toFixed(1) + '" text-anchor="start" fill="#0284C7" font-size="10">' + pace(paceTick).replace(" /km", "") + "</text>";
         }
       }
       var span = t1 - t0;
       var ticksX = timeTicks(span);
       var xLabels = ticksX.map(function (elapsed, i) {
         var anchor = i === 0 ? "start" : i === ticksX.length - 1 ? "end" : "middle";
-        return '<text x="' + X(t0 + elapsed).toFixed(1) + '" y="' + (h - 8) + '" text-anchor="' + anchor + '" fill="currentColor" font-size="10" opacity="0.78">' + elapsedLabel(elapsed) + "</text>";
+        return '<text x="' + X(t0 + elapsed).toFixed(1) + '" y="' + (h - 10) + '" text-anchor="' + anchor + '" fill="currentColor" font-size="10" opacity="0.78">' + elapsedLabel(elapsed) + "</text>";
       }).join("");
       function linePath(model, Y) {
         return model.series.map(function (p, i) { return (i ? "L" : "M") + X(p.t).toFixed(1) + " " + Y(p.v).toFixed(1); }).join(" ");
@@ -1229,14 +1412,14 @@
       var hrLine = hrModel && stateChart.hr ? linePath(hrModel, Yhr) : "";
       var paceLine = paceModel && stateChart.pace ? linePath(paceModel, Ypace) : "";
       var hrArea = hrLine ? hrLine + " L" + X(hrModel.series[hrModel.series.length - 1].t).toFixed(1) + " " + (top + plotH) + " L" + X(hrModel.series[0].t).toFixed(1) + " " + (top + plotH) + " Z" : "";
-      chartSeries.dualChart = { hrModel: hrModel, paceModel: paceModel, z: stateChart.z, left: left, top: top, plotW: plotW, plotH: plotH, w: w, h: h, t0: t0, t1: t1 };
+      chartSeries.dualChart = { hrModel: hrModel, paceModel: paceModel, z: stateChart.z, left: left, top: top, plotW: plotW, plotH: plotH, w: w, h: h, t0: t0, t1: t1, summary: summary || "" };
       return '<div class="chart-wrap"><svg class="chart stream-chart" id="dualChart" viewBox="0 0 ' + w + " " + h + '">' +
         '<defs><clipPath id="dualClip"><rect x="' + left + '" y="' + top + '" width="' + plotW + '" height="' + plotH + '"/></clipPath>' +
-        '<linearGradient id="dualFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#F43F5E" stop-opacity="0.22"/><stop offset="100%" stop-color="#F43F5E" stop-opacity="0.02"/></linearGradient></defs>' +
+        '<linearGradient id="dualFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#E11D48" stop-opacity="0.10"/><stop offset="100%" stop-color="#E11D48" stop-opacity="0"/></linearGradient></defs>' +
         '<g clip-path="url(#dualClip)">' + bands +
         (hrArea ? '<path d="' + hrArea + '" fill="url(#dualFill)"/>' : "") +
-        (hrLine ? '<path d="' + hrLine + '" fill="none" stroke="#F43F5E" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>' : "") +
-        (paceLine ? '<path d="' + paceLine + '" fill="none" stroke="#38BDF8" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>' : "") +
+        (hrLine ? '<path d="' + hrLine + '" fill="none" stroke="#E11D48" stroke-width="2.3" stroke-linejoin="round" stroke-linecap="round"/>' : "") +
+        (paceLine ? '<path d="' + paceLine + '" fill="none" stroke="#0284C7" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>' : "") +
         "</g>" + grid + xLabels +
         '<line class="cross" x1="0" y1="' + top + '" x2="0" y2="' + (top + plotH) + '" stroke="#64748B" stroke-width="1" opacity="0"/>' +
         "</svg></div>";
@@ -1321,29 +1504,31 @@
         var tip = document.createElement("div");
         tip.className = "tip";
         tip.hidden = true;
-        svg.parentNode.appendChild(tip);
+        if (svg.id !== "dualChart") svg.parentNode.appendChild(tip);
         var cross = svg.querySelector(".cross");
-        function hide() { tip.hidden = true; if (cross) cross.setAttribute("opacity", "0"); }
+        var readout = svg.id === "dualChart" ? document.getElementById("dualReadout") : null;
+        function hide() {
+          tip.hidden = true;
+          if (cross) cross.setAttribute("opacity", "0");
+          if (readout && chartSeries.dualChart) readout.textContent = chartSeries.dualChart.summary || "";
+        }
         svg.addEventListener("pointerleave", hide);
-        svg.addEventListener("pointermove", function (ev) {
+        function onMove(ev) {
           var info = chartSeries[svg.id];
           if (!info) return;
           var rect = svg.getBoundingClientRect();
           var x = (ev.clientX - rect.left) / rect.width * info.w;
           if (svg.id === "dualChart") {
-            var tDual = info.t0 + (info.t1 - info.t0) * Math.max(0, Math.min(1, (x - info.left) / info.plotW));
-            var hrPoint = info.hrModel ? nearestPoint(info.hrModel.series, tDual) : null;
-            var pacePoint = info.paceModel ? nearestPoint(info.paceModel.series, tDual) : null;
-            var anchorT = hrPoint ? hrPoint.t : (pacePoint ? pacePoint.t : tDual);
+            var t = info.t0 + (info.t1 - info.t0) * Math.max(0, Math.min(1, (x - info.left) / info.plotW));
+            var hrPoint = info.hrModel ? nearestPoint(info.hrModel.series, t) : null;
+            var pacePoint = info.paceModel ? nearestPoint(info.paceModel.series, t) : null;
+            var anchorT = hrPoint ? hrPoint.t : (pacePoint ? pacePoint.t : t);
             var pxDual = info.left + info.plotW * (anchorT - info.t0) / (info.t1 - info.t0);
             if (cross) { cross.setAttribute("x1", pxDual.toFixed(1)); cross.setAttribute("x2", pxDual.toFixed(1)); cross.setAttribute("opacity", "0.8"); }
-            tip.hidden = false;
-            tip.textContent = elapsedLabel(anchorT - info.t0) +
-              (hrPoint ? " · " + Math.round(hrPoint.v) + " bpm · " + zoneNameFor(hrPoint.v, info.z) : "") +
+            var text = elapsedLabel(anchorT - info.t0) +
+              (hrPoint ? " · " + Math.round(hrPoint.v) + " bpm · " + zoneShort(hrPoint.v, info.z) : "") +
               (pacePoint ? " · " + pace(pacePoint.v) : "");
-            var tipDualW = tip.offsetWidth || 220;
-            tip.style.left = Math.max(8, Math.min(rect.width - tipDualW - 8, pxDual / info.w * rect.width - tipDualW / 2)) + "px";
-            tip.style.top = "8px";
+            if (readout) readout.textContent = text;
             return;
           }
           var model = info.model;
@@ -1363,14 +1548,22 @@
           var tipW = tip.offsetWidth || 180;
           tip.style.left = Math.max(8, Math.min(rect.width - tipW - 8, px / info.w * rect.width - tipW / 2)) + "px";
           tip.style.top = "8px";
-        });
+        }
+        svg.addEventListener("pointermove", onMove);
+        svg.addEventListener("pointerdown", onMove);
       });
     }
 
     document.body.addEventListener("click", function (ev) {
-      var t = ev.target.closest("[data-tab],[data-shift],[data-today],[data-theme],[data-sheet],[data-close],[data-session],[data-trend],[data-period],[data-filter],[data-ergon],[data-week],[data-chart]");
+      var t = ev.target.closest("[data-tab],[data-shift],[data-week-shift],[data-day],[data-today],[data-theme],[data-sheet],[data-close],[data-session],[data-trend],[data-period],[data-filter],[data-ergon],[data-week],[data-chart]");
       if (!t) return;
       if (t.hasAttribute("data-tab")) { state.tab = t.getAttribute("data-tab"); render(); return; }
+      if (t.hasAttribute("data-day")) { state.date = t.getAttribute("data-day"); render(); return; }
+      if (t.hasAttribute("data-week-shift")) {
+        state.date = addDays(state.date || parisToday(), Number(t.getAttribute("data-week-shift")));
+        render();
+        return;
+      }
       if (t.hasAttribute("data-shift")) {
         var dates = state.days.map(function (d) { return d.d; });
         var idx = dates.indexOf(state.date) - Number(t.getAttribute("data-shift"));
