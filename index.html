@@ -2586,7 +2586,7 @@
           '<div class="eyebrow">Méthode de calcul</div>' +
           '<div class="sub" style="margin-top:8px;line-height:1.55">' +
             'Chaque matin, la VFC nocturne est comparée à la moyenne glissante des 10 nuits précédentes (ou aux 10 dernières nuits valides sur 60 jours en secours si moins de 5 nuits sont disponibles sur 10 jours, écart-type plancher 3,0 ms). ' +
-            'L\'écart bilatéral |z| fixe la fourchette initiale, affinée par 5 facteurs secondaires (score et durée de sommeil, charge de la veille, FC repos, fraîcheur TSB). ' +
+            'L\'écart signé z fixe la fourchette initiale de façon asymétrique : une VFC sous ta référence fait baisser la fourchette, tandis qu\'une VFC au-dessus reste dans le vert (80–100 %) jusqu\'à +2,0 SD et ne baisse doucement qu\'au-delà. La fourchette est ensuite affinée par 5 facteurs secondaires (score et durée de sommeil, charge de la veille, FC repos, fraîcheur TSB). ' +
             'Le score final (0–100 %) décale les 3 zones de base (Bleu 115–138, Vert 139–162, Rouge ≥ 163 bpm) entre −5 bpm et +4 bpm.' +
           '</div>' +
         '</section>' +
@@ -3347,7 +3347,7 @@
               '<tr><td style="color:var(--text-2)">VFC du matin</td><td class="r nums"><strong>' + d.hrv + ' ms</strong></td></tr>' +
               '<tr><td style="color:var(--text-2)">Fenêtre de référence</td><td class="r nums">' + (d.fb ? 'Secours 60 j (' + d.cnt + ' nuits)' : '10 j glissants (' + d.cnt + ' nuits)') + '</td></tr>' +
               '<tr><td style="color:var(--text-2)">Moyenne / SD (plancher 3,0)</td><td class="r nums">' + num(d.m, 1) + ' ms · ±' + num(d.sd, 1) + ' ms</td></tr>' +
-              '<tr><td style="color:var(--text-2)">Score z (écart bilatéral |z|)</td><td class="r nums">' + signed(d.z, 2) + ' SD (|' + num(Math.abs(d.z), 2) + '|)</td></tr>' +
+              '<tr><td style="color:var(--text-2)">Score z (écart signé, courbe asymétrique)</td><td class="r nums">' + signed(d.z, 2) + ' SD</td></tr>' +
               '<tr><td style="color:var(--text-2)">Fourchette initiale</td><td class="r nums"><strong>' + num(bd.lo, 1) + ' – ' + num(bd.hi, 1) + ' %</strong>' + (bd.w ? ' (élargie ±4 %)' : '') + '</td></tr>' +
             '</tbody></table>' +
           '</section>' +
