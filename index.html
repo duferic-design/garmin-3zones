@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="fr">
+<html lang="fr" data-theme="light">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -142,6 +142,7 @@
       border-radius: 16px; padding: 10px 6px; text-align: center;
     }
     .tile b { display: block; font-size: 18px; letter-spacing: -0.03em; }
+    .tile svg { width: 18px; height: 18px; display: block; margin: 0 auto 4px; }
     .tile span, .eyebrow { display: block; color: var(--text-3); font-size: 11px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
     .tile em { display: block; margin-top: 2px; color: var(--text-2); font-style: normal; font-size: 11px; }
     .pill {
@@ -154,7 +155,10 @@
     .pill.ok { background: rgba(22,163,74,0.16); color: var(--green-text); }
     .pill.warn { background: rgba(217,119,6,0.16); color: var(--amber-text); }
     .zone-tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; }
-    .zone-tile { border-radius: 16px; padding: 10px 8px; text-align: center; min-height: 72px; }
+    .zone-tile {
+      border-radius: 16px; padding: 10px 8px; min-height: 72px;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
+    }
     .zone-tile b { display: block; font-size: 13px; margin-top: 4px; }
     .z1 { background: rgba(37,99,235,0.16); color: #93C5FD; }
     .z2 { background: rgba(22,163,74,0.16); color: var(--green-text); }
@@ -264,6 +268,34 @@
       .zone-card strong { font-size: 22px; }
     }
 
+    .chart-toggle { border: 0; cursor: pointer; }
+    .chart-toggle.off { opacity: 0.42; }
+    .chart-toggle .swatch { width: 8px; height: 8px; border-radius: 99px; display: inline-block; margin-right: 6px; }
+    .kpi-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .kpi-card {
+      min-height: 118px; border-radius: 16px; padding: 12px;
+      background: color-mix(in srgb, var(--fill) 78%, transparent);
+      display: flex; flex-direction: column; justify-content: space-between;
+    }
+    .kpi-card span { display: block; color: var(--text-3); font-size: 11px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
+    .kpi-card b { display: block; margin-top: 6px; font-size: 22px; letter-spacing: -0.03em; }
+    .kpi-card em { display: block; margin-top: 4px; color: var(--text-2); font-style: normal; font-size: 12px; line-height: 1.35; }
+    .zone-split { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+    .zone-split div { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; }
+    .export-btn {
+      width: 100%; margin-top: 12px; min-height: 44px; border: 0; border-radius: 14px;
+      background: var(--blue); color: #fff; font-weight: 750;
+    }
+    .compare-row { padding: 10px 0; border-bottom: 1px solid var(--border); }
+    .compare-row:last-child { border-bottom: 0; }
+    .archive-btn {
+      width: 100%; text-align: left; background: transparent; border: 0; color: inherit;
+      padding: 12px 0; border-bottom: 1px solid var(--border);
+    }
+    .archive-btn:last-child { border-bottom: 0; }
+    .bullets { margin: 8px 0 0; padding-left: 18px; }
+    .bullets li { margin: 6px 0; color: var(--text-2); }
+
     /* PWA : commandes d'Eric (Synchro VFC, réglages, échanges ERGON, export nutritionniste) */
     .sync-vfc, .gear {
       min-height: 32px; border-radius: 999px; padding: 0 10px; font-size: 12px; font-weight: 650;
@@ -307,7 +339,7 @@
     var state = {
       days: [], sessions: [], exact: {}, planned: {}, swaps: {}, nutrition: { days: {} },
       pred: null, weekly: { weeks: [] }, updatedAt: "", date: "", tab: "jour",
-      trend: "tendances", period: 30, filter: "Tous", weekId: "", ergon: "", sheet: null
+      trend: "tendances", period: 30, filter: "Tous", weekId: "", ergon: "", sheet: null, nutriSpan: "civil"
     };
 
     function isCoach() { return mode === "coach"; }
@@ -494,7 +526,7 @@
         '</div></header>';
     }
     function themeLabel() {
-      var t = document.documentElement.getAttribute("data-theme") || "auto";
+      var t = document.documentElement.getAttribute("data-theme") || "light";
       return t === "dark" ? "Sombre" : t === "light" ? "Clair" : "Auto";
     }
     function recoveryCard(day) {
@@ -508,13 +540,24 @@
         '<div class="faint">' + esc(stress) + " · " + esc(delta) + '</div>' +
         '<button class="linkish" data-sheet="recovery">Détail récupération</button></div></div>' +
         '<div class="tiles">' +
-          metric("VFC", has(day.hrv) ? fr(day.hrv, 0) + " ms" : "—", has(day.m) ? "réf. " + fr(day.m, 1) + " ms" : "") +
-          metric("Sommeil", has(day.ss) ? dur(day.ss) : "—", has(day.sc) ? "Score " + Math.round(day.sc) : "") +
-          metric("FC repos", has(day.rhr) ? Math.round(day.rhr) + " bpm" : "—", "") +
+          metricTile("VFC", has(day.hrv) ? fr(day.hrv, 0) + " ms" : "—", has(day.m) ? "réf. " + fr(day.m, 1) + " ms" : "", "heart", "#F43F5E") +
+          metricTile("Sommeil", has(day.ss) ? dur(day.ss) : "—", has(day.sc) ? "Score " + Math.round(day.sc) : "", "moon", "#6366F1") +
+          metricTile("FC repos", has(day.rhr) ? Math.round(day.rhr) + " bpm" : "—", "", "ecg", "#EF4444") +
         "</div></section>";
     }
     function metric(label, value, sub) {
       return '<div class="tile"><span>' + esc(label) + '</span><b>' + esc(value) + '</b>' + (sub ? "<em>" + esc(sub) + "</em>" : "") + "</div>";
+    }
+    function metricIcon(name, color) {
+      var paths = {
+        heart: '<path fill="' + color + '" d="M12 21s-7.2-4.4-9.3-8.2C.6 9.4 2.2 5.8 5.7 5.2c1.9-.3 3.6.6 4.5 2 0.9-1.4 2.6-2.3 4.5-2 3.5.6 5.1 4.2 3 7.6C19.2 16.6 12 21 12 21z"/>',
+        moon: '<path fill="' + color + '" d="M14.8 3.2a8.6 8.6 0 1 0 6 14.7A7.2 7.2 0 0 1 14.8 3.2z"/>',
+        ecg: '<path fill="none" stroke="' + color + '" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M2 12h4l2-5 3 10 2-7 2 4h7"/>'
+      };
+      return '<svg viewBox="0 0 24 24" aria-hidden="true">' + (paths[name] || "") + "</svg>";
+    }
+    function metricTile(label, value, sub, iconName, color) {
+      return '<div class="tile">' + metricIcon(iconName, color) + "<span>" + esc(label) + "</span><b>" + esc(value) + "</b>" + (sub ? "<em>" + esc(sub) + "</em>" : "") + "</div>";
     }
     function zonesCard(day) {
       var z = zones(day.sh);
@@ -720,26 +763,150 @@
           "</section>";
       }).join("") : '<section class="card">Aucune séance ERGON planifiée.</section>') + "</div>";
     }
+    function weekById(id) {
+      var weeks = (state.weekly && state.weekly.weeks) || [];
+      return weeks.filter(function (w) { return w.weekId === id; })[0] || null;
+    }
+    function weekDistanceKm(wk) {
+      var start = wk.startDate, end = wk.endDate;
+      if (!start || !end) return null;
+      var total = 0, any = false;
+      state.sessions.forEach(function (s) {
+        if (s.dup || !s.d || s.d < start || s.d > end) return;
+        if (has(s.km) && s.km > 0) { total += Number(s.km); any = true; }
+      });
+      return any ? total : null;
+    }
+    function saturdayOnOrBefore(iso) {
+      var day = parts(iso).getUTCDay();
+      return addDays(iso, -((day + 1) % 7));
+    }
+    function nutritionWindow(wk) {
+      if (state.nutriSpan === "nutri") {
+        var start = saturdayOnOrBefore(wk.startDate || wk.endDate || state.date);
+        return { start: start, end: addDays(start, 7), label: "Semaine nutritionniste Sam. → Sam." };
+      }
+      return { start: wk.startDate, end: wk.endDate, label: "Semaine civile Lun. → Dim." };
+    }
+    function nutritionDaysIn(start, end) {
+      var days = (state.nutrition && state.nutrition.days) || {};
+      return Object.keys(days).filter(function (iso) { return iso >= start && iso <= end; }).sort().map(function (iso) {
+        return { d: iso, n: days[iso] || {} };
+      });
+    }
+    function buildNutritionReport(wk) {
+      var win = nutritionWindow(wk);
+      var rows = nutritionDaysIn(win.start, win.end);
+      var sum = { calories: 0, protein: 0, carbs: 0, fat: 0, burned: 0, n: 0 };
+      rows.forEach(function (row) {
+        if (!has(row.n.calories) && !has(row.n.burned)) return;
+        sum.n += 1;
+        sum.calories += num(row.n.calories) || 0;
+        sum.protein += num(row.n.protein) || 0;
+        sum.carbs += num(row.n.carbs) || 0;
+        sum.fat += num(row.n.fat) || 0;
+        sum.burned += num(row.n.burned) || 0;
+      });
+      var body = rows.map(function (row) {
+        var n = row.n;
+        var balance = has(n.calories) && has(n.burned) ? Math.round(n.calories - n.burned) : null;
+        return "<tr><td>" + esc(dateLabel(row.d)) + "</td><td>" + esc(has(n.calories) ? fr(n.calories, 0) : "—") + "</td><td>" +
+          esc(has(n.protein) ? fr(n.protein, 0) : "—") + "</td><td>" + esc(has(n.carbs) ? fr(n.carbs, 0) : "—") + "</td><td>" +
+          esc(has(n.fat) ? fr(n.fat, 0) : "—") + "</td><td>" + esc(has(n.burned) ? fr(n.burned, 0) : "—") + "</td><td>" +
+          esc(balance == null ? "—" : signed(balance, "kcal")) + "</td></tr>";
+      }).join("");
+      var avg = sum.n ? Math.round(sum.calories / sum.n) : null;
+      return "<!DOCTYPE html><html lang=\"fr\"><head><meta charset=\"utf-8\"><title>Rapport nutritionniste</title>" +
+        "<style>body{font-family:-apple-system,BlinkMacSystemFont,sans-serif;margin:32px;color:#0F172A}h1{font-size:24px}table{border-collapse:collapse;width:100%;margin-top:16px}th,td{border-bottom:1px solid #E2E8F0;padding:8px;text-align:left}th{font-size:12px;color:#64748B}</style></head><body>" +
+        "<h1>Rapport nutritionniste</h1><p>" + esc(win.label) + " · " + esc(win.start) + " → " + esc(win.end) + "</p>" +
+        "<p>Semaine " + esc(wk.label || wk.weekId) + (avg != null ? " · moyenne " + avg + " kcal sur " + sum.n + " jour" + (sum.n > 1 ? "s" : "") : " · nutrition non renseignée") + "</p>" +
+        "<table><thead><tr><th>Jour</th><th>kcal</th><th>P</th><th>G</th><th>L</th><th>Brûlées</th><th>Solde</th></tr></thead><tbody>" +
+        (body || "<tr><td colspan=\"7\">Aucune donnée nutrition sur cette période.</td></tr>") +
+        "</tbody></table></body></html>";
+    }
+    function downloadNutritionReport(wk) {
+      var html = buildNutritionReport(wk);
+      var blob = new Blob([html], { type: "text/html;charset=utf-8" });
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement("a");
+      a.href = url;
+      a.download = "rapport-nutritionniste-" + (wk.weekId || "semaine") + ".html";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+    }
+    function dayCompareStatus(day) {
+      var planned = day.planned || [];
+      var actual = day.actual || [];
+      var rest = planned.length > 0 && planned.every(function (p) { return /repos|off/i.test(String(p.title || p.type || "")); });
+      if (planned.some(function (p) { return p.skipped; })) return { t: "Sautée", c: "warn" };
+      if (rest && !actual.length) return { t: "Repos", c: "" };
+      if (planned.length && actual.length) return { t: "Réalisée", c: "ok" };
+      if (planned.length && !actual.length) {
+        var today = parisToday();
+        return day.date && day.date < today ? { t: "Sautée", c: "warn" } : { t: "Prévue", c: "" };
+      }
+      if (!planned.length && actual.length) return { t: "Hors bloc ERGON", c: "mod" };
+      return { t: "Repos", c: "" };
+    }
+    function hebdoTakeaways(wk) {
+      if (wk.summaryBullets && wk.summaryBullets.length) return wk.summaryBullets;
+      var bits = [];
+      if (has(wk.hrvAvg)) bits.push("VFC moyenne de " + fr(wk.hrvAvg, 1) + " ms.");
+      if (has(wk.recoveryAvg)) bits.push("Score de forme moyen de " + Math.round(wk.recoveryAvg) + " %.");
+      if (has(wk.sessionsCount)) bits.push((wk.sessionsCount || 0) + " séance" + ((wk.sessionsCount || 0) > 1 ? "s" : "") + " réalisée" + ((wk.sessionsCount || 0) > 1 ? "s" : "") + ".");
+      return bits;
+    }
     function renderHebdo() {
       var weeks = (state.weekly && state.weekly.weeks) || [];
       halo(num((dayOf(state.date) || {}).r));
-      if (!weeks.length) return header() + nutriExportBarHtml() + '<section class="card"><h2>Bilan hebdo</h2><p class="muted">Aucune semaine archivée pour le moment.</p></section>';
-      if (!state.weekId) state.weekId = weeks[0].weekId;
+      if (!weeks.length) return header() + '<section class="card"><h2>Bilan hebdo</h2><p class="muted">Aucune semaine archivée pour le moment.</p></section>';
+      if (!state.weekId || !weekById(state.weekId)) state.weekId = weeks[0].weekId;
       var idx = 0;
       weeks.forEach(function (w, i) { if (w.weekId === state.weekId) idx = i; });
       var wk = weeks[idx];
-      return header() + nutriExportBarHtml() + '<div class="between" style="margin-bottom:12px"><button class="icon-btn" data-week="' + esc((weeks[idx + 1] || {}).weekId || "") + '"' + (idx >= weeks.length - 1 ? " disabled" : "") + '>‹</button><b>' + esc(wk.label || wk.weekId) + '</b><button class="icon-btn" data-week="' + esc((weeks[idx - 1] || {}).weekId || "") + '"' + (idx <= 0 ? " disabled" : "") + '>›</button></div>' +
-        '<div class="stack"><section class="card"><div class="tiles">' +
-          metric("Volume", has(wk.durationMin) ? dur(wk.durationMin * 60) : "—", (wk.sessionsCount || 0) + " séances") +
-          metric("Récup.", has(wk.recoveryAvg) ? Math.round(wk.recoveryAvg) + " %" : "—", (wk.greenDays || 0) + " jours verts") +
-          metric("VFC", has(wk.hrvAvg) ? fr(wk.hrvAvg, 1) + " ms" : "—", has(wk.sleepAvgH) ? "Sommeil " + fr(wk.sleepAvgH, 1) + " h" : "") +
+      var km = weekDistanceKm(wk);
+      var formColor = scoreColor(num(wk.recoveryAvg));
+      var nutritionReady = showNutrition && (num(wk.loggedDays) > 0 || has(wk.avgCalories));
+      var bullets = hebdoTakeaways(wk);
+      var days = Array.isArray(wk.days) ? wk.days : [];
+      return header() + '<div class="between" style="margin-bottom:12px"><button class="icon-btn" data-week="' + esc((weeks[idx + 1] || {}).weekId || "") + '"' + (idx >= weeks.length - 1 ? " disabled" : "") + ' aria-label="Semaine précédente">‹</button><b>' + esc(wk.label || wk.weekId) + '</b><button class="icon-btn" data-week="' + esc((weeks[idx - 1] || {}).weekId || "") + '"' + (idx <= 0 ? " disabled" : "") + ' aria-label="Semaine suivante">›</button></div>' +
+        '<div class="stack"><section class="card"><div class="kpi-grid">' +
+          '<div class="kpi-card"><span>VFC moy.</span><b>' + (has(wk.hrvAvg) ? esc(fr(wk.hrvAvg, 1)) + " ms" : "—") + "</b><em>" +
+            (has(wk.hrvMin) && has(wk.hrvMax) ? esc(fr(wk.hrvMin, 0) + "–" + fr(wk.hrvMax, 0) + " ms") : "min–max —") +
+            (has(wk.hrvDays) ? " · " + esc(String(wk.hrvDays)) + " j" : "") + "</em></div>" +
+          '<div class="kpi-card"><span>Score de forme</span><b style="color:' + formColor + '">' + (has(wk.recoveryAvg) ? Math.round(wk.recoveryAvg) + " %" : "—") + "</b><em>" +
+            esc((wk.greenDays || 0) + " verts · " + (wk.amberDays || 0) + " orange · " + (wk.redDays || 0) + " rouges") + "</em></div>" +
+          '<div class="kpi-card"><span>Charge & volume</span><b>' + esc(String(wk.sessionsCount || 0)) + " séa.</b><em>" +
+            esc([has(wk.durationMin) ? dur(wk.durationMin * 60) : "", km != null ? fr(km, 1) + " km" : "", has(wk.tssTotal) ? fr(wk.tssTotal, 0) + " charge" : ""].filter(Boolean).join(" · ") || "—") + "</em></div>" +
+          (showNutrition ? '<div class="kpi-card"><span>Nutrition moy.</span>' + (nutritionReady
+            ? "<b>" + esc(fr(wk.avgCalories, 0)) + " kcal</b><em>P " + esc(has(wk.avgProtein) ? fr(wk.avgProtein, 0) : "—") + " · G " + esc(has(wk.avgCarbs) ? fr(wk.avgCarbs, 0) : "—") + " · L " + esc(has(wk.avgFat) ? fr(wk.avgFat, 0) : "—") +
+              "<br>Brûlées " + esc(has(wk.avgBurned) ? fr(wk.avgBurned, 0) : "—") + " · Solde " + esc(has(wk.avgBalance) ? signed(Math.round(wk.avgBalance), "kcal") : "—") + "</em>"
+            : "<b>Non renseignée</b><em>Aucune moyenne nutrition cette semaine.</em>") + "</div>" : "") +
         "</div></section>" +
-        '<section class="card"><h2>Zones</h2><div class="bar" style="margin-top:12px">' +
+        '<section class="card"><h2>Répartition des 3 zones FC</h2><div class="bar" style="margin-top:12px">' +
           '<i style="width:' + (wk.bluePct || 0) + '%;background:' + BLUE + '"></i><i style="width:' + (wk.greenPct || 0) + '%;background:' + GREEN + '"></i><i style="width:' + (wk.redPct || 0) + '%;background:' + RED + '"></i></div>' +
-          '<div class="legend"><span>Bleu ' + esc(wk.bluePct || 0) + ' %</span><span>Vert ' + esc(wk.greenPct || 0) + ' %</span><span>Rouge ' + esc(wk.redPct || 0) + " %</span></div></section>" +
-        '<section class="card"><h2>À retenir</h2>' + ((wk.summaryBullets || []).map(function (b) { return '<p class="muted">' + esc(b) + "</p>"; }).join("") || '<p class="muted">Pas de synthèse pour cette semaine.</p>') +
-        ((wk.nextWeekFocus || []).length ? "<h2 style='margin-top:12px'>Priorités</h2>" + wk.nextWeekFocus.map(function (f) { return '<p class="muted">' + esc(f) + "</p>"; }).join("") : "") +
-        "</section></div>";
+          '<div class="zone-split"><div><span><i class="dot" style="background:' + BLUE + '"></i>Zone 1 Bleu</span><b>' + esc(String(wk.blueMin || 0)) + " min · " + esc(String(wk.bluePct || 0)) + ' %</b></div>' +
+          '<div><span><i class="dot" style="background:' + GREEN + '"></i>Zone 2 Vert</span><b>' + esc(String(wk.greenMin || 0)) + " min · " + esc(String(wk.greenPct || 0)) + ' %</b></div>' +
+          '<div><span><i class="dot" style="background:' + RED + '"></i>Zone 3 Rouge</span><b>' + esc(String(wk.redMin || 0)) + " min · " + esc(String(wk.redPct || 0)) + " %</b></div></div></section>" +
+        (showNutrition ? '<section class="card" aria-label="Export pour le nutritionniste"><h2>Rapport nutritionniste (.html)</h2><div class="seg" style="margin-top:12px" role="group" aria-label="Période du rapport">' +
+          '<button class="' + (state.nutriPeriod === "sat" ? "on" : "") + '" data-nutri-period="sat" aria-pressed="' + (state.nutriPeriod === "sat") + '">Sam. → Sam.</button>' +
+          '<button class="' + (state.nutriPeriod !== "sat" ? "on" : "") + '" data-nutri-period="week" aria-pressed="' + (state.nutriPeriod !== "sat") + '">Lun. → Dim.</button></div>' +
+          '<p class="faint" style="margin-top:8px">' + esc((state.nutriPeriod === "sat" ? "Semaine nutritionniste Sam. → Sam." : "Semaine civile Lun. → Dim.") + " · " + (function () { var inf = nutriPeriodInfo(state.nutriPeriod === "week" ? "week" : "sat"); return nutriShortRange(inf.start, inf.end); })()) + "</p>" +
+          '<button type="button" class="export-btn" id="nutriExportBtn" data-export-report>Exporter le rapport (.html)</button></section>' : "") +
+        '<section class="card"><h2>Synthèse & analyse</h2>' + (bullets.length ? '<ul class="bullets">' + bullets.map(function (b) { return "<li>" + esc(b) + "</li>"; }).join("") + "</ul>" : '<p class="muted">Pas de synthèse pour cette semaine.</p>') + "</section>" +
+        '<section class="card"><h2>Prévu ERGON vs Réalisé Garmin</h2>' + (days.length ? days.map(function (day) {
+          var status = dayCompareStatus(day);
+          var planned = (day.planned || []).map(function (p) { return p.title || p.type || "Séance"; }).join(" · ") || "Rien de prévu";
+          var actual = (day.actual || []).map(function (a) { return a.name || a.type || "Séance"; }).join(" · ") || "Aucune séance";
+          return '<div class="compare-row"><div class="between"><b>' + esc((day.dayName || "") + " " + (day.shortDate || dateLabel(day.date))) + '</b><span class="pill ' + status.c + '">' + esc(status.t) + "</span></div>" +
+            '<div class="faint" style="margin-top:4px">Prévu · ' + esc(planned) + "</div><div class=\"faint\">Réalisé · " + esc(actual) + "</div></div>";
+        }).join("") : '<p class="muted" style="margin-top:8px">Pas de détail jour par jour pour cette semaine.</p>') + "</section>" +
+        '<section class="card"><h2>Archive des semaines (' + weeks.length + ")</h2>" + weeks.map(function (week) {
+          return '<button class="archive-btn" data-week="' + esc(week.weekId) + '"><div class="between"><b>' + esc(week.label || week.weekId) + '</b><span class="faint">' + (week.weekId === wk.weekId ? "Sélectionnée" : "") + "</span></div>" +
+            '<div class="faint" style="margin-top:4px">' + esc((has(week.hrvAvg) ? fr(week.hrvAvg, 1) + " ms" : "—") + " · " + (has(week.recoveryAvg) ? Math.round(week.recoveryAvg) + " % forme" : "—") + " · " + (week.sessionsCount || 0) + " séa. · " + (has(week.tssTotal) ? fr(week.tssTotal, 0) : "—") + " TSS") + "</div></button>";
+        }).join("") + "</section></div>";
     }
 
     function recoverySheet(day) {
@@ -764,7 +931,8 @@
         '<div class="faint">' + esc(dateLabel(session.d) + (session.t ? " · " + session.t : "")) + "</div>" +
         kpiStrip(session) +
         '<div id="streamBody"><p class="muted">Chargement des courbes…</p></div>' +
-        '<div id="zoneBody">' + calculatedZonesHtml(fallbackZoneSeconds(session, z), z) + "</div></div>";
+        '<div id="zoneBody">' + calculatedZonesHtml(fallbackZoneSeconds(session, z), z) + "</div>" +
+        '<div id="lapsBody"></div></div>';
     }
     function kpiStrip(session) {
       var avgPace = has(session.pa) ? pace(session.pa) : (has(session.km) && session.km > 0 && has(session.mv) ? pace(session.mv / session.km) : "—");
@@ -859,15 +1027,55 @@
       document.body.appendChild(back);
       return back;
     }
+    function normalizeStreamPoints(points) {
+      return (points || []).filter(function (p) { return p && Number.isFinite(Number(p.t)); }).map(function (p) {
+        var q = Object.assign({}, p);
+        // Certaines sources stockent l'allure en m/s (ex. 3,442) au lieu de s/km.
+        var v = num(q.paceSecKm);
+        if (v == null && q.pace != null) v = num(q.pace);
+        if (v == null && q.speed != null && num(q.speed) > 0) v = 1000 / num(q.speed);
+        if (v != null && v > 0 && v < 15) v = 1000 / v;
+        if (v != null) q.paceSecKm = v;
+        return q;
+      });
+    }
+    function localStreamsOf(id) {
+      var store = state.streams || {};
+      var v = store[id] || store[String(id).replace(/^g/, "")] || null;
+      if (!v) return null;
+      if (Array.isArray(v)) return { points: v, laps: [], summary: {} };
+      return v;
+    }
+    function renderStreams(session, data) {
+      var body = document.getElementById("streamBody");
+      if (!body) return;
+      var pts = normalizeStreamPoints(data && data.points);
+      var z = zones((dayOf(session.d) || { sh: 0 }).sh);
+      var laps = ((data && data.laps) || []).map(function (lap, i) {
+        return "<tr><td>" + (i + 1) + "</td><td>" + esc(lap.label || lap.type || "") + "</td><td class='r'>" + esc(dur(lap.durationSec)) + "</td><td class='r'>" + esc(has(lap.distM) ? fr(lap.distM / 1000, 2) : "—") + "</td><td class='r'>" + esc(pace(lap.avgPaceSecKm)) + "</td><td class='r'>" + esc(has(lap.avgHr) ? Math.round(lap.avgHr) : "—") + "</td></tr>";
+      }).join("");
+      dualChartState = (!pts.length || (data && data.available === false)) ? null : { pts: pts, z: z, summary: (data && data.summary) || {}, session: session, hr: true, pace: true };
+      body.innerHTML = dualChartState ? dualChartCard() : '<p class="muted">Pas de courbe disponible pour cette séance.</p>';
+      var zoneBody = document.getElementById("zoneBody");
+      if (zoneBody && pts.length) {
+        var secs = streamZoneSeconds(pts, z);
+        if (secs.z0 + secs.z1 + secs.z2 + secs.z3 > 0) zoneBody.innerHTML = calculatedZonesHtml(secs, z);
+      }
+      var lapsBody = document.getElementById("lapsBody");
+      if (lapsBody) lapsBody.innerHTML = laps ? '<section class="subcard"><h2>Tours</h2><table class="laps"><thead><tr><th>#</th><th>Tour</th><th class="r">Durée</th><th class="r">km</th><th class="r">Allure</th><th class="r">FC</th></tr></thead><tbody>' + laps + "</tbody></table></section>" : "";
+      bindChartTips(body);
+    }
     async function openSession(id) {
       var session = state.sessions.filter(function (s) { return s.id === id; })[0];
       if (!session) return;
       var back = openSheet(sessionSheet(session));
+      var local = localStreamsOf(id);
       var url = isCoach() ? "/api/coach/sessions/" + encodeURIComponent(id) + "/streams" : VFC_API_BASE + "/api/sessions/" + encodeURIComponent(id) + "/streams";
       var headers = {};
       if (!isCoach()) {
         var token = getApiToken();
         if (!token) {
+          if (local) { renderStreams(session, local); return; }
           var noTok = document.getElementById("streamBody");
           if (noTok) noTok.innerHTML = '<p class="muted">Courbes disponibles avec le jeton API VFC Botty (⚙).</p>';
           return;
@@ -878,24 +1086,10 @@
         var res = await fetch(url, { cache: "no-store", credentials: "same-origin", headers: headers });
         if (!res.ok) throw new Error("HTTP " + res.status);
         var data = await res.json();
-        var body = document.getElementById("streamBody");
-        if (!body) return;
-        var pts = (data.points || []).filter(function (p) { return p && Number.isFinite(Number(p.t)); });
-        var z = zones((dayOf(session.d) || { sh: 0 }).sh);
-        var laps = (data.laps || []).map(function (lap, i) {
-          return "<tr><td>" + (i + 1) + "</td><td>" + esc(lap.label || lap.type || "") + "</td><td class='r'>" + esc(dur(lap.durationSec)) + "</td><td class='r'>" + esc(has(lap.distM) ? fr(lap.distM / 1000, 2) : "—") + "</td><td class='r'>" + esc(pace(lap.avgPaceSecKm)) + "</td><td class='r'>" + esc(has(lap.avgHr) ? Math.round(lap.avgHr) : "—") + "</td></tr>";
-        }).join("");
-        body.innerHTML = (!pts.length || data.available === false)
-          ? '<p class="muted">Pas de courbe disponible pour cette séance.</p>'
-          : hrCard(pts, z, data.summary || {}, session) + paceCard(pts, data.summary || {}, session) +
-            (laps ? '<section class="subcard"><h2>Tours</h2><table class="laps"><thead><tr><th>#</th><th>Tour</th><th class="r">Durée</th><th class="r">km</th><th class="r">Allure</th><th class="r">FC</th></tr></thead><tbody>' + laps + "</tbody></table></section>" : "");
-        var zoneBody = document.getElementById("zoneBody");
-        if (zoneBody && pts.length) {
-          var secs = streamZoneSeconds(pts, z);
-          if (secs.z0 + secs.z1 + secs.z2 + secs.z3 > 0) zoneBody.innerHTML = calculatedZonesHtml(secs, z);
-        }
-        bindChartTips(body);
+        if ((!data || !(data.points || []).length) && local) data = local;
+        renderStreams(session, data);
       } catch (e) {
+        if (local) { renderStreams(session, local); return; }
         var bodyFail = document.getElementById("streamBody");
         if (bodyFail) bodyFail.innerHTML = '<p class="muted">Courbe indisponible pour le moment.</p>';
       }
@@ -956,6 +1150,96 @@
       if (!Number.isFinite(t0)) t0 = series[0].t;
       if (!Number.isFinite(t1) || !(t1 > t0)) t1 = Math.max(series[series.length - 1].t, t0 + 1);
       return { series: series, yMin: yMin, yMax: yMax, t0: t0, t1: t1, kind: kind, z: z };
+    }
+    var dualChartState = null;
+    function nearestPoint(series, t) {
+      var best = series[0], dist = Infinity;
+      series.forEach(function (p) {
+        var d = Math.abs(p.t - t);
+        if (d < dist) { dist = d; best = p; }
+      });
+      return best;
+    }
+    function dualChartCard() {
+      var stateChart = dualChartState;
+      if (!stateChart) return "";
+      var hrModel = chartModel(stateChart.pts, "hr", stateChart.z);
+      var paceModel = chartModel(stateChart.pts, "pace");
+      var hrs = hrModel ? hrModel.series.map(function (p) { return p.v; }) : [];
+      var paces = paceModel ? paceModel.series.map(function (p) { return p.v; }) : [];
+      var avgHr = has(stateChart.summary.avgHr) ? stateChart.summary.avgHr : (hrs.length ? hrs.reduce(function (a, b) { return a + b; }, 0) / hrs.length : stateChart.session.ah);
+      var maxHr = has(stateChart.summary.maxHr) ? stateChart.summary.maxHr : (hrs.length ? Math.max.apply(null, hrs) : stateChart.session.mh);
+      var avgPace = has(stateChart.summary.avgPaceSecKm) ? stateChart.summary.avgPaceSecKm : (has(stateChart.session.pa) ? stateChart.session.pa : (paces.length ? paces.reduce(function (a, b) { return a + b; }, 0) / paces.length : null));
+      var bestPace = paces.length ? Math.min.apply(null, paces) : null;
+      var pills = '<button class="pill chart-toggle' + (stateChart.hr ? "" : " off") + '" data-chart="hr" aria-pressed="' + (stateChart.hr ? "true" : "false") + '"><i class="swatch" style="background:#F43F5E"></i>FC (' +
+        (has(avgHr) ? Math.round(avgHr) : "—") + " / " + (has(maxHr) ? Math.round(maxHr) : "—") + ")</button>" +
+        '<button class="pill chart-toggle' + (stateChart.pace ? "" : " off") + '" data-chart="pace" aria-pressed="' + (stateChart.pace ? "true" : "false") + '"><i class="swatch" style="background:#38BDF8"></i>Allure (' +
+        (has(avgPace) ? esc(pace(avgPace).replace(" /km", "")) : "—") + " / " + (has(bestPace) ? esc(pace(bestPace).replace(" /km", "")) : "—") + ")</button>" +
+        (has(stateChart.summary.decouplingPct) ? '<span class="pill">' + esc(fr(stateChart.summary.decouplingPct, 1)) + " % découplage</span>" : "");
+      return '<section class="subcard"><div class="chart-head"><h2>Fréquence cardiaque & Allure</h2><div class="pills">' + pills + "</div></div>" +
+        ((hrModel || paceModel) ? dualChart(hrModel, paceModel, stateChart) : '<p class="faint">Courbe indisponible.</p>') + "</section>";
+    }
+    function dualChart(hrModel, paceModel, stateChart) {
+      var w = 360, h = 214, left = 34, right = 40, top = 12, bottom = 26;
+      var plotW = w - left - right, plotH = h - top - bottom;
+      var t0 = (hrModel || paceModel).t0, t1 = (hrModel || paceModel).t1;
+      function X(t) { return left + plotW * (t - t0) / (t1 - t0); }
+      function Yhr(v) {
+        var clamped = Math.max(hrModel.yMin, Math.min(hrModel.yMax, v));
+        return top + plotH * (1 - (clamped - hrModel.yMin) / (hrModel.yMax - hrModel.yMin));
+      }
+      function Ypace(v) {
+        var clamped = Math.max(paceModel.yMin, Math.min(paceModel.yMax, v));
+        return top + plotH * ((clamped - paceModel.yMin) / (paceModel.yMax - paceModel.yMin));
+      }
+      var bands = "";
+      if (hrModel) {
+        [[hrModel.yMin, hrModel.z.z1a, "rgba(148,163,184,0.16)"], [hrModel.z.z1a, hrModel.z.z1b, "rgba(37,99,235,0.16)"], [hrModel.z.z1b, hrModel.z.z2b, "rgba(22,163,74,0.16)"], [hrModel.z.z2b, hrModel.yMax, "rgba(220,38,38,0.16)"]].forEach(function (b) {
+          var lo = Math.max(hrModel.yMin, b[0]), hi = Math.min(hrModel.yMax, b[1]);
+          if (!(hi > lo)) return;
+          var y1 = Yhr(hi), y2 = Yhr(lo);
+          bands += '<rect x="' + left + '" y="' + Math.min(y1, y2).toFixed(1) + '" width="' + plotW + '" height="' + Math.abs(y2 - y1).toFixed(1) + '" fill="' + b[2] + '"/>';
+        });
+      }
+      var grid = "";
+      if (hrModel) {
+        var step = hrModel.yMax - hrModel.yMin > 40 ? 20 : 10;
+        for (var bpm = Math.ceil(hrModel.yMin / step) * step; bpm <= hrModel.yMax; bpm += step) {
+          var y = Yhr(bpm).toFixed(1);
+          grid += '<line x1="' + left + '" y1="' + y + '" x2="' + (w - right) + '" y2="' + y + '" stroke="rgba(148,163,184,0.38)" stroke-dasharray="3 4"/>' +
+            '<text x="' + (left - 6) + '" y="' + (Number(y) + 3) + '" text-anchor="end" fill="#F43F5E" font-size="10">' + Math.round(bpm) + "</text>";
+        }
+      }
+      if (paceModel) {
+        var paceStep = paceModel.yMax - paceModel.yMin > 90 ? 30 : 15;
+        for (var paceTick = Math.ceil(paceModel.yMin / paceStep) * paceStep; paceTick <= paceModel.yMax; paceTick += paceStep) {
+          var py = Ypace(paceTick).toFixed(1);
+          grid += '<text x="' + (w - right + 6) + '" y="' + (Number(py) + 3) + '" text-anchor="start" fill="#2563EB" font-size="10">' + pace(paceTick).replace(" /km", "") + "</text>";
+        }
+      }
+      var span = t1 - t0;
+      var ticksX = timeTicks(span);
+      var xLabels = ticksX.map(function (elapsed, i) {
+        var anchor = i === 0 ? "start" : i === ticksX.length - 1 ? "end" : "middle";
+        return '<text x="' + X(t0 + elapsed).toFixed(1) + '" y="' + (h - 8) + '" text-anchor="' + anchor + '" fill="currentColor" font-size="10" opacity="0.78">' + elapsedLabel(elapsed) + "</text>";
+      }).join("");
+      function linePath(model, Y) {
+        return model.series.map(function (p, i) { return (i ? "L" : "M") + X(p.t).toFixed(1) + " " + Y(p.v).toFixed(1); }).join(" ");
+      }
+      var hrLine = hrModel && stateChart.hr ? linePath(hrModel, Yhr) : "";
+      var paceLine = paceModel && stateChart.pace ? linePath(paceModel, Ypace) : "";
+      var hrArea = hrLine ? hrLine + " L" + X(hrModel.series[hrModel.series.length - 1].t).toFixed(1) + " " + (top + plotH) + " L" + X(hrModel.series[0].t).toFixed(1) + " " + (top + plotH) + " Z" : "";
+      chartSeries.dualChart = { hrModel: hrModel, paceModel: paceModel, z: stateChart.z, left: left, top: top, plotW: plotW, plotH: plotH, w: w, h: h, t0: t0, t1: t1 };
+      return '<div class="chart-wrap"><svg class="chart stream-chart" id="dualChart" viewBox="0 0 ' + w + " " + h + '">' +
+        '<defs><clipPath id="dualClip"><rect x="' + left + '" y="' + top + '" width="' + plotW + '" height="' + plotH + '"/></clipPath>' +
+        '<linearGradient id="dualFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#F43F5E" stop-opacity="0.22"/><stop offset="100%" stop-color="#F43F5E" stop-opacity="0.02"/></linearGradient></defs>' +
+        '<g clip-path="url(#dualClip)">' + bands +
+        (hrArea ? '<path d="' + hrArea + '" fill="url(#dualFill)"/>' : "") +
+        (hrLine ? '<path d="' + hrLine + '" fill="none" stroke="#F43F5E" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>' : "") +
+        (paceLine ? '<path d="' + paceLine + '" fill="none" stroke="#38BDF8" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>' : "") +
+        "</g>" + grid + xLabels +
+        '<line class="cross" x1="0" y1="' + top + '" x2="0" y2="' + (top + plotH) + '" stroke="#64748B" stroke-width="1" opacity="0"/>' +
+        "</svg></div>";
     }
     function sportChart(model, id, color) {
       var w = 340, h = 196, left = 36, right = 10, top = 10, bottom = 26;
@@ -1046,6 +1330,22 @@
           if (!info) return;
           var rect = svg.getBoundingClientRect();
           var x = (ev.clientX - rect.left) / rect.width * info.w;
+          if (svg.id === "dualChart") {
+            var tDual = info.t0 + (info.t1 - info.t0) * Math.max(0, Math.min(1, (x - info.left) / info.plotW));
+            var hrPoint = info.hrModel ? nearestPoint(info.hrModel.series, tDual) : null;
+            var pacePoint = info.paceModel ? nearestPoint(info.paceModel.series, tDual) : null;
+            var anchorT = hrPoint ? hrPoint.t : (pacePoint ? pacePoint.t : tDual);
+            var pxDual = info.left + info.plotW * (anchorT - info.t0) / (info.t1 - info.t0);
+            if (cross) { cross.setAttribute("x1", pxDual.toFixed(1)); cross.setAttribute("x2", pxDual.toFixed(1)); cross.setAttribute("opacity", "0.8"); }
+            tip.hidden = false;
+            tip.textContent = elapsedLabel(anchorT - info.t0) +
+              (hrPoint ? " · " + Math.round(hrPoint.v) + " bpm · " + zoneNameFor(hrPoint.v, info.z) : "") +
+              (pacePoint ? " · " + pace(pacePoint.v) : "");
+            var tipDualW = tip.offsetWidth || 220;
+            tip.style.left = Math.max(8, Math.min(rect.width - tipDualW - 8, pxDual / info.w * rect.width - tipDualW / 2)) + "px";
+            tip.style.top = "8px";
+            return;
+          }
           var model = info.model;
           var best = model.series[0], bestDist = Infinity;
           model.series.forEach(function (p) {
@@ -1068,7 +1368,7 @@
     }
 
     document.body.addEventListener("click", function (ev) {
-      var t = ev.target.closest("[data-tab],[data-shift],[data-today],[data-theme],[data-sheet],[data-close],[data-session],[data-trend],[data-period],[data-filter],[data-ergon],[data-week]");
+      var t = ev.target.closest("[data-tab],[data-shift],[data-today],[data-theme],[data-sheet],[data-close],[data-session],[data-trend],[data-period],[data-filter],[data-ergon],[data-week],[data-chart]");
       if (!t) return;
       if (t.hasAttribute("data-tab")) { state.tab = t.getAttribute("data-tab"); render(); return; }
       if (t.hasAttribute("data-shift")) {
@@ -1083,8 +1383,8 @@
         render(); return;
       }
       if (t.hasAttribute("data-theme")) {
-        var order = ["auto", "dark", "light"];
-        var cur = document.documentElement.getAttribute("data-theme") || "auto";
+        var order = ["light", "dark", "auto"];
+        var cur = document.documentElement.getAttribute("data-theme") || "light";
         var next = order[(order.indexOf(cur) + 1) % order.length];
         document.documentElement.setAttribute("data-theme", next);
         try { localStorage.setItem("vfc_theme", next); } catch (e) {}
@@ -1099,7 +1399,18 @@
       if (t.hasAttribute("data-period")) { state.period = Number(t.getAttribute("data-period")); render(); return; }
       if (t.hasAttribute("data-filter")) { state.filter = t.getAttribute("data-filter"); render(); return; }
       if (t.hasAttribute("data-ergon")) { state.ergon = t.getAttribute("data-ergon"); render(); return; }
-      if (t.hasAttribute("data-week") && t.getAttribute("data-week")) { state.weekId = t.getAttribute("data-week"); render(); }
+      if (t.hasAttribute("data-week") && t.getAttribute("data-week")) {
+        state.weekId = t.getAttribute("data-week");
+        render();
+        window.scrollTo({ top: 0, behavior: "smooth" });
+        return;
+      }
+      if (t.hasAttribute("data-chart") && dualChartState) {
+        var key = t.getAttribute("data-chart");
+        dualChartState[key] = !dualChartState[key];
+        var cbody = document.getElementById("streamBody");
+        if (cbody) { cbody.innerHTML = dualChartCard(); bindChartTips(cbody); }
+      }
     });
 
     function applyData(data) {
@@ -1111,6 +1422,7 @@
       });
       state.sessions = (data.S || []).slice().sort(function (a, b) { return (a.d + a.t) < (b.d + b.t) ? 1 : -1; });
       state.exact = data.EX || {};
+      state.streams = data.streams || data.STREAMS || state.streams || {};
       state.planned = data.PLANNED || {};
       reconcileServerSwaps(data);
       state.nutrition = data.nutrition && data.nutrition.days ? data.nutrition : { days: {} };
@@ -2059,8 +2371,8 @@
 
     try {
       var saved = localStorage.getItem("vfc_theme");
-      document.documentElement.setAttribute("data-theme", saved || "auto");
-    } catch (e) { document.documentElement.setAttribute("data-theme", "auto"); }
+      document.documentElement.setAttribute("data-theme", saved === "dark" || saved === "light" || saved === "auto" ? saved : "light");
+    } catch (e) { document.documentElement.setAttribute("data-theme", "light"); }
     load().catch(fail);
   })();
   </script>
