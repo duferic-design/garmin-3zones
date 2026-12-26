@@ -3841,7 +3841,7 @@
       setSyncBusy(true, "syncApiBtn");
       showToast("Synchro VFC (API) en cours…");
       try {
-        var res = await fetch(VFC_API_BASE + "/api/sync/intervals", { method: "POST", cache: "no-store", headers: apiHeaders(token, true), body: "{}" });
+        var res = await fetch(VFC_API_BASE + "/api/sync/garmin", { method: "POST", cache: "no-store", headers: apiHeaders(token, true), body: "{}" });
         var body = null; try { body = await res.json(); } catch (_) {}
         if (res.status === 401 || res.status === 403) {
           setSyncBusy(false); showToast("Jeton API VFC Botty refusé — vérifie-le.", 5000); openSheet(); return;
