@@ -202,9 +202,11 @@
     }
     .sheet {
       width: min(520px, 100%); max-height: min(92vh, 900px); overflow: auto;
-      background: var(--bg-elev); color: var(--text); border-radius: 24px 24px 0 0;
+      background: color-mix(in srgb, var(--bg-elev) 86%, transparent); color: var(--text); border-radius: 24px 24px 0 0;
       padding: 12px 16px calc(20px + env(safe-area-inset-bottom));
-      box-shadow: var(--shadow);
+      box-shadow: var(--shadow), inset 0 1px 0 rgba(255,255,255,0.14);
+      backdrop-filter: blur(28px) saturate(180%);
+      -webkit-backdrop-filter: blur(28px) saturate(180%);
     }
     .grab { width: 42px; height: 5px; border-radius: 99px; background: var(--fill); margin: 0 auto 12px; }
     .close { border: 0; background: var(--fill); border-radius: 999px; min-height: 34px; padding: 0 12px; }
@@ -220,8 +222,39 @@
     .tip {
       position: absolute; pointer-events: none; background: var(--bg-elev); border: 1px solid var(--border);
       border-radius: 10px; padding: 6px 8px; font-size: 12px; box-shadow: var(--shadow);
+      white-space: nowrap; z-index: 2;
     }
     .chart-wrap { position: relative; }
+    .kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 12px 0; }
+    .kpi {
+      background: var(--glass); border: 1px solid var(--border); border-radius: 16px;
+      padding: 10px 6px; text-align: center;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.14);
+      backdrop-filter: blur(16px) saturate(160%);
+      -webkit-backdrop-filter: blur(16px) saturate(160%);
+    }
+    .kpi span { display: block; color: var(--text-3); font-size: 10px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
+    .kpi b { display: block; margin-top: 3px; font-size: 13px; letter-spacing: -0.02em; line-height: 1.2; }
+    .subcard {
+      margin-top: 12px; padding: 12px; border-radius: 18px;
+      background: var(--glass); border: 1px solid var(--border);
+      box-shadow: 0 10px 28px rgba(0,0,0,0.16), inset 0 1px 0 rgba(255,255,255,0.14);
+      backdrop-filter: blur(18px) saturate(160%);
+      -webkit-backdrop-filter: blur(18px) saturate(160%);
+    }
+    .chart-head { display: flex; flex-direction: column; gap: 8px; margin-bottom: 6px; }
+    .pills { display: flex; flex-wrap: wrap; gap: 6px; }
+    .zone-row { padding: 10px 0; border-bottom: 1px solid var(--border); }
+    .zone-row:last-child { border-bottom: 0; }
+    .zone-head { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; align-items: baseline; }
+    .zone-name { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; }
+    .zone-name .dot { margin-right: 0; }
+    .zone-meta { color: var(--text-2); font-size: 12px; font-weight: 650; text-align: right; }
+    .zbar { height: 8px; border-radius: 999px; background: var(--fill); overflow: hidden; margin-top: 8px; }
+    .zbar i { display: block; height: 100%; border-radius: 999px; }
+    .laps { margin-top: 4px; }
+    .laps td, .laps th { padding: 10px 4px; font-variant-numeric: tabular-nums; }
+    .stream-chart { touch-action: none; }
     .err { padding: 18px; }
     .token-box { display: flex; flex-direction: column; gap: 8px; }
     .token-box input { border-radius: 12px; border: 1px solid var(--border); background: var(--fill); padding: 10px 12px; }
@@ -729,69 +762,64 @@
       var z = zones(day.sh);
       return '<div class="sheet" id="sessionSheet"><div class="grab"></div><div class="between"><div><div class="faint">' + esc(sportName(session.ty)) + '</div><h2>' + esc(session.n || sportName(session.ty)) + '</h2></div><button class="close" data-close>Fermer</button></div>' +
         '<div class="faint">' + esc(dateLabel(session.d) + (session.t ? " · " + session.t : "")) + "</div>" +
+        kpiStrip(session) +
         '<div id="streamBody"><p class="muted">Chargement des courbes…</p></div>' +
-        zoneDetail(session, z) + "</div>";
+        '<div id="zoneBody">' + calculatedZonesHtml(fallbackZoneSeconds(session, z), z) + "</div></div>";
     }
-    function zoneDetail(session, z) {
-      var ex = state.exact[session.id];
-      if (Array.isArray(ex) && ex.length) {
-        return '<h2 style="margin-top:16px">Zones FC Garmin</h2>' + ex.map(function (row) {
-          return '<div class="kv"><span>' + esc(row[0] || "") + " · " + esc(row[1] || "") + '</span><b>' + esc(dur(row[4])) + "</b></div>";
-        }).join("");
+    function kpiStrip(session) {
+      var avgPace = has(session.pa) ? pace(session.pa) : (has(session.km) && session.km > 0 && has(session.mv) ? pace(session.mv / session.km) : "—");
+      var hr = has(session.ah) || has(session.mh) ? (has(session.ah) ? Math.round(session.ah) : "—") + " / " + (has(session.mh) ? Math.round(session.mh) : "—") : "—";
+      var items = [
+        ["Distance", has(session.km) && session.km > 0 ? fr(session.km, 2) + " km" : "—"],
+        ["Durée", has(session.mv) ? dur(session.mv) : dur(session.el)],
+        ["FC moy. / max", hr],
+        ["Allure moy.", avgPace],
+        ["Calories", has(session.cal) ? fr(session.cal, 0) + " kcal" : "—"],
+        ["Charge", has(session.load) ? fr(session.load, 0) : "—"]
+      ];
+      return '<div class="kpis">' + items.map(function (item) {
+        return '<div class="kpi"><span>' + esc(item[0]) + "</span><b>" + esc(item[1]) + "</b></div>";
+      }).join("") + "</div>";
+    }
+    function zoneNameFor(hr, z) {
+      if (hr == null) return "—";
+      if (hr < z.z1a) return "Sous Z1";
+      if (hr <= z.z1b) return "Zone 1 · Bleu";
+      if (hr <= z.z2b) return "Zone 2 · Vert";
+      return "Zone 3 · Rouge";
+    }
+    function streamZoneSeconds(points, z) {
+      var acc = { z0: 0, z1: 0, z2: 0, z3: 0 };
+      for (var i = 1; i < points.length; i++) {
+        var dt = Number(points[i].t) - Number(points[i - 1].t);
+        var hr = num(points[i - 1].hr);
+        if (!(dt > 0) || hr == null || hr <= 40) continue;
+        if (hr < z.z1a) acc.z0 += dt;
+        else if (hr <= z.z1b) acc.z1 += dt;
+        else if (hr <= z.z2b) acc.z2 += dt;
+        else acc.z3 += dt;
       }
-      if (Array.isArray(session.zt)) {
-        return '<h2 style="margin-top:16px">Zones FC</h2>' + session.zt.map(function (sec, i) {
-          return '<div class="kv"><span>Zone ' + (i + 1) + '</span><b>' + esc(dur(sec)) + "</b></div>";
-        }).join("") + '<p class="faint">Repères du jour : Bleu ' + z.z1a + "–" + z.z1b + ", Vert " + z.z2a + "–" + z.z2b + ", Rouge ≥ " + z.z3 + ".</p>";
-      }
-      return "";
+      return acc;
     }
-    function streamCharts(data, session) {
-      var day = dayOf(session.d) || { sh: 0 };
-      var z = zones(day.sh);
-      var pts = (data.points || []).filter(function (p) { return p && Number.isFinite(p.t); });
-      if (!pts.length || data.available === false) return '<p class="muted">Pas de courbe disponible pour cette séance.</p>';
-      var hrs = pts.map(function (p) { return num(p.hr); }).filter(function (v) { return v != null; });
-      var paces = pts.map(function (p) { return num(p.paceSecKm); }).filter(function (v) { return v && v > 0 && v < 1800; });
-      function svg(values, colorize) {
-        if (values.length < 2) return '<p class="faint">Courbe indisponible.</p>';
-        var min = Math.min.apply(null, values), max = Math.max.apply(null, values);
-        if (min === max) { min -= 1; max += 1; }
-        var w = 320, h = 150, pad = 16;
-        function X(i) { return pad + (w - pad * 2) * i / (values.length - 1); }
-        function Y(v) { return pad + (h - pad * 2) * (1 - (v - min) / (max - min)); }
-        var bands = "";
-        if (colorize) {
-          [[0, z.z1a, "rgba(148,163,184,0.16)"], [z.z1a, z.z1b, "rgba(37,99,235,0.16)"], [z.z1b, z.z2b, "rgba(22,163,74,0.16)"], [z.z2b, 250, "rgba(220,38,38,0.16)"]].forEach(function (b) {
-            var y1 = Y(Math.min(max, b[1])), y2 = Y(Math.max(min, b[0]));
-            if (y2 > y1) bands += '<rect x="' + pad + '" y="' + y1.toFixed(1) + '" width="' + (w - pad * 2) + '" height="' + (y2 - y1).toFixed(1) + '" fill="' + b[2] + '"/>';
-          });
-        }
-        var d = values.map(function (v, i) { return (i ? "L" : "M") + X(i).toFixed(1) + " " + Y(v).toFixed(1); }).join(" ");
-        return '<div class="chart-wrap"><svg class="chart stream-chart" viewBox="0 0 ' + w + " " + h + '" data-min="' + min + '" data-max="' + max + '">' + bands +
-          '<path d="' + d + '" fill="none" stroke="' + (colorize ? RED : BLUE) + '" stroke-width="2.4" stroke-linejoin="round"/>' +
-          values.map(function (v, i) { return '<circle class="pt" cx="' + X(i).toFixed(1) + '" cy="' + Y(v).toFixed(1) + '" r="8" fill="transparent" data-i="' + i + '"/>'; }).join("") +
-          "</svg></div>";
-      }
-      var laps = (data.laps || []).map(function (lap, i) {
-        return "<tr><td>" + (i + 1) + "</td><td>" + esc(lap.label || lap.type || "") + "</td><td class='r'>" + esc(dur(lap.durationSec)) + "</td><td class='r'>" + esc(has(lap.distM) ? fr(lap.distM / 1000, 2) : "—") + "</td><td class='r'>" + esc(pace(lap.avgPaceSecKm)) + "</td><td class='r'>" + esc(has(lap.avgHr) ? Math.round(lap.avgHr) : "—") + "</td></tr>";
-      }).join("");
-      var dec = data.summary && has(data.summary.decouplingPct) ? '<span class="pill">' + esc(fr(data.summary.decouplingPct, 1)) + " % découplage</span>" : "";
-      return '<div class="between" style="margin-top:12px"><h2>Courbe FC</h2>' + dec + "</div>" + svg(hrs, true) +
-        "<h2 style='margin-top:12px'>Courbe allure</h2>" + svg(paces.map(function (p) { return p; }), false).replace("1 - (v - min)", "KEEP") +
-        (laps ? '<h2 style="margin-top:12px">Tours</h2><table><thead><tr><th>#</th><th>Type</th><th class="r">Durée</th><th class="r">km</th><th class="r">Allure</th><th class="r">FC</th></tr></thead><tbody>' + laps + "</tbody></table>" : "");
+    function fallbackZoneSeconds(session, z) {
+      var split = zoneSplit(session, z);
+      if (!split) return { z0: 0, z1: 0, z2: 0, z3: 0 };
+      return { z0: split.z0 * split.total, z1: split.z1 * split.total, z2: split.z2 * split.total, z3: split.z3 * split.total };
     }
-    function paceSvg(values) {
-      if (values.length < 2) return '<p class="faint">Courbe d’allure indisponible.</p>';
-      var min = Math.min.apply(null, values), max = Math.max.apply(null, values);
-      if (min === max) { min -= 1; max += 1; }
-      var w = 320, h = 150, pad = 16;
-      function X(i) { return pad + (w - pad * 2) * i / (values.length - 1); }
-      function Y(v) { return pad + (h - pad * 2) * ((v - min) / (max - min)); }
-      var d = values.map(function (v, i) { return (i ? "L" : "M") + X(i).toFixed(1) + " " + Y(v).toFixed(1); }).join(" ");
-      return '<div class="chart-wrap"><svg class="chart stream-chart" viewBox="0 0 ' + w + " " + h + '"><path d="' + d + '" fill="none" stroke="' + BLUE + '" stroke-width="2.4"/></svg></div>';
+    function calculatedZonesHtml(seconds, z) {
+      var rows = [
+        ["z0", "Sous Z1", "< " + z.z1a + " bpm", GREY, seconds.z0],
+        ["z1", "Zone 1 · Bleu", z.z1a + "–" + z.z1b + " bpm", BLUE, seconds.z1],
+        ["z2", "Zone 2 · Vert", z.z2a + "–" + z.z2b + " bpm", GREEN, seconds.z2],
+        ["z3", "Zone 3 · Rouge", "≥ " + z.z3 + " bpm", RED, seconds.z3]
+      ].filter(function (row) { return row[0] !== "z0" || row[4] > 0; });
+      var total = seconds.z0 + seconds.z1 + seconds.z2 + seconds.z3;
+      if (!(total > 0)) return '<section class="subcard"><h2>Zones calculées du jour</h2><p class="faint">Pas de temps en zone pour cette séance.</p></section>';
+      return '<section class="subcard"><h2>Zones calculées du jour</h2>' + rows.map(function (row) {
+        var pct = Math.round(row[4] / total * 100);
+        return '<div class="zone-row"><div class="zone-head"><span class="zone-name"><i class="dot" style="background:' + row[3] + '"></i><b>' + esc(row[1]) + '</b></span><span class="zone-meta">' + esc(dur(row[4])) + " · " + pct + ' %</span><span class="faint">' + esc(row[2]) + "</span></div><div class=\"zbar\"><i style=\"width:" + pct + "%;background:" + row[3] + '"></i></div></div>';
+      }).join("") + "</section>";
     }
-
     var tabs = [
       ["jour", "Jour", "sun"],
       ["zones", "Zones", "pulse"],
@@ -853,51 +881,188 @@
         var body = document.getElementById("streamBody");
         if (!body) return;
         var pts = (data.points || []).filter(function (p) { return p && Number.isFinite(Number(p.t)); });
-        var hrs = pts.map(function (p) { return num(p.hr); }).filter(function (v) { return v != null; });
-        var paces = pts.map(function (p) { return num(p.paceSecKm); }).filter(function (v) { return v && v > 0 && v < 1800; });
-        var dec = data.summary && has(data.summary.decouplingPct) ? '<span class="pill">' + esc(fr(data.summary.decouplingPct, 1)) + " % découplage</span>" : "";
+        var z = zones((dayOf(session.d) || { sh: 0 }).sh);
         var laps = (data.laps || []).map(function (lap, i) {
           return "<tr><td>" + (i + 1) + "</td><td>" + esc(lap.label || lap.type || "") + "</td><td class='r'>" + esc(dur(lap.durationSec)) + "</td><td class='r'>" + esc(has(lap.distM) ? fr(lap.distM / 1000, 2) : "—") + "</td><td class='r'>" + esc(pace(lap.avgPaceSecKm)) + "</td><td class='r'>" + esc(has(lap.avgHr) ? Math.round(lap.avgHr) : "—") + "</td></tr>";
         }).join("");
         body.innerHTML = (!pts.length || data.available === false)
           ? '<p class="muted">Pas de courbe disponible pour cette séance.</p>'
-          : '<div class="between" style="margin-top:8px"><h2>Courbe FC</h2>' + dec + "</div>" + hrSvg(hrs, zones((dayOf(session.d) || { sh: 0 }).sh)) +
-            "<h2>Courbe allure</h2>" + paceSvg(paces) +
-            (laps ? '<h2 style="margin-top:12px">Tours</h2><table><thead><tr><th>#</th><th></th><th class="r">Durée</th><th class="r">km</th><th class="r">Allure</th><th class="r">FC</th></tr></thead><tbody>' + laps + "</tbody></table>" : "");
-        bindChartTips(body, pts);
+          : hrCard(pts, z, data.summary || {}, session) + paceCard(pts, data.summary || {}, session) +
+            (laps ? '<section class="subcard"><h2>Tours</h2><table class="laps"><thead><tr><th>#</th><th>Tour</th><th class="r">Durée</th><th class="r">km</th><th class="r">Allure</th><th class="r">FC</th></tr></thead><tbody>' + laps + "</tbody></table></section>" : "");
+        var zoneBody = document.getElementById("zoneBody");
+        if (zoneBody && pts.length) {
+          var secs = streamZoneSeconds(pts, z);
+          if (secs.z0 + secs.z1 + secs.z2 + secs.z3 > 0) zoneBody.innerHTML = calculatedZonesHtml(secs, z);
+        }
+        bindChartTips(body);
       } catch (e) {
         var bodyFail = document.getElementById("streamBody");
         if (bodyFail) bodyFail.innerHTML = '<p class="muted">Courbe indisponible pour le moment.</p>';
       }
     }
-    function hrSvg(values, z) {
-      if (values.length < 2) return '<p class="faint">Courbe FC indisponible.</p>';
-      var min = Math.min.apply(null, values.concat([z.z1a])), max = Math.max.apply(null, values.concat([z.z3]));
-      var w = 320, h = 160, pad = 16;
-      function X(i) { return pad + (w - pad * 2) * i / (values.length - 1); }
-      function Y(v) { return pad + (h - pad * 2) * (1 - (v - min) / (max - min || 1)); }
-      var bands = [[min, z.z1a, "rgba(148,163,184,0.18)"], [z.z1a, z.z1b, "rgba(37,99,235,0.18)"], [z.z1b, z.z2b, "rgba(22,163,74,0.18)"], [z.z2b, max, "rgba(220,38,38,0.18)"]];
-      var bg = bands.map(function (b) {
-        var y1 = Y(b[1]), y2 = Y(b[0]);
-        return '<rect x="' + pad + '" y="' + Math.min(y1, y2).toFixed(1) + '" width="' + (w - pad * 2) + '" height="' + Math.abs(y2 - y1).toFixed(1) + '" fill="' + b[2] + '"/>';
-      }).join("");
-      var d = values.map(function (v, i) { return (i ? "L" : "M") + X(i).toFixed(1) + " " + Y(v).toFixed(1); }).join(" ");
-      return '<div class="chart-wrap"><svg class="chart stream-chart" viewBox="0 0 ' + w + " " + h + '">' + bg + '<path d="' + d + '" fill="none" stroke="' + RED + '" stroke-width="2.4"/>' +
-        values.map(function (v, i) { return '<circle cx="' + X(i).toFixed(1) + '" cy="' + Y(v).toFixed(1) + '" r="7" fill="transparent" data-tip="' + Math.round(v) + ' bpm"/>'; }).join("") + "</svg></div>";
+    function elapsedLabel(sec) {
+      var n = Math.max(0, Math.round(num(sec) || 0));
+      var m = Math.floor(n / 60), s = n % 60;
+      return m + "'" + (s ? String(s).padStart(2, "0") : "");
     }
-    function bindChartTips(root, pts) {
+    function percentile(sorted, p) {
+      if (!sorted.length) return null;
+      var i = (sorted.length - 1) * p;
+      var lo = Math.floor(i), hi = Math.ceil(i);
+      return sorted[lo] + (sorted[hi] - sorted[lo]) * (i - lo);
+    }
+    function smoothSeries(series, radiusSec) {
+      var out = [], left = 0, right = 0;
+      for (var i = 0; i < series.length; i++) {
+        while (series[i].t - series[left].t > radiusSec) left++;
+        if (right < i) right = i;
+        while (right + 1 < series.length && series[right + 1].t - series[i].t <= radiusSec) right++;
+        var vals = [];
+        for (var j = left; j <= right; j++) vals.push(series[j].v);
+        vals.sort(function (a, b) { return a - b; });
+        out.push({ t: series[i].t, v: vals[Math.floor(vals.length / 2)] });
+      }
+      return out;
+    }
+    function timeTicks(span) {
+      var step = span >= 3600 ? 1200 : span >= 1500 ? 600 : span >= 600 ? 300 : 60;
+      var ticks = [0];
+      for (var t = step; t < span - step * 0.4; t += step) ticks.push(t);
+      if (span > 0) ticks.push(span);
+      return ticks;
+    }
+    function chartModel(points, kind, z) {
+      var raw = [];
+      points.forEach(function (p) {
+        var v = kind === "hr" ? num(p.hr) : num(p.paceSecKm);
+        if (kind === "hr" && (v == null || v <= 40)) return;
+        if (kind === "pace" && (v == null || v < 120 || v > 720)) return;
+        raw.push({ t: Number(p.t), v: v });
+      });
+      if (raw.length < 2) return null;
+      var series = smoothSeries(raw, kind === "pace" ? 20 : 8);
+      var values = series.map(function (p) { return p.v; }).slice().sort(function (a, b) { return a - b; });
+      var yMin, yMax;
+      if (kind === "hr") {
+        yMin = Math.floor((values[0] - 6) / 5) * 5;
+        yMax = Math.ceil((values[values.length - 1] + 6) / 5) * 5;
+      } else {
+        yMin = percentile(values, 0.02) - 15;
+        yMax = percentile(values, 0.98) + 15;
+      }
+      if (!(yMax > yMin)) { yMin -= 5; yMax += 5; }
+      var t0 = Number(points[0] && points[0].t);
+      var t1 = Number(points[points.length - 1] && points[points.length - 1].t);
+      if (!Number.isFinite(t0)) t0 = series[0].t;
+      if (!Number.isFinite(t1) || !(t1 > t0)) t1 = Math.max(series[series.length - 1].t, t0 + 1);
+      return { series: series, yMin: yMin, yMax: yMax, t0: t0, t1: t1, kind: kind, z: z };
+    }
+    function sportChart(model, id, color) {
+      var w = 340, h = 196, left = 36, right = 10, top = 10, bottom = 26;
+      var plotW = w - left - right, plotH = h - top - bottom;
+      function X(t) { return left + plotW * (t - model.t0) / (model.t1 - model.t0); }
+      function Y(v) {
+        var clamped = Math.max(model.yMin, Math.min(model.yMax, v));
+        var ratio = (clamped - model.yMin) / (model.yMax - model.yMin);
+        return model.kind === "pace" ? top + plotH * ratio : top + plotH * (1 - ratio);
+      }
+      var bands = "";
+      if (model.kind === "hr") {
+        [[model.yMin, model.z.z1a, "rgba(148,163,184,0.16)"], [model.z.z1a, model.z.z1b, "rgba(37,99,235,0.16)"], [model.z.z1b, model.z.z2b, "rgba(22,163,74,0.16)"], [model.z.z2b, model.yMax, "rgba(220,38,38,0.16)"]].forEach(function (b) {
+          var lo = Math.max(model.yMin, b[0]), hi = Math.min(model.yMax, b[1]);
+          if (!(hi > lo)) return;
+          var y1 = Y(hi), y2 = Y(lo);
+          bands += '<rect x="' + left + '" y="' + Math.min(y1, y2).toFixed(1) + '" width="' + plotW + '" height="' + Math.abs(y2 - y1).toFixed(1) + '" fill="' + b[2] + '"/>';
+        });
+      }
+      var ticks = [];
+      if (model.kind === "hr") {
+        var step = model.yMax - model.yMin > 40 ? 20 : 10;
+        for (var bpm = Math.ceil(model.yMin / step) * step; bpm <= model.yMax; bpm += step) ticks.push(bpm);
+      } else {
+        var paceStep = model.yMax - model.yMin > 90 ? 30 : 15;
+        for (var paceTick = Math.ceil(model.yMin / paceStep) * paceStep; paceTick <= model.yMax; paceTick += paceStep) ticks.push(paceTick);
+      }
+      var grid = ticks.map(function (tick) {
+        var y = Y(tick).toFixed(1);
+        var label = model.kind === "hr" ? String(Math.round(tick)) : pace(tick).replace(" /km", "");
+        return '<line x1="' + left + '" y1="' + y + '" x2="' + (w - right) + '" y2="' + y + '" stroke="rgba(148,163,184,0.38)" stroke-dasharray="3 4"/>' +
+          '<text x="' + (left - 6) + '" y="' + (Number(y) + 3) + '" text-anchor="end" fill="currentColor" font-size="10" opacity="0.78">' + label + "</text>";
+      }).join("");
+      var span = model.t1 - model.t0;
+      var ticksX = timeTicks(span);
+      var xLabels = ticksX.map(function (elapsed, i) {
+        var t = model.t0 + elapsed;
+        var anchor = i === 0 ? "start" : i === ticksX.length - 1 ? "end" : "middle";
+        return '<text x="' + X(t).toFixed(1) + '" y="' + (h - 8) + '" text-anchor="' + anchor + '" fill="currentColor" font-size="10" opacity="0.78">' + elapsedLabel(elapsed) + "</text>";
+      }).join("");
+      var line = model.series.map(function (p, i) { return (i ? "L" : "M") + X(p.t).toFixed(1) + " " + Y(p.v).toFixed(1); }).join(" ");
+      var area = line + " L" + X(model.series[model.series.length - 1].t).toFixed(1) + " " + (top + plotH) + " L" + X(model.series[0].t).toFixed(1) + " " + (top + plotH) + " Z";
+      chartSeries[id] = { model: model, X: null, left: left, top: top, plotW: plotW, plotH: plotH, w: w, h: h, color: color };
+      return '<div class="chart-wrap"><svg class="chart stream-chart" id="' + id + '" viewBox="0 0 ' + w + " " + h + '">' +
+        '<defs><clipPath id="' + id + 'Clip"><rect x="' + left + '" y="' + top + '" width="' + plotW + '" height="' + plotH + '"/></clipPath>' +
+        '<linearGradient id="' + id + 'Fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="' + color + '" stop-opacity="0.32"/><stop offset="100%" stop-color="' + color + '" stop-opacity="0.02"/></linearGradient>' +
+        '<filter id="' + id + 'Glow" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="1.6" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>' +
+        '<g clip-path="url(#' + id + 'Clip)">' + bands +
+        '<path d="' + area + '" fill="url(#' + id + 'Fill)"/>' +
+        '<path d="' + line + '" fill="none" stroke="' + color + '" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" filter="url(#' + id + 'Glow)"/></g>' +
+        grid + xLabels +
+        '<line class="cross" x1="0" y1="' + top + '" x2="0" y2="' + (top + plotH) + '" stroke="' + color + '" stroke-width="1" opacity="0"/>' +
+        "</svg></div>";
+    }
+    function hrCard(points, z, summary, session) {
+      var model = chartModel(points, "hr", z);
+      var hrs = model ? model.series.map(function (p) { return p.v; }) : [];
+      var avg = has(summary.avgHr) ? summary.avgHr : (hrs.length ? hrs.reduce(function (a, b) { return a + b; }, 0) / hrs.length : session.ah);
+      var max = has(summary.maxHr) ? summary.maxHr : (hrs.length ? Math.max.apply(null, hrs) : session.mh);
+      var pills = (has(avg) ? '<span class="pill">Moy. ' + Math.round(avg) + " bpm</span>" : "") +
+        (has(max) ? '<span class="pill">Max ' + Math.round(max) + " bpm</span>" : "") +
+        (has(summary.decouplingPct) ? '<span class="pill">' + esc(fr(summary.decouplingPct, 1)) + " % découplage</span>" : "");
+      return '<section class="subcard"><div class="chart-head"><h2>Fréquence cardiaque</h2><div class="pills">' + pills + "</div></div>" +
+        (model ? sportChart(model, "hrChart", "#F87171") : '<p class="faint">Courbe FC indisponible.</p>') + "</section>";
+    }
+    function paceCard(points, summary, session) {
+      var model = chartModel(points, "pace");
+      var paces = model ? model.series.map(function (p) { return p.v; }) : [];
+      var avg = has(summary.avgPaceSecKm) ? summary.avgPaceSecKm : (has(session.pa) ? session.pa : (paces.length ? paces.reduce(function (a, b) { return a + b; }, 0) / paces.length : null));
+      var best = paces.length ? Math.min.apply(null, paces) : null;
+      var pills = (has(avg) ? '<span class="pill">Moy. ' + esc(pace(avg)) + "</span>" : "") +
+        (has(best) ? '<span class="pill">Meilleure ' + esc(pace(best)) + "</span>" : "");
+      return '<section class="subcard"><div class="chart-head"><h2>Allure</h2><div class="pills">' + pills + "</div></div>" +
+        (model ? sportChart(model, "paceChart", "#38BDF8") : '<p class="faint">Courbe d’allure indisponible.</p>') + "</section>";
+    }
+    var chartSeries = {};
+    function bindChartTips(root) {
       root.querySelectorAll(".stream-chart").forEach(function (svg) {
         var tip = document.createElement("div");
         tip.className = "tip";
         tip.hidden = true;
         svg.parentNode.appendChild(tip);
+        var cross = svg.querySelector(".cross");
+        function hide() { tip.hidden = true; if (cross) cross.setAttribute("opacity", "0"); }
+        svg.addEventListener("pointerleave", hide);
         svg.addEventListener("pointermove", function (ev) {
-          var dot = ev.target.closest("[data-tip]");
-          if (!dot) { tip.hidden = true; return; }
+          var info = chartSeries[svg.id];
+          if (!info) return;
+          var rect = svg.getBoundingClientRect();
+          var x = (ev.clientX - rect.left) / rect.width * info.w;
+          var model = info.model;
+          var best = model.series[0], bestDist = Infinity;
+          model.series.forEach(function (p) {
+            var px = info.left + info.plotW * (p.t - model.t0) / (model.t1 - model.t0);
+            var dist = Math.abs(px - x);
+            if (dist < bestDist) { bestDist = dist; best = p; }
+          });
+          var px = info.left + info.plotW * (best.t - model.t0) / (model.t1 - model.t0);
+          if (cross) { cross.setAttribute("x1", px.toFixed(1)); cross.setAttribute("x2", px.toFixed(1)); cross.setAttribute("opacity", "0.8"); }
+          var time = elapsedLabel(best.t - model.t0);
           tip.hidden = false;
-          tip.textContent = dot.getAttribute("data-tip");
-          tip.style.left = dot.getAttribute("cx") + "px";
-          tip.style.top = Math.max(0, Number(dot.getAttribute("cy")) - 28) + "px";
+          tip.textContent = model.kind === "hr"
+            ? time + " · " + Math.round(best.v) + " bpm · " + zoneNameFor(best.v, model.z)
+            : time + " · " + pace(best.v);
+          var tipW = tip.offsetWidth || 180;
+          tip.style.left = Math.max(8, Math.min(rect.width - tipW - 8, px / info.w * rect.width - tipW / 2)) + "px";
+          tip.style.top = "8px";
         });
       });
     }
@@ -939,6 +1104,11 @@
 
     function applyData(data) {
       state.days = (data.D || []).slice().sort(function (a, b) { return a.d < b.d ? 1 : -1; });
+      // data.json GitHub stocke parfois l'allure moyenne en m/s (ex. 3,442) ; l'API la donne en s/km.
+      (data.S || []).forEach(function (sx) {
+        var pa = Number(sx.pa);
+        if (sx.pa != null && sx.pa !== "" && Number.isFinite(pa) && pa > 0 && pa < 15) sx.pa = Math.round(1000 / pa * 10) / 10;
+      });
       state.sessions = (data.S || []).slice().sort(function (a, b) { return (a.d + a.t) < (b.d + b.t) ? 1 : -1; });
       state.exact = data.EX || {};
       state.planned = data.PLANNED || {};
