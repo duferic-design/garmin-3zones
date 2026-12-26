@@ -1267,10 +1267,10 @@
       } else {
         bits.push(
           "Récupération à " + day.r + " % (" + recoveryInfo(day).label + "). VFC à " + day.hrv + " ms (" +
-          signed(day.z || 0, 2) + " SD vs " +
-          (day.fb ? "moy. de secours sur " + day.cnt + " dernières nuits valides" : "moy. 10 j") +
-          " à " + num(day.m || 0, 1) + " ms" + (day.fb ? "" : ", n = " + day.cnt) +
-          "), fourchette initiale " + day.lo + "–" + day.hi + " %."
+          (day.formula === "v2" && day.z_ln !== undefined ? signed(day.z_ln, 2) : signed(day.z || 0, 2)) + " SD vs " +
+          (day.formula === "v2" && day.hrv_ref !== undefined ? "réf. 30 j" : (day.fb ? "moy. de secours sur " + day.cnt + " dernières nuits valides" : "moy. 10 j")) +
+          " à " + (day.formula === "v2" && day.hrv_ref !== undefined ? num(day.hrv_ref, 1) : num(day.m || 0, 1)) + " ms" + (day.formula !== "v2" && !day.fb ? ", n = " + day.cnt : "") +
+          (day.formula === "v2" && day.stress_prev !== undefined && day.stress_prev !== null ? "), stress diurne de la veille " + num(day.stress_prev, 1) + "." : ")" + (day.formula === "v2" ? "" : ", fourchette initiale " + day.lo + "–" + day.hi + " %."))
         );
         if (day.r > 80) bits.push("Feu vert sur l'intensité : Zone 2 Vert (" + z.green + " bpm) et Zone 3 Rouge (" + z.red + " bpm) disponibles.");
         else if (day.r > 40) bits.push("Journée à adapter : privilégie la Zone 1 Bleu (" + z.blue + " bpm) et limite la Zone 3 Rouge (" + z.red + " bpm).");
@@ -2353,7 +2353,11 @@
       var deltaTxt = "";
       if (d.hrv !== undefined && d.m !== undefined) {
         var diff = d.hrv - d.m;
-        deltaTxt = "VFC " + signed(diff, 1) + " ms (" + signed(d.z || 0, 2) + " SD)" + (d.fb ? " · réf. 60 j" : " · réf. 10 j");
+        if (d.formula === "v2" && d.hrv_ref !== undefined) {
+          deltaTxt = "VFC " + signed(d.hrv - d.hrv_ref, 1) + " ms (" + signed(d.z_ln || 0, 2) + " SD) · réf. 30 j";
+        } else {
+          deltaTxt = "VFC " + signed(diff, 1) + " ms (" + signed(d.z || 0, 2) + " SD)" + (d.fb ? " · réf. 60 j" : " · réf. 10 j");
+        }
       } else {
         deltaTxt = "Pas de mesure VFC cette nuit";
       }
@@ -2482,7 +2486,7 @@
           '<div class="kpi">' +
             '<div class="eyebrow">VFC</div>' +
             '<div class="kpi-val nums">' + (d.hrv !== undefined ? esc(d.hrv) + '<span class="kpi-unit">ms</span>' : '—') + '</div>' +
-            '<div class="kpi-sub nums">' + (d.m !== undefined ? 'réf. ' + num(d.m, 1) + ' ms' : 'sans réf.') + '</div>' +
+            '<div class="kpi-sub nums">' + (d.formula === 'v2' && d.hrv_ref !== undefined ? 'réf. 30 j ' + num(d.hrv_ref, 1) + ' ms' : (d.m !== undefined ? 'réf. ' + num(d.m, 1) + ' ms' : 'sans réf.')) + '</div>' +
           '</div>' +
           '<div class="kpi">' +
             '<div class="eyebrow">FC repos</div>' +
@@ -2585,8 +2589,8 @@
         '<section class="card">' +
           '<div class="eyebrow">Méthode de calcul</div>' +
           '<div class="sub" style="margin-top:8px;line-height:1.55">' +
-            'Chaque matin, la VFC nocturne est comparée à la moyenne glissante des 10 nuits précédentes (ou aux 10 dernières nuits valides sur 60 jours en secours si moins de 5 nuits sont disponibles sur 10 jours, écart-type plancher 3,0 ms). ' +
-            'L\'écart signé z fixe la fourchette initiale de façon asymétrique : une VFC sous ta référence fait baisser la fourchette, tandis qu\'une VFC au-dessus reste dans le vert (80–100 %) jusqu\'à +2,0 SD et ne baisse doucement qu\'au-delà. La fourchette est ensuite affinée par 5 facteurs secondaires (score et durée de sommeil, charge de la veille, FC repos, fraîcheur TSB). ' +
+            'Chaque matin, le score de récupération (v2) est une moyenne pondérée de 5 sous-scores : VFC nocturne ln(rMSSD) comparée à ta référence des 30 jours précédents (45 %), sommeil — score et durée (22 %), FC repos comparée à tes 30 jours précédents (13 %), stress diurne Garmin de la veille comparé à tes 30 jours précédents (12 %) et charge d\'entraînement de la veille (8 %). Si une métrique manque, les poids sont renormalisés. ' +
+            'Un déficit calorique de plus de 500 kcal la veille retire jusqu\'à 6 points. Garde-fou jours rouges : le score ne peut jamais dépasser le sous-score VFC + 15, pour qu\'un vrai décrochage de VFC reste visible. ' +
             'Le score final (0–100 %) décale les 3 zones de base (Bleu 115–138, Vert 139–162, Rouge ≥ 163 bpm) entre −5 bpm et +4 bpm.' +
           '</div>' +
         '</section>' +
@@ -3324,7 +3328,40 @@
       var bd = d.bd;
 
       var bodyHtml = "";
-      if (!bd || d.r === undefined) {
+      if (d.formula === "v2" && d.r !== undefined && d.s_hrv !== undefined) {
+        var w = { hrv: 0.45, sleep: 0.22, rhr: 0.13, stress: 0.12, load: 0.08 };
+        var rows = [
+          ["VFC ln(rMSSD), réf. 30 j", d.hrv + " ms" + (d.hrv_ref !== undefined ? " · réf. " + num(d.hrv_ref, 1) + " ms" : "") + (d.z_ln !== undefined ? " · " + signed(d.z_ln, 2) + " SD" : ""), d.s_hrv, "hrv"],
+          ["Sommeil", (d.sc !== undefined ? d.sc + " / 100" : "—") + (d.ss !== undefined ? " · " + sleepText(d.ss) : ""), d.s_sleep, "sleep"],
+          ["FC repos, réf. 30 j", d.rhr !== undefined ? d.rhr + " bpm" : (d.rhrBad ? "Écartée (" + d.rhrBad + ")" : "—"), d.s_rhr, "rhr"],
+          ["Stress diurne de la veille", d.stress_prev !== undefined && d.stress_prev !== null ? num(d.stress_prev, 1) + " / 100" + (d.stress_prev_mu !== undefined ? " · moy. 30 j " + num(d.stress_prev_mu, 1) : "") : "Indisponible", d.s_stress, "stress"],
+          ["Charge de la veille", d.pl !== undefined ? d.pl + " TSS" : "—", d.s_load, "load"]
+        ];
+        var wsum = rows.reduce(function (acc, r) { return acc + (r[2] !== undefined && r[2] !== null ? w[r[3]] : 0); }, 0);
+        bodyHtml =
+          '<section class="card">' +
+            '<div class="eyebrow">1. Sous-scores (formule v2)</div>' +
+            '<table class="tbl" style="margin-top:8px">' +
+              '<thead><tr><th>Composante</th><th class="r">Mesure</th><th class="r">Sous-score</th><th class="r">Poids</th></tr></thead>' +
+              '<tbody>' +
+                rows.map(function (r) {
+                  var has = r[2] !== undefined && r[2] !== null;
+                  return '<tr><td>' + esc(r[0]) + '</td><td class="r nums">' + esc(r[1]) + '</td><td class="r nums">' + (has ? num(r[2], 1) : '—') + '</td><td class="r nums">' + (has && wsum ? Math.round(100 * w[r[3]] / wsum) + ' %' : '—') + '</td></tr>';
+                }).join("") +
+              '</tbody>' +
+            '</table>' +
+          '</section>' +
+          '<section class="card">' +
+            '<div class="eyebrow">2. Score final &amp; décalage des zones</div>' +
+            '<table class="tbl" style="margin-top:8px"><tbody>' +
+              (d.malus_deficit ? '<tr><td style="color:var(--text-2)">Malus déficit calorique de la veille</td><td class="r nums">' + signed(d.malus_deficit, 1) + ' pts</td></tr>' : '') +
+              '<tr><td style="color:var(--text-2)">Garde-fou jours rouges (≤ sous-score VFC + 15)</td><td class="r nums">' + (d.guard_applied ? 'Appliqué' + (d.r_noguard !== undefined ? ' (' + d.r_noguard + ' % → ' + d.r + ' %)' : '') : 'Non appliqué · plafond ' + num(d.s_hrv + 15, 1)) + '</td></tr>' +
+              '<tr><td style="color:var(--text-2)">Score de récupération</td><td class="r nums"><strong>' + d.r + ' % · ' + esc(rc.label) + '</strong></td></tr>' +
+              '<tr><td style="color:var(--text-2)">Décalage 3 zones FC</td><td class="r nums"><strong>' + esc(z.shiftShort) + '</strong></td></tr>' +
+            '</tbody></table>' +
+            '<div class="sub" style="margin-top:8px;line-height:1.5">Moyenne pondérée : VFC 45 %, sommeil 22 %, FC repos 13 %, stress diurne de la veille 12 %, charge 8 % (poids renormalisés si une métrique manque).</div>' +
+          '</section>';
+      } else if (!bd || d.r === undefined) {
         bodyHtml = '<section class="card"><div class="sub">' + esc(advice(d)) + '</div></section>';
       } else {
         var span = bd.hi - bd.lo;
