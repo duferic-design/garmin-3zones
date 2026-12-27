@@ -15,7 +15,7 @@
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
   <link rel="manifest" href="manifest.webmanifest">
   <title>VFC Botty</title>
-  <!-- PWA v1.4.6 -->
+  <!-- PWA v1.4.7 -->
   <style>
     :root {
       color-scheme: dark;
@@ -316,6 +316,12 @@
     .kpi-card.hk b small { font-size: 12px; font-weight: 700; color: var(--text-2); letter-spacing: 0; margin-left: 3px; }
     .kpi-card.hk em { margin-top: 5px; font-size: 11px; line-height: 1.32; }
     .kpi-card.hk em.hk2 { display: block; margin-top: 2px; font-size: 10.5px; color: var(--text-3); }
+    /* v1.4.7 — Hebdo : grammes + % des macros dans « Nutrition moy. » */
+    .kpi-card.hk .hk-macros { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px; width: 100%; margin-top: 6px; }
+    .kpi-card.hk .hk-macros > div { display: flex; flex-direction: column; align-items: center; min-width: 0; line-height: 1.25; }
+    .kpi-card.hk .hk-macros .mk { font-size: 10px; font-weight: 750; letter-spacing: 0.04em; color: var(--text-3); }
+    .kpi-card.hk .hk-macros .mg { margin-top: 1px; font-size: 12px; font-weight: 750; color: var(--text); white-space: nowrap; text-transform: none; letter-spacing: 0; }
+    .kpi-card.hk .hk-macros .mp { margin-top: 1px; font-size: 11px; font-weight: 700; color: var(--text-2); white-space: nowrap; text-transform: none; letter-spacing: 0; }
     .kpi-card span { display: block; color: var(--text-3); font-size: 11px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
     .kpi-card b { display: block; margin-top: 6px; font-size: 22px; letter-spacing: -0.03em; }
     .kpi-card em { display: block; margin-top: 4px; color: var(--text-2); font-style: normal; font-size: 12px; line-height: 1.35; }
@@ -1291,6 +1297,20 @@
       return html + "</section>";
     }
 
+    // v1.4.7 — Hebdo « Nutrition moy. » : grammes et part calorique de chaque macro (P×4, G×4, L×9), même arrondi que le rapport nutritionniste.
+    function hebdoMacroCols(wk) {
+      var p = has(wk.avgProtein) ? num(wk.avgProtein) : null, c = has(wk.avgCarbs) ? num(wk.avgCarbs) : null, f = has(wk.avgFat) ? num(wk.avgFat) : null;
+      var pct = null;
+      if (p !== null && c !== null && f !== null) {
+        var pk = p * 4, ck = c * 4, fk = f * 9, tot = pk + ck + fk;
+        if (tot > 0) { var pp = Math.round(pk / tot * 100), cp = Math.round(ck / tot * 100); pct = { p: pp, c: cp, f: Math.max(0, 100 - pp - cp) }; }
+      }
+      return [["P", p, pct && pct.p], ["G", c, pct && pct.c], ["L", f, pct && pct.f]].map(function (m) {
+        return '<div><span class="mk">' + m[0] + '</span><span class="mg">' + esc(m[1] !== null ? fr(m[1], 0) + " g" : "—") + '</span>' +
+          (pct ? '<span class="mp">' + m[2] + " %</span>" : "") + "</div>";
+      }).join("");
+    }
+
     function renderHebdo() {
       var weeks = (state.weekly && state.weekly.weeks) || [];
       halo(num((dayOf(state.date) || {}).r));
@@ -1316,8 +1336,7 @@
             esc("Score Garmin " + (has(wk.sleepScoreAvg) ? Math.round(wk.sleepScoreAvg) : "—")) + '</em><em class="hk2">' +
             esc("FC repos " + (has(wk.rhrAvg) ? Math.round(wk.rhrAvg) + " bpm" : "—")) + "</em></div>" +
           (showNutrition ? '<div class="kpi-card hk"><span>Nutrition moy.</span>' + (nutritionReady
-            ? "<b>" + esc(fr(wk.avgCalories, 0)) + "<small>kcal</small></b><em>P " + esc(has(wk.avgProtein) ? fr(wk.avgProtein, 0) : "—") + " · G " + esc(has(wk.avgCarbs) ? fr(wk.avgCarbs, 0) : "—") + " · L " + esc(has(wk.avgFat) ? fr(wk.avgFat, 0) : "—") +
-              '</em><em class="hk2">Brûlées ' + esc(has(wk.avgBurned) ? fr(wk.avgBurned, 0) : "—") + " · " + esc(has(wk.avgBalance) ? signed(Math.round(wk.avgBalance), "kcal") : "—") + "</em>"
+            ? "<b>" + esc(fr(wk.avgCalories, 0)) + "<small>kcal</small></b>" + '<div class="hk-macros">' + hebdoMacroCols(wk) + '</div><em class="hk2">Brûlées ' + esc(has(wk.avgBurned) ? fr(wk.avgBurned, 0) : "—") + " · " + esc(has(wk.avgBalance) ? signed(Math.round(wk.avgBalance), "kcal") : "—") + "</em>"
             : "<b>Non renseignée</b><em>Aucune moyenne nutrition cette semaine.</em>") + "</div>" : "") +
         "</div></section>" +
         sportKpiCard(wk) +
