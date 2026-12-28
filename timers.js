@@ -1,0 +1,873 @@
+/* ===== v1.4.16 — Timers VFC Botty (PWA) : AMRAP, EMOM / Blocs, Intervalles, For Time. Accès : onglet ERGON uniquement. ===== */
+(function () {
+  "use strict";
+  var PRESET_KEY = "vfc_botty_timer_presets_v1";
+  var SOUND_KEY = "vfc_botty_timer_sound_v1";
+
+  var ICONS = {
+    watch: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13.5" r="7.5"/><path d="M12 9.5v4l2.5 1.5M9.5 2.5h5M12 2.5V6"/></svg>',
+    repeat: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3l3 3-3 3"/><path d="M4 11V9a3 3 0 0 1 3-3h13"/><path d="M7 21l-3-3 3-3"/><path d="M20 13v2a3 3 0 0 1-3 3H4"/></svg>',
+    clock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>',
+    bolt: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2.5L4.5 13.5H12l-1 8 8.5-11H12l1-8z"/></svg>',
+    flag: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 21V4"/><path d="M5.5 4.5h12l-2.5 4 2.5 4h-12"/></svg>',
+    play: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l10.5-6.5z"/></svg>',
+    back: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>',
+    pause: '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4.2" height="14" rx="1.4"/><rect x="13.8" y="5" width="4.2" height="14" rx="1.4"/></svg>',
+    lock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/></svg>',
+    unlock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8 10.5V7.5a4 4 0 0 1 7.6-1.7"/></svg>',
+    sound: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5H4z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/></svg>',
+    mute: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5H4z"/><path d="M16 9.5l5 5M21 9.5l-5 5"/></svg>',
+    pencil: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19.5 8.5a2.1 2.1 0 0 0-3-3L5 17v3z"/><path d="M14.5 7.5l3 3"/></svg>'
+  };
+  var MODE_META = {
+    amrap: { label: "AMRAP", color: "blue", icon: "repeat" },
+    emom: { label: "EMOM / Blocs", color: "teal", icon: "clock" },
+    intervals: { label: "Intervalles", color: "amber", icon: "bolt" },
+    fortime: { label: "For Time", color: "violet", icon: "flag" }
+  };
+
+  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+  function clone(o) { return JSON.parse(JSON.stringify(o)); }
+  function pad(n) { return (n < 10 ? "0" : "") + n; }
+  function fmt(sec) {
+    sec = Math.max(0, Math.round(sec));
+    var h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
+    return h ? h + ":" + pad(m) + ":" + pad(s) : m + ":" + pad(s);
+  }
+  function fmtShort(sec) {
+    sec = Math.round(sec);
+    if (sec < 60) return sec + " s";
+    return fmt(sec);
+  }
+  function fmt1(sec) { // dixièmes pour les splits
+    sec = Math.max(0, sec);
+    var m = Math.floor(sec / 60), s = sec - m * 60;
+    return m + ":" + (s < 10 ? "0" : "") + s.toFixed(0);
+  }
+  function parseMMSS(str) {
+    str = String(str || "").trim().replace(",", ".").replace(/[′']/g, ":").toLowerCase();
+    if (!str) return null;
+    var m;
+    if ((m = str.match(/^(\d+)\s*s$/))) return Number(m[1]);
+    if ((m = str.match(/^(\d+)\s*(?:m|min)$/))) return Number(m[1]) * 60;
+    if ((m = str.match(/^(\d+):(\d{1,2})(?::(\d{1,2}))?$/))) {
+      if (m[3] != null) return Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3]);
+      return Number(m[1]) * 60 + Number(m[2]);
+    }
+    if ((m = str.match(/^(\d+(?:\.\d+)?)$/))) return Math.round(Number(m[1]) * 60); // nombre seul = minutes
+    return null;
+  }
+
+  /* ---------- Préréglages ---------- */
+  function defaults(kind) {
+    var base = { kind: kind, countdown: 10, beeps: true, wake: true };
+    if (kind === "emom") return Object.assign(base, {
+      emomMode: "same", blockSec: 60, workSec: 40, restSec: 20, restRemainder: false, cycles: 5,
+      blocks: [{ name: "Wall Balls (9 kg)" }, { name: "SkiErg" }, { name: "Burpees" }],
+      seq: [
+        { name: "SkiErg", dur: 60, split: false, work: 60 },
+        { name: "Run", dur: 120, split: false, work: 120 },
+        { name: "Wall Balls", dur: 180, split: true, work: 150 },
+        { name: "Run", dur: 120, split: false, work: 120 },
+        { name: "Burpees", dur: 60, split: true, work: 40 }
+      ],
+      seqCycles: 2
+    });
+    if (kind === "amrap") return Object.assign(base, { duration: 1200 });
+    if (kind === "intervals") return Object.assign(base, { work: 40, rest: 20, rounds: 10, sets: 1, setRest: 60 });
+    return Object.assign(base, { capOn: true, cap: 2700 });
+  }
+  function seedPresets() {
+    var emom15 = Object.assign(defaults("emom"), { blockSec: 60, workSec: 40, restSec: 20, cycles: 5 });
+    var e2 = Object.assign(defaults("emom"), { blockSec: 120, workSec: 90, restSec: 30, cycles: 5, blocks: [{ name: "SkiErg" }, { name: "Wall Balls (9 kg)" }, { name: "Burpees" }] });
+    var pyr = Object.assign(defaults("emom"), { emomMode: "seq", seqCycles: 2 });
+    return [
+      { id: "seed-emom15", name: "EMOM 15' · 40 s / 20 s (5 cycles)", builtin: true, cfg: emom15 },
+      { id: "seed-e2mom", name: "E2MOM 30' · 1:30 / 0:30", builtin: true, cfg: e2 },
+      { id: "seed-pyr", name: "Pyramide 1'–2'–3'–2'–1' (2 cycles)", builtin: true, cfg: pyr },
+      { id: "seed-amrap60", name: "AMRAP 60' · Endurance HYROX", builtin: true, cfg: Object.assign(defaults("amrap"), { duration: 3600 }) },
+      { id: "seed-int", name: "Intervalles 40/20 × 10", builtin: true, cfg: defaults("intervals") },
+      { id: "seed-ft", name: "For Time · Cap 45'", builtin: true, cfg: defaults("fortime") }
+    ];
+  }
+  function loadPresets() {
+    try {
+      var raw = localStorage.getItem(PRESET_KEY);
+      if (raw) { var arr = JSON.parse(raw); if (Array.isArray(arr)) return arr; }
+    } catch (e) {}
+    var seeded = seedPresets();
+    savePresets(seeded);
+    return seeded;
+  }
+  function savePresets(arr) { try { localStorage.setItem(PRESET_KEY, JSON.stringify(arr)); } catch (e) {} }
+
+  function presetSub(p) {
+    var c = p.cfg;
+    if (c.kind === "emom") {
+      if (c.emomMode === "seq") return c.seq.length + " blocs × " + c.seqCycles + " cycle" + (c.seqCycles > 1 ? "s" : "") + " · " + fmt(totalOf(c));
+      return c.blocks.length + " bloc" + (c.blocks.length > 1 ? "s" : "") + " × " + c.cycles + " cycles · " + fmt(c.blockSec) + " · " + (c.restRemainder ? "récup = reste du bloc" : fmtShort(c.workSec) + " / " + fmtShort(c.restSec)) + " · " + fmt(totalOf(c));
+    }
+    if (c.kind === "amrap") return "Compte à rebours " + fmt(c.duration) + " + tours";
+    if (c.kind === "intervals") return "Travail " + fmtShort(c.work) + " · Récup " + fmtShort(c.rest) + " × " + c.rounds + (c.sets > 1 ? " · " + c.sets + " séries" : "") + " · " + fmt(totalOf(c));
+    return c.capOn ? "Chrono croissant · cap " + fmt(c.cap) : "Chrono croissant · sans limite";
+  }
+
+  /* ---------- Durées ---------- */
+  function totalOf(c) {
+    if (c.kind === "emom") {
+      if (c.emomMode === "seq") return c.seq.reduce(function (a, b) { return a + b.dur; }, 0) * c.seqCycles;
+      return c.blockSec * c.blocks.length * c.cycles;
+    }
+    if (c.kind === "amrap") return c.duration;
+    if (c.kind === "intervals") {
+      var per = c.rounds * (c.work + c.rest);
+      return c.sets * per + Math.max(0, c.sets - 1) * c.setRest - (c.sets * c.rounds > 0 ? c.rest : 0);
+    }
+    return c.capOn ? c.cap : 0;
+  }
+  function cycleOf(c) { return c.seq.reduce(function (a, b) { return a + b.dur; }, 0); }
+
+  /* Phases de travail : {type:'work'|'rest', dur, name, cycle, cycles, block, blocks, label, next...} */
+  function buildPhases(c) {
+    var ph = [];
+    if (c.kind === "emom" && c.emomMode !== "seq") {
+      var n = c.blocks.length;
+      for (var cy = 1; cy <= c.cycles; cy++) {
+        for (var b = 0; b < n; b++) {
+          var nm = c.blocks[b].name || ("Bloc " + (b + 1));
+          var meta = { cycle: cy, cycles: c.cycles, block: b + 1, blocks: n, name: nm, unit: "Bloc" };
+          if (c.restRemainder) ph.push(Object.assign({ type: "work", dur: c.blockSec, free: true }, meta));
+          else {
+            if (c.workSec > 0) ph.push(Object.assign({ type: "work", dur: c.workSec }, meta));
+            if (c.restSec > 0) ph.push(Object.assign({ type: "rest", dur: c.restSec }, meta));
+          }
+        }
+      }
+    } else if (c.kind === "emom") {
+      var m = c.seq.length;
+      for (var cy2 = 1; cy2 <= c.seqCycles; cy2++) {
+        for (var k = 0; k < m; k++) {
+          var s = c.seq[k];
+          var meta2 = { cycle: cy2, cycles: c.seqCycles, block: k + 1, blocks: m, name: s.name || ("Bloc " + (k + 1)), unit: "Bloc" };
+          if (s.split && s.work < s.dur) {
+            if (s.work > 0) ph.push(Object.assign({ type: "work", dur: s.work }, meta2));
+            ph.push(Object.assign({ type: "rest", dur: s.dur - s.work }, meta2));
+          } else ph.push(Object.assign({ type: "work", dur: s.dur, free: !s.split }, meta2));
+        }
+      }
+    } else if (c.kind === "intervals") {
+      for (var st = 1; st <= c.sets; st++) {
+        for (var r = 1; r <= c.rounds; r++) {
+          var meta3 = { cycle: st, cycles: c.sets, block: r, blocks: c.rounds, name: "Tour " + r + " / " + c.rounds, unit: "Tour" };
+          if (c.work > 0) ph.push(Object.assign({ type: "work", dur: c.work }, meta3));
+          var last = st === c.sets && r === c.rounds;
+          if (!last) {
+            if (r === c.rounds) { if (c.setRest > 0) ph.push(Object.assign({ type: "rest", dur: c.setRest, setBreak: true }, meta3)); }
+            else if (c.rest > 0) ph.push(Object.assign({ type: "rest", dur: c.rest }, meta3));
+          }
+        }
+      }
+    }
+    var t = 0;
+    ph.forEach(function (p) { p.start = t; t += p.dur; p.end = t; });
+    return { phases: ph, total: t };
+  }
+
+  /* ---------- Audio ---------- */
+  var audioCtx = null;
+  var soundOn = true;
+  try { soundOn = localStorage.getItem(SOUND_KEY) !== "0"; } catch (e) {}
+  function unlockAudio() {
+    try {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      if (!audioCtx) audioCtx = new AC();
+      if (audioCtx.state === "suspended") audioCtx.resume();
+      // impulsion silencieuse pour débloquer iOS Safari
+      var buf = audioCtx.createBuffer(1, 1, 22050);
+      var src = audioCtx.createBufferSource();
+      src.buffer = buf; src.connect(audioCtx.destination); src.start(0);
+    } catch (e) {}
+  }
+  function tone(freq, dur, delay, vol) {
+    if (!soundOn || !audioCtx) return;
+    try {
+      var t0 = audioCtx.currentTime + (delay || 0);
+      var o = audioCtx.createOscillator(), g = audioCtx.createGain();
+      o.type = "sine"; o.frequency.value = freq;
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.exponentialRampToValueAtTime(vol || 0.5, t0 + 0.012);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+      o.connect(g); g.connect(audioCtx.destination);
+      o.start(t0); o.stop(t0 + dur + 0.03);
+    } catch (e) {}
+  }
+  var SOUNDS = {
+    tick: function () { tone(880, 0.12, 0, 0.4); },
+    go: function () { tone(1320, 0.45, 0, 0.6); },
+    work: function () { tone(1320, 0.35, 0, 0.6); },
+    rest: function () { tone(620, 0.4, 0, 0.55); },
+    block: function () { tone(1046, 0.16, 0, 0.5); tone(1318, 0.22, 0.18, 0.5); },
+    lap: function () { tone(1500, 0.1, 0, 0.45); },
+    done: function () { tone(880, 0.2, 0, 0.55); tone(1108, 0.2, 0.22, 0.55); tone(1318, 0.5, 0.44, 0.6); }
+  };
+  function play(name) { if (SOUNDS[name]) SOUNDS[name](); try { if (name === "done") navigator.vibrate && navigator.vibrate([120, 60, 120]); } catch (e) {} }
+  function setSound(on) { soundOn = on; try { localStorage.setItem(SOUND_KEY, on ? "1" : "0"); } catch (e) {} }
+
+  /* ---------- Wake lock ---------- */
+  var wakeLock = null, wantWake = false;
+  function requestWake() {
+    wantWake = true;
+    try {
+      if (navigator.wakeLock && navigator.wakeLock.request && !wakeLock) {
+        navigator.wakeLock.request("screen").then(function (wl) {
+          wakeLock = wl;
+          wl.addEventListener("release", function () { wakeLock = null; });
+          if (!wantWake) releaseWake();
+        }).catch(function () {});
+      }
+    } catch (e) {}
+  }
+  function releaseWake() {
+    wantWake = false;
+    try { if (wakeLock) { wakeLock.release().catch(function () {}); } } catch (e) {}
+    wakeLock = null;
+  }
+  document.addEventListener("visibilitychange", function () {
+    if (document.visibilityState === "visible" && wantWake && !wakeLock) requestWake();
+    if (run && !run.finished) tick();
+  });
+
+  /* ---------- État UI ---------- */
+  var root = null;
+  var view = "hub"; // hub | config | run | summary
+  var cfg = null;
+  var cfgFrom = null;
+  var editIdx = -1;
+  var customOpen = {};
+  var saveOpen = false;
+  var saveMsg = "";
+  var run = null;
+  var summary = null;
+  var confirmEnd = false;
+  var raf = null;
+
+  function ensureRoot() {
+    if (root) return root;
+    root = document.createElement("div");
+    root.id = "vfc-timers";
+    root.hidden = true;
+    root.setAttribute("role", "dialog");
+    root.setAttribute("aria-label", "Timers");
+    document.body.appendChild(root);
+    root.addEventListener("click", onClick);
+    root.addEventListener("change", onChange);
+    root.addEventListener("keydown", function (ev) { if (ev.key === "Enter" && ev.target && ev.target.tagName === "INPUT") { ev.target.blur(); } });
+    return root;
+  }
+  function openHub() {
+    ensureRoot();
+    view = "hub"; confirmEnd = false;
+    root.hidden = false;
+    document.documentElement.style.overflow = "hidden";
+    renderView();
+  }
+  function closeAll() {
+    if (run && !run.finished) return;
+    stopLoop();
+    releaseWake();
+    if (root) root.hidden = true;
+    document.documentElement.style.overflow = "";
+    run = null;
+  }
+
+  /* ---------- Rendu ---------- */
+  function soundBtn() {
+    return '<button type="button" class="tm-iconbtn' + (soundOn ? "" : " off") + '" data-tm="sound" aria-label="' + (soundOn ? "Couper le son" : "Activer le son") + '">' + (soundOn ? ICONS.sound : ICONS.mute) + "</button>";
+  }
+  function renderView() {
+    if (!root) return;
+    var scroll = root.scrollTop;
+    if (view === "hub") root.innerHTML = hubHtml();
+    else if (view === "config") root.innerHTML = configHtml();
+    else if (view === "run") root.innerHTML = runHtml();
+    else if (view === "summary") root.innerHTML = summaryHtml();
+    root.scrollTop = view === "run" ? 0 : scroll;
+    if (view === "run") updateRunDom();
+  }
+
+  function hubHtml() {
+    var presets = loadPresets();
+    var modes = [
+      ["amrap", "Max de tours · Temps fixe", "ex. 20′ ou 60′"],
+      ["emom", "Même durée ou durée par bloc", "ex. E2MOM · pyramide"],
+      ["intervals", "Travail / Repos · Tabata", "ex. 40 s / 20 s × 10"],
+      ["fortime", "Chrono libre · Time cap & splits", "ex. cap 45′"]
+    ];
+    return '<div class="tm-wrap">' +
+      '<div class="tm-nav"><button type="button" class="tm-back" data-tm="close">' + ICONS.back + 'ERGON</button><span style="flex:1"></span>' + soundBtn() + "</div>" +
+      '<div class="tm-hubhead"><h1>Timers</h1></div>' +
+      '<div class="tm-modes">' + modes.map(function (m) {
+        var meta = MODE_META[m[0]];
+        return '<button type="button" class="tm-mode" data-tm="mode" data-kind="' + m[0] + '"><span class="tm-badge ' + meta.color + '">' + ICONS[meta.icon] + "</span><h3>" + meta.label + '</h3><div class="md">' + m[1] + '</div><div class="mx">' + m[2] + "</div></button>";
+      }).join("") + "</div>" +
+      '<div class="tm-sec"><span class="tm-eye">Préréglages rapides (HYROX / ERGON)</span></div>' +
+      '<div class="tm-card tm-presets">' + (presets.length ? presets.map(function (p) {
+        var meta = MODE_META[p.cfg.kind] || MODE_META.emom;
+        return '<div class="tm-prow"><span class="tm-badge ' + meta.color + '">' + ICONS[meta.icon] + "</span>" +
+          '<button type="button" class="tm-popen" data-tm="preset-open" data-id="' + esc(p.id) + '"><b>' + esc(p.name) + "</b><span>" + esc(presetSub(p)) + "</span></button>" +
+          (p.builtin ? "" : '<button type="button" class="tm-del" data-tm="preset-del" data-id="' + esc(p.id) + '" aria-label="Supprimer le préréglage">✕</button>') +
+          '<button type="button" class="tm-play" data-tm="preset-play" data-id="' + esc(p.id) + '" aria-label="Lancer ' + esc(p.name) + '">' + ICONS.play + "</button></div>";
+      }).join("") : '<div class="tm-empty">Aucun préréglage. Configure un timer puis touche « Sauver préréglage ».</div>') + "</div>" +
+      '<p class="tm-help">▶ lance directement le timer · touche une ligne pour l’ouvrir et la modifier.</p>' +
+      "</div>";
+  }
+
+  function tg(key, on, small) {
+    return '<button type="button" class="tm-tg' + (small ? " sm" : "") + (on ? " on" : "") + '" role="switch" aria-checked="' + (on ? "true" : "false") + '" data-tm="toggle" data-key="' + key + '"></button>';
+  }
+  function step(field, value, label, idx) {
+    return '<span class="tm-step"><button type="button" data-tm="step" data-field="' + field + '" data-d="-1"' + (idx != null ? ' data-idx="' + idx + '"' : "") + ' aria-label="Moins">−</button>' +
+      (label != null ? "<b>" + label + "</b>" : '<input inputmode="numeric" data-tm-input="' + field + '"' + (idx != null ? ' data-idx="' + idx + '"' : "") + ' value="' + esc(value) + '" aria-label="' + field + '">') +
+      '<button type="button" data-tm="step" data-field="' + field + '" data-d="1"' + (idx != null ? ' data-idx="' + idx + '"' : "") + ' aria-label="Plus">+</button></span>';
+  }
+  function timeStep(field, sec, idx) {
+    return '<span class="tm-step"><button type="button" data-tm="step" data-field="' + field + '" data-d="-1"' + (idx != null ? ' data-idx="' + idx + '"' : "") + ' aria-label="Moins">−</button>' +
+      '<input inputmode="numeric" data-tm-input="' + field + '"' + (idx != null ? ' data-idx="' + idx + '"' : "") + ' value="' + fmt(sec) + '" aria-label="' + field + '">' +
+      '<button type="button" data-tm="step" data-field="' + field + '" data-d="1"' + (idx != null ? ' data-idx="' + idx + '"' : "") + ' aria-label="Plus">+</button></span>';
+  }
+  function chips(field, values, current, customKey) {
+    var known = values.some(function (v) { return v[0] === current; });
+    return '<div class="tm-chips">' + values.map(function (v) {
+      return '<button type="button" class="tm-chip' + (v[0] === current && !customOpen[customKey] ? " on" : "") + '" data-tm="chip" data-field="' + field + '" data-v="' + v[0] + '">' + v[1] + "</button>";
+    }).join("") + '<button type="button" class="tm-chip' + (!known || customOpen[customKey] ? " on" : "") + '" data-tm="chip-custom" data-key="' + customKey + '">Perso</button></div>' +
+      (!known || customOpen[customKey] ? '<div class="tm-custom"><label>Durée perso (mm:ss ou secondes, ex. 45s)</label><input class="tm-in" inputmode="numeric" data-tm-input="' + field + '" value="' + fmt(current) + '"></div>' : "");
+  }
+  function optionsHtml() {
+    var cd = cfg.countdown;
+    return '<div class="tm-opts">' +
+      '<div class="tm-opt"><span>Décompte départ</span><div class="tm-chips">' + [0, 5, 10].map(function (v) { return '<button type="button" class="tm-chip' + (cd === v ? " on" : "") + '" data-tm="chip" data-field="countdown" data-v="' + v + '">' + v + " s</button>"; }).join("") + "</div></div>" +
+      '<div class="tm-opt"><span>Bips<br><span class="one" style="white-space:nowrap">3-2-1</span></span>' + tg("beeps", cfg.beeps, true) + "</div>" +
+      '<div class="tm-opt"><span>Écran<br>allumé</span>' + tg("wake", cfg.wake, true) + "</div>" +
+      "</div>";
+  }
+  function cyclesHtml(field, value, formula) {
+    return '<div class="tm-card tm-cyc"><div class="tm-cyc-top"><b>Cycles</b>' + step(field, value, String(value)) +
+      '<div class="tm-total"><div class="tk">Total calculé</div><div class="tv">' + fmt(totalOf(cfg)) + "</div></div></div>" +
+      '<div class="tm-formula">' + formula + "</div></div>";
+  }
+  function actionsHtml(label) {
+    return '<div class="tm-actions"><button type="button" class="tm-cta" data-tm="start">' + ICONS.play + " " + label + "</button>" +
+      '<button type="button" class="tm-secondary" data-tm="save-open">Sauver préréglage</button>' +
+      (saveOpen ? '<div class="tm-savebox"><input class="tm-in name" id="tm-preset-name" maxlength="60" placeholder="Nom du préréglage" value="' + esc(suggestName()) + '"><button type="button" data-tm="save-confirm">Enregistrer</button></div>' : "") +
+      (saveMsg ? '<div class="tm-formula">' + esc(saveMsg) + "</div>" : "") + "</div>";
+  }
+  function suggestName() {
+    var c = cfg;
+    if (c.kind === "emom") {
+      if (c.emomMode === "seq") return "Séquence " + c.seq.map(function (s) { return fmt(s.dur).replace(/^0:/, "") ; }).join("–") + " (" + c.seqCycles + " cycle" + (c.seqCycles > 1 ? "s" : "") + ")";
+      var mins = c.blockSec / 60;
+      var tag = c.blockSec === 60 ? "EMOM" : (c.blockSec % 60 === 0 ? "E" + mins + "MOM" : "Blocs " + fmt(c.blockSec));
+      return tag + " " + fmt(totalOf(c)) + " · " + (c.restRemainder ? "récup libre" : fmtShort(c.workSec) + " / " + fmtShort(c.restSec));
+    }
+    if (c.kind === "amrap") return "AMRAP " + fmt(c.duration);
+    if (c.kind === "intervals") return "Intervalles " + fmtShort(c.work) + " / " + fmtShort(c.rest) + " × " + c.rounds + (c.sets > 1 ? " · " + c.sets + " séries" : "");
+    return c.capOn ? "For Time · Cap " + fmt(c.cap) : "For Time · libre";
+  }
+  function navHtml(title, backLabel, backAction) {
+    return '<div class="tm-nav"><button type="button" class="tm-back" data-tm="' + backAction + '">' + ICONS.back + backLabel + '</button><h2>' + title + '</h2><span class="tm-spacer"></span></div>';
+  }
+
+  function configHtml() {
+    var c = cfg, body = "";
+    var title = c.kind === "emom" ? "Configurer EMOM / Blocs" : c.kind === "amrap" ? "Configurer AMRAP" : c.kind === "intervals" ? "Configurer Intervalles" : "Configurer For Time";
+    if (c.kind === "emom") {
+      body += '<div class="tm-seg"><button type="button" class="' + (c.emomMode !== "seq" ? "on" : "") + '" data-tm="emom-mode" data-v="same">Même durée</button><button type="button" class="' + (c.emomMode === "seq" ? "on" : "") + '" data-tm="emom-mode" data-v="seq">Durée par bloc</button></div>';
+      if (c.emomMode !== "seq") {
+        body += '<div class="tm-card tm-cfg">' +
+          '<div class="tm-crow"><div class="tm-clab"><b>Durée du bloc</b><span>libre · mm:ss</span></div>' + chips("blockSec", [[60, "1:00"], [120, "2:00"], [180, "3:00"], [600, "10:00"]], c.blockSec, "block") + "</div>" +
+          '<div class="tm-crow"><div class="tm-clab"><b>Partage du bloc</b><span>Travail + Récup = ' + fmt(c.blockSec) + "</span></div>" +
+          (c.restRemainder ? '<div class="tm-formula" style="margin-top:8px">Tu fais tes reps, puis tu récupères le reste du bloc.</div>' :
+            '<div class="tm-split"><div class="tm-sp w"><span class="k">Travail</span>' + timeStep("workSec", c.workSec) + '</div><div class="tm-sp r"><span class="k">Récup</span>' + timeStep("restSec", c.restSec) + "</div></div>") + "</div>" +
+          '<div class="tm-trow"><div class="tl"><b>Récup = reste du bloc</b><span>EMOM classique : finis tes reps, récupère ensuite</span></div>' + tg("restRemainder", c.restRemainder) + "</div>" +
+          optionsHtml() + "</div>";
+        body += '<div class="tm-card tm-blocks"><div class="tm-bhead"><span class="tm-eye">Blocs / Exercices</span><span class="tm-eye r">' + c.blocks.length + " bloc" + (c.blocks.length > 1 ? "s" : "") + "</span></div>" +
+          c.blocks.map(function (b, i) {
+            if (editIdx === i) return '<div class="tm-bedit"><div class="ln"><span class="tm-bn">' + (i + 1) + '</span><input class="tm-in name" data-tm-input="blockName" data-idx="' + i + '" value="' + esc(b.name) + '" maxlength="40" placeholder="Nom de l’exercice"><button type="button" class="tm-mini" data-tm="edit-done" aria-label="Valider">✓</button></div></div>';
+            return '<div class="tm-brow"><span class="tm-bn">' + (i + 1) + '</span><button type="button" class="bt" data-tm="edit" data-idx="' + i + '">' + esc(b.name || "Bloc " + (i + 1)) + "</button>" +
+              '<span class="tm-wr">' + (c.restRemainder ? '<em class="w">Bloc ' + fmt(c.blockSec) + "</em>" : '<em class="w">' + fmtShort(c.workSec) + '</em><em class="r">' + fmtShort(c.restSec) + "</em>") + "</span>" +
+              '<button type="button" class="tm-mini" data-tm="edit" data-idx="' + i + '" aria-label="Modifier">' + ICONS.pencil + "</button>" +
+              '<button type="button" class="tm-mini danger" data-tm="block-del" data-idx="' + i + '" aria-label="Supprimer"' + (c.blocks.length <= 1 ? " disabled" : "") + ">✕</button></div>";
+          }).join("") +
+          '<button type="button" class="tm-add" data-tm="block-add">+ Ajouter un bloc</button><div class="tm-hint">Si 1 seul exercice, il se répète à chaque bloc</div></div>';
+        var nb = c.blocks.length * c.cycles;
+        body += cyclesHtml("cycles", c.cycles, c.blocks.length + " bloc" + (c.blocks.length > 1 ? "s" : "") + " × " + c.cycles + " cycle" + (c.cycles > 1 ? "s" : "") + " = <strong>" + nb + " blocs</strong> · " + fmt(c.blockSec) + "/bloc");
+        body += actionsHtml("Lancer " + (c.blockSec === 60 ? "l’EMOM" : c.blockSec % 60 === 0 ? "l’E" + (c.blockSec / 60) + "MOM" : "les blocs") + " (" + fmt(totalOf(c)) + ")");
+      } else {
+        body += '<p class="tm-help">Chaque bloc a sa propre durée et son propre travail / récup.</p>';
+        var cyc = cycleOf(c);
+        body += '<div class="tm-card tm-blocks"><div class="tm-bhead"><span class="tm-eye">Blocs de la séquence</span><span class="tm-eye r">' + c.seq.length + " bloc" + (c.seq.length > 1 ? "s" : "") + " · 1 cycle = " + fmt(cyc) + "</span></div>" +
+          c.seq.map(function (s, i) {
+            if (editIdx === i) {
+              return '<div class="tm-bedit"><div class="ln"><span class="tm-bn">' + (i + 1) + '</span><input class="tm-in name" data-tm-input="seqName" data-idx="' + i + '" value="' + esc(s.name) + '" maxlength="40" placeholder="Nom de l’exercice"><button type="button" class="tm-mini" data-tm="edit-done" aria-label="Valider">✓</button></div>' +
+                '<div class="ln"><label>Durée du bloc</label>' + timeStep("seqDur", s.dur, i) + "</div>" +
+                '<div class="ln" style="justify-content:space-between"><label>Partage travail / récup</label>' + tg("seqSplit", s.split, true).replace('data-key="seqSplit"', 'data-key="seqSplit" data-idx="' + i + '"') + "</div>" +
+                (s.split ? '<div class="tm-split"><div class="tm-sp w"><span class="k">Travail</span>' + timeStep("seqWork", s.work, i) + '</div><div class="tm-sp r"><span class="k">Récup</span><span class="tm-step"><b>' + fmt(s.dur - s.work) + "</b></span></div></div>" : '<div class="tm-formula">Travail continu sur tout le bloc</div>') +
+                "</div>";
+            }
+            return '<div class="tm-brow"><span class="tm-bn">' + (i + 1) + '</span><button type="button" class="bt" data-tm="edit" data-idx="' + i + '">' + esc(s.name || "Bloc " + (i + 1)) +
+              '<span class="subp tm-wr" style="display:inline-flex;margin-top:3px;margin-left:6px">' + (s.split && s.work < s.dur ? '<em class="w">' + fmtShort(s.work) + '</em><em class="r">' + fmtShort(s.dur - s.work) + "</em>" : '<em class="w">Travail ' + fmt(s.dur) + "</em>") + "</span></button>" +
+              '<b style="font-size:17px;font-weight:800;white-space:nowrap">' + fmt(s.dur) + "</b>" +
+              '<span style="display:flex;flex-direction:column;gap:2px"><button type="button" class="tm-mini" style="height:22px" data-tm="seq-up" data-idx="' + i + '" aria-label="Monter"' + (i === 0 ? " disabled" : "") + ">↑</button><button type='button' class='tm-mini' style='height:22px' data-tm='seq-down' data-idx='" + i + "' aria-label='Descendre'" + (i === c.seq.length - 1 ? " disabled" : "") + ">↓</button></span>" +
+              '<button type="button" class="tm-mini" data-tm="edit" data-idx="' + i + '" aria-label="Modifier">' + ICONS.pencil + "</button>" +
+              '<button type="button" class="tm-mini danger" data-tm="seq-del" data-idx="' + i + '" aria-label="Supprimer"' + (c.seq.length <= 1 ? " disabled" : "") + ">✕</button></div>";
+          }).join("") +
+          '<button type="button" class="tm-add" data-tm="seq-add">+ Ajouter un bloc</button><div class="tm-hint">↑ ↓ pour réordonner · Tap pour éditer</div></div>';
+        body += '<div class="tm-card tm-cfg" style="padding-top:0;padding-bottom:0">' + optionsHtml() + "</div>";
+        body += cyclesHtml("seqCycles", c.seqCycles, c.seq.length + " blocs × " + c.seqCycles + " cycle" + (c.seqCycles > 1 ? "s" : "") + " · <strong>" + fmt(cyc) + " / cycle</strong>");
+        body += actionsHtml("Lancer la séquence (" + fmt(totalOf(c)) + ")");
+      }
+    } else if (c.kind === "amrap") {
+      body += '<div class="tm-card tm-cfg"><div class="tm-crow"><div class="tm-clab"><b>Durée totale</b><span>compte à rebours</span></div>' + chips("duration", [[600, "10:00"], [900, "15:00"], [1200, "20:00"], [1800, "30:00"], [3600, "60:00"]], c.duration, "amrap") + "</div>" + optionsHtml() + "</div>";
+      body += actionsHtml("Lancer l’AMRAP (" + fmt(c.duration) + ")");
+    } else if (c.kind === "intervals") {
+      body += '<div class="tm-card tm-cfg">' +
+        '<div class="tm-crow"><div class="tm-split" style="margin-top:0"><div class="tm-sp w"><span class="k">Travail</span>' + timeStep("work", c.work) + '</div><div class="tm-sp r"><span class="k">Récup</span>' + timeStep("rest", c.rest) + "</div></div></div>" +
+        '<div class="tm-trow"><div class="tl"><b>Tours par série</b><span>Un tour = travail + récup</span></div>' + step("rounds", c.rounds, String(c.rounds)) + "</div>" +
+        '<div class="tm-trow"><div class="tl"><b>Séries</b></div>' + step("sets", c.sets, String(c.sets)) + "</div>" +
+        (c.sets > 1 ? '<div class="tm-trow"><div class="tl"><b>Récup entre séries</b></div>' + timeStep("setRest", c.setRest) + "</div>" : "") +
+        optionsHtml() + "</div>";
+      body += '<div class="tm-card tm-cyc"><div class="tm-cyc-top"><b>' + c.rounds + " tours" + (c.sets > 1 ? " × " + c.sets + " séries" : "") + '</b><div class="tm-total"><div class="tk">Total calculé</div><div class="tv">' + fmt(totalOf(c)) + "</div></div></div></div>";
+      body += actionsHtml("Lancer les intervalles (" + fmt(totalOf(c)) + ")");
+    } else {
+      body += '<div class="tm-card tm-cfg">' +
+        '<div class="tm-trow"><div class="tl"><b>Time cap</b><span>Le chrono s’arrête à la limite</span></div>' + tg("capOn", c.capOn) + "</div>" +
+        (c.capOn ? '<div class="tm-crow"><div class="tm-clab"><b>Durée du time cap</b><span>mm:ss</span></div>' + chips("cap", [[600, "10:00"], [1200, "20:00"], [1800, "30:00"], [2700, "45:00"], [3600, "60:00"]], c.cap, "cap") + "</div>" : "") +
+        optionsHtml() + "</div>";
+      body += actionsHtml("Lancer le chrono" + (c.capOn ? " (cap " + fmt(c.cap) + ")" : ""));
+    }
+    return '<div class="tm-wrap">' + navHtml(title, "Timers", "hub") + body + "</div>";
+  }
+
+  /* ---------- Moteur ---------- */
+  function nowMs() { return performance.now(); }
+  function startRun(c) {
+    unlockAudio();
+    var plan = buildPhases(c);
+    var total = c.kind === "amrap" ? c.duration : c.kind === "fortime" ? (c.capOn ? c.cap : 0) : plan.total;
+    run = {
+      cfg: clone(c), phases: plan.phases, total: total,
+      countdown: c.countdown || 0, cdStart: nowMs(),
+      startAt: 0, pausedAt: 0, pausedTotal: 0, paused: false,
+      inCountdown: (c.countdown || 0) > 0,
+      splits: [], finished: false, locked: false,
+      lastPhase: -2, lastCd: -1, lastWhole: -1
+    };
+    if (!run.inCountdown) beginWork();
+    if (c.wake) requestWake(); else releaseWake();
+    view = "run"; confirmEnd = false;
+    renderView();
+    startLoop();
+  }
+  function beginWork() {
+    run.inCountdown = false;
+    run.startAt = nowMs();
+    run.pausedTotal = 0;
+    run.paused = false;
+  }
+  function elapsed() {
+    if (!run || run.inCountdown) return 0;
+    var ref = run.paused ? run.pausedAt : (run.finished ? run.finishAt : nowMs());
+    return Math.max(0, (ref - run.startAt - run.pausedTotal) / 1000);
+  }
+  function cdRemaining() {
+    return Math.max(0, run.countdown - (nowMs() - run.cdStart) / 1000);
+  }
+  function phaseAt(e) {
+    var ph = run.phases;
+    for (var i = 0; i < ph.length; i++) if (e < ph[i].end) return i;
+    return ph.length;
+  }
+  function startLoop() {
+    stopLoop();
+    var loop = function () { tick(); if (run && !run.finished) raf = requestAnimationFrame(loop); };
+    raf = requestAnimationFrame(loop);
+  }
+  function stopLoop() { if (raf) cancelAnimationFrame(raf); raf = null; }
+
+  function tick() {
+    if (!run || run.finished || view !== "run") return;
+    var c = run.cfg;
+    if (run.inCountdown) {
+      var rem = cdRemaining();
+      var whole = Math.ceil(rem - 1e-6);
+      if (whole !== run.lastCd) {
+        if (run.lastCd !== -1 || whole <= run.countdown) {
+          if (c.beeps && whole >= 1 && whole <= 3) play("tick");
+        }
+        run.lastCd = whole;
+      }
+      if (rem <= 0) { if (c.beeps) play("go"); beginWork(); renderView(); }
+      updateRunDom();
+      return;
+    }
+    if (run.paused) { updateRunDom(); return; }
+    var e = elapsed();
+    if (c.kind === "emom" || c.kind === "intervals") {
+      var idx = phaseAt(e);
+      if (idx !== run.lastPhase) {
+        if (run.lastPhase !== -2 && idx < run.phases.length && c.beeps) {
+          var p = run.phases[idx], prev = run.phases[run.lastPhase];
+          if (p.type === "rest") play("rest");
+          else if (prev && (prev.block !== p.block || prev.cycle !== p.cycle)) play("block");
+          else play("work");
+        }
+        if (idx >= run.phases.length) { finishRun(false); return; }
+        run.lastPhase = idx;
+        renderView();
+      }
+      var ph = run.phases[idx];
+      if (ph && c.beeps) {
+        var left = Math.ceil(ph.end - e - 1e-6);
+        if (left !== run.lastWhole) {
+          if (run.lastWhole !== -1 && left >= 1 && left <= 3 && ph.end - e <= 3.05) play("tick");
+          run.lastWhole = left;
+        }
+      }
+    } else if (c.kind === "amrap") {
+      var left2 = Math.ceil(c.duration - e - 1e-6);
+      if (left2 !== run.lastWhole) {
+        if (c.beeps && left2 >= 1 && left2 <= 3) play("tick");
+        if (c.beeps && run.lastWhole !== -1 && (c.duration - e) <= 60.05 && (c.duration - e) > 59.0) play("block");
+        run.lastWhole = left2;
+      }
+      if (e >= c.duration) { finishRun(false); return; }
+    } else if (c.kind === "fortime") {
+      if (c.capOn) {
+        var left3 = Math.ceil(c.cap - e - 1e-6);
+        if (left3 !== run.lastWhole) { if (c.beeps && left3 >= 1 && left3 <= 3) play("tick"); run.lastWhole = left3; }
+        if (e >= c.cap) { finishRun(false); return; }
+      }
+    }
+    updateRunDom();
+  }
+
+  function finishRun(manual) {
+    if (!run || run.finished) return;
+    var e = elapsed();
+    run.finished = true;
+    run.finishAt = run.paused ? run.pausedAt : nowMs();
+    stopLoop();
+    releaseWake();
+    if (run.cfg.beeps) play("done");
+    var c = run.cfg;
+    var totalTime = manual ? e : (c.kind === "amrap" ? c.duration : c.kind === "fortime" ? (c.capOn ? Math.min(e, c.cap) : e) : run.total);
+    if (run.inCountdown) totalTime = 0;
+    var done = 0;
+    if (c.kind === "emom" || c.kind === "intervals") {
+      var idx = phaseAt(Math.min(e, run.total));
+      var seen = {};
+      run.phases.slice(0, manual ? idx : run.phases.length).forEach(function (p) { seen[p.cycle + "-" + p.block] = 1; });
+      // bloc en cours non terminé non compté si arrêt manuel
+      if (!manual) done = Object.keys(seen).length;
+      else {
+        var cur = run.phases[idx];
+        done = Object.keys(seen).length;
+        if (cur && seen[cur.cycle + "-" + cur.block]) done -= 1;
+      }
+    }
+    summary = { cfg: clone(c), time: totalTime, manual: manual, splits: run.splits.slice(), blocksDone: done, rounds: run.splits.length, capped: !manual && c.kind === "fortime" && c.capOn };
+    run = null;
+    confirmEnd = false;
+    view = "summary";
+    renderView();
+  }
+
+  /* ---------- Écran séance ---------- */
+  var RING_R = 128, RING_C = 2 * Math.PI * RING_R;
+  function ringSvg(color) {
+    return '<svg viewBox="0 0 290 290"><circle cx="145" cy="145" r="' + RING_R + '" fill="none" stroke="var(--fill)" stroke-width="18"/>' +
+      '<circle class="tm-ring-fg" cx="145" cy="145" r="' + RING_R + '" fill="none" stroke="' + color + '" stroke-width="18" stroke-linecap="round" stroke-dasharray="' + RING_C.toFixed(2) + '" stroke-dashoffset="0"/></svg>';
+  }
+  function controlsHtml(extra) {
+    var locked = run.locked;
+    return (locked ? '<div class="tm-locknote">Écran verrouillé · touche Verrou pour débloquer Pause et Terminer</div>' : "") +
+      '<div class="tm-ctrls"><button type="button" class="tm-cmain" data-tm="pause"' + (locked ? " disabled" : "") + ">" + (run.paused ? ICONS.play + " Reprendre" : ICONS.pause + " Pause") + "</button>" +
+      '<button type="button" class="tm-cend" data-tm="end"' + (locked ? " disabled" : "") + ">Terminer</button>" +
+      '<button type="button" class="tm-cside' + (soundOn ? " on" : "") + '" data-tm="sound">' + (soundOn ? ICONS.sound : ICONS.mute) + "<span>Son</span></button>" +
+      '<button type="button" class="tm-cside' + (locked ? " on" : "") + '" data-tm="lock">' + (locked ? ICONS.lock : ICONS.unlock) + "<span>" + (locked ? "Ouvrir" : "Verrou") + "</span></button></div>" +
+      (confirmEnd ? '<div class="tm-confirm"><div class="box"><h3>Terminer la séance ?</h3><p>Le chrono s’arrête et le résumé s’affiche.</p><div class="row2"><button type="button" class="no" data-tm="end-no">Annuler</button><button type="button" class="yes" data-tm="end-yes">Terminer</button></div></div></div>' : "");
+  }
+  function splitsHtml(prefix) {
+    if (!run.splits.length) return '<div class="tm-splits"><span class="sl">Aucun split pour l’instant</span></div>';
+    var laps = run.splits.map(function (s, i) { return s - (i ? run.splits[i - 1] : 0); });
+    var items = laps.map(function (l, i) { return { n: i + 1, l: l }; }).reverse().slice(0, 6);
+    return '<div class="tm-splits"><span class="sl">Splits</span>' + items.map(function (it) { return '<span class="tm-splitpill"><b>' + prefix + it.n + " ·</b>" + fmt1(it.l) + "</span>"; }).join("") + "</div>";
+  }
+  function runHtml() {
+    var c = run.cfg;
+    var html = '<div class="tm-wrap">';
+    if (run.inCountdown) {
+      html += '<div class="tm-top"><span class="tm-tpill">' + esc(MODE_META[c.kind].label) + '</span><span class="tm-tel">Départ dans…</span>' + soundBtn() + "</div>" +
+        '<div class="tm-ringwrap">' + ringSvg("#2563EB") + '<div class="tm-rin"><span class="tm-phase prep">DÉCOMPTE</span><div class="tm-big" data-f="cd">10</div><div class="tm-biglbl">Prépare-toi</div></div></div>' +
+        '<div class="tm-actions"><button type="button" class="tm-secondary" data-tm="skip">Passer</button></div>';
+      return html + "</div>";
+    }
+    if (c.kind === "emom" || c.kind === "intervals") {
+      var e = elapsed();
+      var idx = Math.min(phaseAt(e), run.phases.length - 1);
+      var p = run.phases[idx] || { type: "work", name: "", dur: 1, start: 0, end: 1 };
+      var isRest = p.type === "rest";
+      var pill = c.kind === "intervals" ? (c.sets > 1 ? "Série " + p.cycle + "/" + p.blocks * 0 + p.cycles + " · Tour " + p.block + "/" + p.blocks : "Tour " + p.block + " / " + p.blocks) : "Cycle " + p.cycle + "/" + p.cycles + " · Bloc " + p.block + "/" + p.blocks;
+      html += '<div class="tm-top"><span class="tm-tpill">' + pill + '</span><span class="tm-tel" data-f="elapsed">0:00 / ' + fmt(run.total) + "</span>" + soundBtn() + "</div>" +
+        '<div class="tm-ringwrap">' + ringSvg(isRest ? "#D97706" : "#16A34A") + '<div class="tm-rin"><span class="tm-phase ' + (isRest ? "rest" : "work") + '">' + (isRest ? (p.setBreak ? "RÉCUP SÉRIE" : "RÉCUP") : "TRAVAIL") + " · " + fmtShort(p.dur) + '</span><div class="tm-big" data-f="remain">0:00</div><div class="tm-biglbl">' + (isRest ? "Restant en récup" : "Restant en travail") + "</div></div></div>";
+      // barre travail / récup du bloc courant
+      var group = run.phases.filter(function (q) { return q.cycle === p.cycle && q.block === p.block; });
+      var wDur = group.filter(function (q) { return q.type === "work"; }).reduce(function (a, q) { return a + q.dur; }, 0);
+      var rDur = group.filter(function (q) { return q.type === "rest"; }).reduce(function (a, q) { return a + q.dur; }, 0);
+      if (rDur > 0) {
+        html += '<div class="tm-phases"><span class="pw" style="flex:' + wDur + '"><i data-f="pw" style="width:0%"></i></span><span class="pr" style="flex:' + rDur + '"><i data-f="pr" style="width:0%"></i></span></div>' +
+          '<div class="tm-plabels"><span class="a">Travail ' + fmt(wDur) + '</span><span class="b">Récup ' + fmt(rDur) + "</span></div>";
+      }
+      var nx = run.phases[idx + 1], nx2 = run.phases[idx + 2];
+      function desc(q) {
+        if (!q) return "Fin de la séance";
+        if (q.type === "rest") return (q.setBreak ? "Récup série " : "Récup ") + fmt(q.dur);
+        return c.kind === "intervals" ? "Travail " + fmt(q.dur) + (q.block !== p.block || q.cycle !== p.cycle ? " · Tour " + q.block : "") : q.name;
+      }
+      html += '<div class="tm-card tm-ex' + (isRest ? " rest" : "") + '"><div class="ek">' + (c.kind === "intervals" ? "Tour " + p.block + " · " : "Bloc " + p.block + " · ") + (isRest ? "Récupération" : "En cours") + '</div><div class="en">' + esc(isRest && c.kind !== "intervals" ? "Récupération" : p.name) + '</div><div class="es">' +
+        (isRest ? "Récupère avant la suite" : p.free ? "Bloc de " + fmt(p.dur) + " · finis tes reps, récupère ensuite" : "Phase de travail") + "</div></div>" +
+        '<div class="tm-nxt"><div class="tm-nx' + (nx && nx.type === "rest" ? " amber" : "") + '"><div class="nk">Ensuite</div><div class="nv">' + esc(desc(nx)) + "</div></div>" +
+        '<div class="tm-nx"><div class="nk">Puis</div><div class="nv">' + esc(nx ? desc(nx2) : "—") + "</div></div></div>";
+    } else if (c.kind === "amrap") {
+      html += '<div class="tm-top"><span class="tm-tpill">AMRAP · ' + fmt(c.duration) + '</span><span class="tm-tpill live"><i></i><span data-f="state">En cours</span></span>' + soundBtn() + "</div>" +
+        '<div class="tm-ringwrap">' + ringSvg("#2563EB") + '<div class="tm-rin"><div class="tm-big" data-f="remain">0:00</div><div class="tm-biglbl">Temps restant</div></div></div>' +
+        '<div class="tm-krow"><div class="tm-kc main"><div class="kk">Tours</div><div class="kv" data-f="rounds">' + run.splits.length + " tour" + (run.splits.length > 1 ? "s" : "") + '</div></div>' +
+        '<div class="tm-kc"><div class="kk">Dernier tour</div><div class="kv" data-f="last">—</div></div><div class="tm-kc"><div class="kk">Moy. / tour</div><div class="kv" data-f="avg">—</div></div></div>' +
+        '<button type="button" class="tm-plus" data-tm="lap"' + (run.paused || run.locked ? " disabled" : "") + ">+ 1 TOUR</button>" + splitsHtml("T");
+    } else {
+      html += '<div class="tm-top"><span class="tm-tpill">For Time' + (c.capOn ? " · Cap " + fmt(c.cap) : "") + '</span><span class="tm-tpill live"><i></i><span data-f="state">En cours</span></span>' + soundBtn() + "</div>" +
+        '<div class="tm-ringwrap">' + ringSvg("#7C3AED") + '<div class="tm-rin"><div class="tm-big" data-f="up">0:00</div><div class="tm-biglbl" data-f="uplbl">' + (c.capOn ? "Temps écoulé" : "Chrono") + "</div></div></div>" +
+        '<button type="button" class="tm-plus" data-tm="lap"' + (run.paused || run.locked ? " disabled" : "") + ">+ SPLIT / TOUR</button>" + splitsHtml("S");
+    }
+    if (run.paused) html += '<div class="tm-paused">En pause</div>';
+    html += controlsHtml();
+    return html + "</div>";
+  }
+
+  function setRing(frac, color) {
+    var fg = root.querySelector(".tm-ring-fg");
+    if (!fg) return;
+    frac = Math.max(0, Math.min(1, frac));
+    fg.setAttribute("stroke-dashoffset", (RING_C * (1 - frac)).toFixed(2));
+    if (color) fg.setAttribute("stroke", color);
+  }
+  function setText(f, txt) { var el = root.querySelector('[data-f="' + f + '"]'); if (el && el.textContent !== txt) el.textContent = txt; }
+
+  function updateRunDom() {
+    if (!run || view !== "run" || !root) return;
+    if (run.inCountdown) {
+      var rem = cdRemaining();
+      setText("cd", String(Math.max(1, Math.ceil(rem - 1e-6))));
+      setRing(rem / run.countdown, "#2563EB");
+      return;
+    }
+    var c = run.cfg, e = elapsed();
+    if (c.kind === "emom" || c.kind === "intervals") {
+      var idx = Math.min(phaseAt(e), run.phases.length - 1);
+      var p = run.phases[idx];
+      if (!p) return;
+      var left = Math.max(0, p.end - e);
+      setText("remain", fmt(Math.ceil(left - 1e-6)));
+      setText("elapsed", fmt(Math.floor(e)) + " / " + fmt(run.total));
+      setRing(left / p.dur);
+      var group = run.phases.filter(function (q) { return q.cycle === p.cycle && q.block === p.block; });
+      var w = group.filter(function (q) { return q.type === "work"; })[0];
+      var r = group.filter(function (q) { return q.type === "rest"; })[0];
+      var pw = root.querySelector('[data-f="pw"]'), pr = root.querySelector('[data-f="pr"]');
+      if (pw && w) pw.style.width = (Math.min(1, Math.max(0, (e - w.start) / w.dur)) * 100).toFixed(1) + "%";
+      if (pr && r) pr.style.width = (Math.min(1, Math.max(0, (e - r.start) / r.dur)) * 100).toFixed(1) + "%";
+    } else if (c.kind === "amrap") {
+      var leftA = Math.max(0, c.duration - e);
+      setText("remain", fmt(Math.ceil(leftA - 1e-6)));
+      setRing(leftA / c.duration, "#2563EB");
+      var laps = run.splits.map(function (s, i) { return s - (i ? run.splits[i - 1] : 0); });
+      setText("rounds", run.splits.length + " tour" + (run.splits.length > 1 ? "s" : ""));
+      setText("last", laps.length ? fmt1(laps[laps.length - 1]) : "—");
+      setText("avg", laps.length ? fmt1(run.splits[run.splits.length - 1] / laps.length) : "—");
+      setText("state", run.paused ? "En pause" : "En cours");
+    } else {
+      setText("up", fmt(Math.floor(e)));
+      if (c.capOn) { setRing(e / c.cap, "#7C3AED"); setText("uplbl", "Temps écoulé · reste " + fmt(Math.ceil(Math.max(0, c.cap - e) - 1e-6))); }
+      else setRing(1, "#7C3AED");
+      setText("state", run.paused ? "En pause" : "En cours");
+    }
+  }
+
+  function summaryHtml() {
+    var s = summary, c = s.cfg;
+    var meta = MODE_META[c.kind];
+    var rows = "";
+    var title = meta.label;
+    if (c.kind === "emom") title = c.emomMode === "seq" ? "Séquence · Durée par bloc" : (c.blockSec === 60 ? "EMOM" : c.blockSec % 60 === 0 ? "E" + (c.blockSec / 60) + "MOM" : "Blocs de " + fmt(c.blockSec));
+    rows += '<div><span>Mode</span><b>' + esc(title) + "</b></div>";
+    rows += "<div><span>Temps total</span><b>" + fmt(Math.round(s.time)) + "</b></div>";
+    if (c.kind === "emom" || c.kind === "intervals") {
+      var totalBlocks = c.kind === "intervals" ? c.rounds * c.sets : (c.emomMode === "seq" ? c.seq.length * c.seqCycles : c.blocks.length * c.cycles);
+      rows += "<div><span>" + (c.kind === "intervals" ? "Tours terminés" : "Blocs terminés") + "</span><b>" + s.blocksDone + " / " + totalBlocks + "</b></div>";
+    } else {
+      rows += "<div><span>" + (c.kind === "amrap" ? "Tours" : "Splits") + "</span><b>" + s.rounds + "</b></div>";
+      if (s.splits.length) {
+        var laps = s.splits.map(function (x, i) { return x - (i ? s.splits[i - 1] : 0); });
+        rows += laps.map(function (l, i) { return "<div><span>" + (c.kind === "amrap" ? "Tour " : "Split ") + (i + 1) + "</span><b>" + fmt1(l) + "</b></div>"; }).join("");
+      }
+    }
+    if (s.manual) rows += "<div><span>Fin</span><b>Arrêt manuel</b></div>";
+    else if (s.capped) rows += "<div><span>Fin</span><b>Time cap atteint</b></div>";
+    return '<div class="tm-wrap">' + navHtml("Résumé", "Timers", "hub") +
+      '<div class="tm-card tm-sum"><h2>Séance terminée</h2><div class="sub">' + esc(suggestNameFor(c)) + '</div><div class="tm-sumlist">' + rows + "</div></div>" +
+      '<div class="tm-actions"><button type="button" class="tm-cta" data-tm="restart">' + ICONS.play + ' Relancer</button><button type="button" class="tm-secondary" data-tm="hub">Retour aux Timers</button></div></div>';
+  }
+  function suggestNameFor(c) { var prev = cfg; cfg = c; var n = suggestName(); cfg = prev; return n; }
+
+  /* ---------- Interactions ---------- */
+  function openConfig(c, from) {
+    cfg = clone(c);
+    cfgFrom = from || null;
+    editIdx = -1; customOpen = {}; saveOpen = false; saveMsg = "";
+    view = "config";
+    renderView();
+    root.scrollTop = 0;
+  }
+  function findPreset(id) { return loadPresets().filter(function (p) { return p.id === id; })[0]; }
+
+  function onClick(ev) {
+    var t = ev.target.closest("[data-tm]");
+    if (!t || !root.contains(t)) return;
+    var a = t.getAttribute("data-tm");
+    var idx = t.hasAttribute("data-idx") ? Number(t.getAttribute("data-idx")) : -1;
+    if (a === "close") { closeAll(); return; }
+    if (a === "sound") { setSound(!soundOn); if (soundOn) unlockAudio(); renderView(); return; }
+    if (a === "hub") { view = "hub"; renderView(); root.scrollTop = 0; return; }
+    if (a === "mode") { openConfig(defaults(t.getAttribute("data-kind"))); return; }
+    if (a === "preset-open") { var p = findPreset(t.getAttribute("data-id")); if (p) openConfig(p.cfg, p.id); return; }
+    if (a === "preset-play") { var p2 = findPreset(t.getAttribute("data-id")); if (p2) { cfg = clone(p2.cfg); startRun(p2.cfg); } return; }
+    if (a === "preset-del") {
+      var id = t.getAttribute("data-id");
+      savePresets(loadPresets().filter(function (p) { return p.id !== id || p.builtin; }));
+      renderView(); return;
+    }
+    if (a === "emom-mode") { cfg.emomMode = t.getAttribute("data-v"); editIdx = -1; renderView(); return; }
+    if (a === "chip") {
+      var f = t.getAttribute("data-field"), v = Number(t.getAttribute("data-v"));
+      if (f === "countdown") cfg.countdown = v;
+      else setTimeField(f, v);
+      if (f === "blockSec") customOpen.block = false;
+      if (f === "duration") customOpen.amrap = false;
+      if (f === "cap") customOpen.cap = false;
+      renderView(); return;
+    }
+    if (a === "chip-custom") { customOpen[t.getAttribute("data-key")] = true; renderView(); return; }
+    if (a === "toggle") {
+      var k = t.getAttribute("data-key");
+      if (k === "seqSplit") { var s = cfg.seq[idx]; s.split = !s.split; if (s.split && !(s.work < s.dur)) s.work = Math.max(5, Math.round(s.dur * 2 / 3 / 5) * 5); if (s.work >= s.dur) s.work = Math.max(0, s.dur - 5); }
+      else cfg[k] = !cfg[k];
+      if (k === "restRemainder" && !cfg.restRemainder) { cfg.workSec = Math.min(cfg.workSec, cfg.blockSec); cfg.restSec = cfg.blockSec - cfg.workSec; }
+      renderView(); return;
+    }
+    if (a === "step") { stepField(t.getAttribute("data-field"), Number(t.getAttribute("data-d")), idx); renderView(); return; }
+    if (a === "edit") { editIdx = idx; renderView(); var inp = root.querySelector('[data-tm-input="blockName"],[data-tm-input="seqName"]'); if (inp) inp.focus(); return; }
+    if (a === "edit-done") { editIdx = -1; renderView(); return; }
+    if (a === "block-add") { cfg.blocks.push({ name: "Bloc " + (cfg.blocks.length + 1) }); editIdx = cfg.blocks.length - 1; renderView(); return; }
+    if (a === "block-del") { if (cfg.blocks.length > 1) cfg.blocks.splice(idx, 1); editIdx = -1; renderView(); return; }
+    if (a === "seq-add") { cfg.seq.push({ name: "Bloc " + (cfg.seq.length + 1), dur: 60, split: false, work: 60 }); editIdx = cfg.seq.length - 1; renderView(); return; }
+    if (a === "seq-del") { if (cfg.seq.length > 1) cfg.seq.splice(idx, 1); editIdx = -1; renderView(); return; }
+    if (a === "seq-up") { if (idx > 0) { var tmp = cfg.seq[idx - 1]; cfg.seq[idx - 1] = cfg.seq[idx]; cfg.seq[idx] = tmp; } editIdx = -1; renderView(); return; }
+    if (a === "seq-down") { if (idx < cfg.seq.length - 1) { var tmp2 = cfg.seq[idx + 1]; cfg.seq[idx + 1] = cfg.seq[idx]; cfg.seq[idx] = tmp2; } editIdx = -1; renderView(); return; }
+    if (a === "save-open") { saveOpen = !saveOpen; saveMsg = ""; renderView(); return; }
+    if (a === "save-confirm") {
+      var nameEl = root.querySelector("#tm-preset-name");
+      var name = (nameEl && nameEl.value.trim()) || suggestName();
+      var arr = loadPresets();
+      arr.push({ id: "custom-" + Date.now(), name: name, builtin: false, cfg: clone(cfg) });
+      savePresets(arr);
+      saveOpen = false; saveMsg = "Préréglage « " + name + " » enregistré.";
+      renderView(); return;
+    }
+    if (a === "start") { unlockAudio(); editIdx = -1; startRun(cfg); return; }
+    if (a === "skip") { if (run && run.inCountdown) { if (run.cfg.beeps) play("go"); beginWork(); renderView(); } return; }
+    if (a === "pause") {
+      if (!run || run.locked || run.inCountdown) return;
+      if (run.paused) { run.pausedTotal += nowMs() - run.pausedAt; run.paused = false; }
+      else { run.pausedAt = nowMs(); run.paused = true; }
+      renderView(); return;
+    }
+    if (a === "end") { if (!run || run.locked) return; confirmEnd = true; renderView(); return; }
+    if (a === "end-no") { confirmEnd = false; renderView(); return; }
+    if (a === "end-yes") { finishRun(true); return; }
+    if (a === "lock") { if (!run) return; run.locked = !run.locked; confirmEnd = false; renderView(); return; }
+    if (a === "lap") {
+      if (!run || run.paused || run.locked || run.inCountdown) return;
+      run.splits.push(elapsed());
+      if (run.cfg.beeps) play("lap");
+      try { navigator.vibrate && navigator.vibrate(30); } catch (e) {}
+      renderView(); return;
+    }
+    if (a === "restart") { if (summary) { cfg = clone(summary.cfg); startRun(summary.cfg); } return; }
+  }
+
+  function setTimeField(f, v) {
+    v = Math.max(5, Math.min(6 * 3600, Math.round(v)));
+    if (f === "blockSec") {
+      var ratio = cfg.blockSec ? cfg.workSec / cfg.blockSec : 1;
+      cfg.blockSec = v;
+      if (!cfg.restRemainder) {
+        cfg.workSec = Math.max(0, Math.min(v, Math.round(ratio * v)));
+        cfg.restSec = v - cfg.workSec;
+      }
+    } else if (f === "duration") cfg.duration = v;
+    else if (f === "cap") cfg.cap = v;
+  }
+  function stepField(f, d, idx) {
+    var ts = 5;
+    if (f === "cycles" || f === "seqCycles" || f === "rounds" || f === "sets") {
+      var max = f === "rounds" ? 99 : 50;
+      cfg[f] = Math.max(1, Math.min(max, cfg[f] + d));
+      return;
+    }
+    if (f === "workSec") { cfg.workSec = Math.max(0, Math.min(cfg.blockSec, cfg.workSec + d * ts)); cfg.restSec = cfg.blockSec - cfg.workSec; return; }
+    if (f === "restSec") { cfg.restSec = Math.max(0, Math.min(cfg.blockSec, cfg.restSec + d * ts)); cfg.workSec = cfg.blockSec - cfg.restSec; return; }
+    if (f === "seqDur") { var s = cfg.seq[idx]; s.dur = Math.max(5, Math.min(3600, s.dur + d * ts)); if (s.work >= s.dur) s.work = Math.max(0, s.dur - 5); if (!s.split) s.work = s.dur; return; }
+    if (f === "seqWork") { var s2 = cfg.seq[idx]; s2.work = Math.max(0, Math.min(s2.dur, s2.work + d * ts)); return; }
+    if (f === "work" || f === "setRest") { cfg[f] = Math.max(f === "setRest" ? 0 : 5, Math.min(3600, cfg[f] + d * ts)); return; }
+    if (f === "rest") { cfg.rest = Math.max(0, Math.min(3600, cfg.rest + d * ts)); return; }
+  }
+  function onChange(ev) {
+    var inp = ev.target;
+    if (!inp || !inp.getAttribute) return;
+    var f = inp.getAttribute("data-tm-input");
+    if (!f || !cfg) return;
+    var idx = inp.hasAttribute("data-idx") ? Number(inp.getAttribute("data-idx")) : -1;
+    if (f === "blockName") { cfg.blocks[idx].name = inp.value.trim() || ("Bloc " + (idx + 1)); renderView(); return; }
+    if (f === "seqName") { cfg.seq[idx].name = inp.value.trim() || ("Bloc " + (idx + 1)); renderView(); return; }
+    var v = parseMMSS(inp.value);
+    if (v == null) { renderView(); return; }
+    if (f === "blockSec" || f === "duration" || f === "cap") setTimeField(f, v);
+    else if (f === "workSec") { cfg.workSec = Math.max(0, Math.min(cfg.blockSec, Math.round(v))); cfg.restSec = cfg.blockSec - cfg.workSec; }
+    else if (f === "restSec") { cfg.restSec = Math.max(0, Math.min(cfg.blockSec, Math.round(v))); cfg.workSec = cfg.blockSec - cfg.restSec; }
+    else if (f === "seqDur") { var s = cfg.seq[idx]; s.dur = Math.max(5, Math.round(v)); if (s.work >= s.dur) s.work = Math.max(0, s.dur - 5); if (!s.split) s.work = s.dur; }
+    else if (f === "seqWork") { var s2 = cfg.seq[idx]; s2.work = Math.max(0, Math.min(s2.dur, Math.round(v))); }
+    else if (f === "work") cfg.work = Math.max(5, Math.round(v));
+    else if (f === "rest" || f === "setRest") cfg[f] = Math.max(0, Math.round(v));
+    renderView();
+  }
+
+  /* ---------- Point d'entrée : bouton dans l'onglet ERGON uniquement ---------- */
+  document.addEventListener("click", function (ev) {
+    var b = ev.target.closest && ev.target.closest("[data-timers-open]");
+    if (!b) return;
+    ev.preventDefault();
+    openHub();
+  });
+  window.VFCTimers = { open: openHub, buildPhases: buildPhases, totalOf: totalOf, parseMMSS: parseMMSS };
+})();
