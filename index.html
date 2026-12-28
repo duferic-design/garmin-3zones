@@ -15,7 +15,7 @@
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
   <link rel="manifest" href="manifest.webmanifest">
   <title>VFC Botty</title>
-  <!-- PWA v1.4.12 -->
+  <!-- PWA v1.4.13 -->
   <style>
     :root {
       color-scheme: dark;
@@ -121,6 +121,12 @@
     .week-nav .today { flex: none; padding: 0 8px; }
     /* v1.4.12 — swipe horizontal sur la barre de semaine (Lun → Dim) et la barre Hebdo ; le défilement vertical reste libre */
     .week-nav, .week-strip { touch-action: pan-y; -webkit-user-select: none; user-select: none; }
+    /* v1.4.13 — effet de glissement pendant le swipe : le conteneur masque ce qui dépasse (aucun défilement horizontal de la page) */
+    header[data-week-swipe] { overflow: hidden; }
+    header[data-week-swipe] .week-strip, header[data-week-swipe] .week-nav-label { will-change: transform; }
+    header[data-week-swipe] .week-slide-in { animation: weekSlideIn 220ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+    @keyframes weekSlideIn { from { transform: translateX(var(--week-slide-from, 0px)); } to { transform: translateX(0); } }
+    @media (prefers-reduced-motion: reduce) { header[data-week-swipe] .week-slide-in { animation: none; } }
     .week-strip { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin-top: 10px; }
     .week-day {
       border: 0; background: transparent; color: var(--text); border-radius: 14px;
@@ -700,7 +706,7 @@
       var wk = weeks[idx];
       return '<header class="top" data-week-swipe="hebdo"><div class="week-nav">' +
         '<button class="icon-btn" data-week="' + esc((weeks[idx + 1] || {}).weekId || "") + '"' + (idx >= weeks.length - 1 ? " disabled" : "") + ' aria-label="Semaine précédente">‹</button>' +
-        '<div class="week-range">' + esc(hebdoWeekTitle(wk)) + "</div>" +
+        '<div class="week-range week-nav-label">' + esc(hebdoWeekTitle(wk)) + "</div>" +
         '<button class="icon-btn" data-week="' + esc((weeks[idx - 1] || {}).weekId || "") + '"' + (idx <= 0 ? " disabled" : "") + ' aria-label="Semaine suivante">›</button>' +
         "</div>" + headerTools(true) + "</header>";
     }
@@ -1942,13 +1948,16 @@
     });
 
     // v1.4.12 — swipe horizontal sur la barre de semaine (Jour / Zones / Nutrition : .week-nav + .week-strip)
-    // et sur la barre Hebdo (.week-nav). Sens demandé par Eric (inverse de « tourner la page ») :
-    //   glisser vers la DROITE (dx >= 45 px et |dx| > |dy| × 1,3) → semaine SUIVANTE (comme le bouton ›)
-    //   glisser vers la GAUCHE (dx <= -45 px et |dx| > |dy| × 1,3) → semaine PRÉCÉDENTE (comme le bouton ‹)
+    // et sur la barre Hebdo (.week-nav). Sens normal demandé par Eric (comme « tourner la page ») :
+    //   glisser vers la DROITE (dx >= 45 px et |dx| > |dy| × 1,3) → semaine PRÉCÉDENTE (comme le bouton ‹)
+    //   glisser vers la GAUCHE (dx <= -45 px et |dx| > |dy| × 1,3) → semaine SUIVANTE (comme le bouton ›)
     // On clique le bouton ‹ / › existant : mêmes bornes (bouton désactivé = rien ne se passe).
     (function bindWeekSwipe() {
-      var MIN_DX = 45, RATIO = 1.3;
-      var start = null, suppressClickUntil = 0;
+      var MIN_DX = 45, RATIO = 1.3;          // swipe validé : |dx| >= 45 px et |dx| > |dy| × 1,3
+      var DRAG_DX = 8, DRAG_RATIO = 1.1;     // début du suivi visuel : |dx| > 8 px et |dx| > |dy| × 1,1
+      var MAX_SHIFT = 90, RUBBER = 0.35;     // décalage max ±90 px ; résistance si la semaine cible n'existe pas
+      var EASE = "transform 220ms cubic-bezier(0.22, 1, 0.36, 1)";
+      var start = null, suppressClickUntil = 0, pendingSlide = null;
       function zoneOf(target) {
         if (!target || !target.closest) return null;
         var zone = target.closest(".week-nav, .week-strip");
@@ -1956,19 +1965,75 @@
         var header = zone.closest("header[data-week-swipe]");
         return header ? { zone: zone, header: header } : null;
       }
+      // Élément qui glisse : la bande Lun → Dim (Jour / Zones / Nutrition) ou le libellé de semaine (Hebdo)
+      function slideEl(header) {
+        if (!header) return null;
+        return header.getAttribute("data-week-swipe") === "hebdo"
+          ? header.querySelector(".week-nav .week-nav-label")
+          : header.querySelector(".week-strip");
+      }
+      function buttonFor(header, dx) {
+        var label = dx > 0 ? "Semaine précédente" : "Semaine suivante";
+        return header.querySelector('.week-nav button[aria-label="' + label + '"]');
+      }
+      function setShift(el, x, animate) {
+        if (!el) return;
+        el.style.transition = animate ? EASE : "none";
+        el.style.transform = x ? "translateX(" + x.toFixed(1) + "px)" : "";
+      }
+      function springBack(el) {
+        if (!el) return;
+        setShift(el, 0, true);
+        window.setTimeout(function () { if (el.isConnected) el.style.transition = ""; }, 260);
+      }
+      // Nouvelle semaine : elle entre depuis le côté opposé au doigt (~220 ms)
+      function slideIn(el, from) {
+        if (!el) return;
+        el.style.transition = "";
+        el.style.transform = "";
+        el.style.setProperty("--week-slide-from", from.toFixed(1) + "px");
+        el.classList.remove("week-slide-in");
+        void el.offsetWidth;
+        el.classList.add("week-slide-in");
+        var done = function () { el.classList.remove("week-slide-in"); el.style.removeProperty("--week-slide-from"); el.removeEventListener("animationend", done); };
+        el.addEventListener("animationend", done);
+      }
       function begin(x, y, target, id) {
         var z = zoneOf(target);
-        start = z ? { x: x, y: y, id: id, header: z.header } : null;
+        start = z ? { x: x, y: y, id: id, header: z.header, el: slideEl(z.header), dragging: false, dx: 0 } : null;
+      }
+      function move(x, y, id) {
+        if (!start || (id != null && start.id != null && id !== start.id)) return;
+        var dx = x - start.x, dy = y - start.y;
+        start.dx = dx;
+        if (!start.dragging) {
+          if (Math.abs(dx) > DRAG_DX && Math.abs(dx) > Math.abs(dy) * DRAG_RATIO) start.dragging = true;
+          else return;
+        }
+        var btn = buttonFor(start.header, dx);
+        var shift = (!btn || btn.disabled) ? dx * RUBBER : dx;
+        shift = Math.max(-MAX_SHIFT, Math.min(MAX_SHIFT, shift));
+        setShift(start.el, shift, false);
       }
       function end(x, y, id) {
         if (!start || (id != null && start.id != null && id !== start.id)) return;
-        var dx = x - start.x, dy = y - start.y, header = start.header;
+        var dx = x - start.x, dy = y - start.y, header = start.header, el = start.el, dragging = start.dragging;
         start = null;
-        if (Math.abs(dx) < MIN_DX || Math.abs(dx) <= Math.abs(dy) * RATIO) return;
-        var label = dx > 0 ? "Semaine suivante" : "Semaine précédente";
-        var btn = header.querySelector('.week-nav button[aria-label="' + label + '"]');
-        if (btn && !btn.disabled) btn.click();
+        var isSwipe = Math.abs(dx) >= MIN_DX && Math.abs(dx) > Math.abs(dy) * RATIO;
+        if (!isSwipe) { if (dragging) springBack(el); return; }
+        suppressClickUntil = 0;
+        var btn = buttonFor(header, dx);
+        if (!btn || btn.disabled) { springBack(el); suppressClickUntil = Date.now() + 450; return; }
+        // Sens normal : doigt vers la droite (dx > 0) → semaine précédente ; vers la gauche (dx < 0) → semaine suivante.
+        // La nouvelle semaine entre depuis le côté opposé : depuis la gauche après un swipe à droite, depuis la droite après un swipe à gauche.
+        pendingSlide = { kind: header.getAttribute("data-week-swipe"), from: dx > 0 ? -MAX_SHIFT : MAX_SHIFT };
+        btn.click(); // render() remplace le contenu : l'animation d'entrée est posée juste après
+        if (pendingSlide) { var ps = pendingSlide; pendingSlide = null; slideIn(slideEl(document.querySelector('header[data-week-swipe="' + ps.kind + '"]')), ps.from); }
         suppressClickUntil = Date.now() + 450; // le clic qui suit le swipe ne doit pas sélectionner un jour
+      }
+      function cancel() {
+        if (start && start.dragging) springBack(start.el);
+        start = null;
       }
       document.addEventListener("pointerdown", function (ev) {
         if (ev.isPrimary === false) { start = null; return; }
@@ -1976,10 +2041,13 @@
         suppressClickUntil = 0; // nouveau geste : le clic fantôme du swipe précédent est déjà passé
         begin(ev.clientX, ev.clientY, ev.target, ev.pointerId);
       }, { passive: true });
+      document.addEventListener("pointermove", function (ev) {
+        move(ev.clientX, ev.clientY, ev.pointerId);
+      }, { passive: true });
       document.addEventListener("pointerup", function (ev) {
         end(ev.clientX, ev.clientY, ev.pointerId);
       }, { passive: true });
-      document.addEventListener("pointercancel", function () { start = null; }, { passive: true });
+      document.addEventListener("pointercancel", cancel, { passive: true });
       document.addEventListener("click", function (ev) {
         if (Date.now() > suppressClickUntil) return;
         if (!zoneOf(ev.target)) return;
