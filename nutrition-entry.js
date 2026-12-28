@@ -1,4 +1,5 @@
-/* ===== v1.4.19 — Saisie nutrition manuelle v2 (PWA, onglet Nutrition uniquement) =====
+/* ===== v1.4.20 — Estimation IA asynchrone via Garmin Botty (202 → pending → done)
+   ===== v1.4.19 — Saisie nutrition manuelle v2 (PWA, onglet Nutrition uniquement) =====
    + par repas · ★ repas favori du créneau · favoris par repas · Ciqual / Open Food Facts · code-barres · estimation IA
    · réglage du poids avec macros en direct. Les repas sont écrits dans VFC Botty (POST /api/nutrition, calories brûlées conservées). */
 (function () {
@@ -61,7 +62,7 @@
   }
   function initCatalog() {
     if (catalogReady) return catalogReady;
-    catalogReady = fetch("./nutrition-catalog.json?v=1.4.19", { cache: "no-cache" }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; })
+    catalogReady = fetch("./nutrition-catalog.json?v=1.4.20", { cache: "no-cache" }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; })
       .then(function (seed) {
         var local = loadLocalCatalog();
         catalog = ensureFavMaps(seed ? clone(seed) : { foods: [], presets: {} });
@@ -387,6 +388,7 @@
   /* ---------------- feuilles ---------------- */
   function closeSheet() {
     stopScan();
+    stopAiPoll(); // v1.4.20 : fermer la feuille annule l’attente Garmin Botty
     var el = document.getElementById("neSheetBack");
     if (el) el.remove();
     sheet = null;
@@ -442,10 +444,19 @@
   function aiCard(compact) {
     var ai = sheet.ai;
     var res = ai.result;
+    var busy = !!ai.busy;
     var html = '<div class="ne-ai"><div class="ne-ai-head"><span>✨ Estimer par IA</span><small>plat, resto, recette</small></div>' +
-      '<div class="ne-ai-input"><input type="text" id="neAiText" placeholder="« 1 assiette de pâtes bolognaise au resto »" value="' + esc(ai.text) + '" enterkeyhint="go"><button type="button" class="ne-ai-go" data-ne-ai>' + (ai.busy ? "…" : "Estimer") + "</button></div>";
+      '<div class="ne-ai-input"><input type="text" id="neAiText" placeholder="« 1 assiette de pâtes bolognaise au resto »" value="' + esc(ai.text) + '" enterkeyhint="go"' + (busy ? " disabled" : "") + '><button type="button" class="ne-ai-go" data-ne-ai' + (busy ? " disabled" : "") + '>' + (busy ? "…" : "Estimer") + "</button></div>";
+    if (busy) {
+      html += '<div class="ne-ai-wait" role="status" aria-live="polite"><span class="ne-spin" aria-hidden="true"></span><span>Garmin Botty estime ton plat… (15–30 s)</span></div>' +
+        '<button type="button" class="ne-ai-cancel" data-ne-aicancel>Annuler</button>';
+    }
     if (ai.error) html += '<div class="ne-note warn">' + esc(ai.error) + "</div>";
-    if (res) {
+    if (busy) {
+      // attente : pas de résultat affiché
+    } else if (ai.items && ai.items.length) {
+      html += aiItemsHtml();
+    } else if (res) {
       html += '<div class="ne-ai-res"><div class="ne-eyebrow">Estimation IA · modifiable</div><div class="ne-ai-grid">' +
         '<label><span>Nom</span><input type="text" data-ne-aif="name" value="' + esc(res.name) + '"></label>' +
         '<label><span>Quantité</span><input type="text" data-ne-aif="qty" value="' + esc(res.qty || "") + '"></label>' +
@@ -459,6 +470,56 @@
     }
     html += "</div>";
     return html;
+  }
+  /* v1.4.20 — résultat Garmin Botty : liste d’aliments avec poids ajustable et macros recalculées en direct */
+  function aiItemMacros(it) {
+    var g = num(it.grams), bg = num(it.baseGrams);
+    var b = it.base || {};
+    var f = (g != null && g > 0 && bg != null && bg > 0) ? g / bg : 1;
+    function c(k) { var v = (num(b[k]) || 0) * f; return k === "calories" ? Math.round(v) : Math.round(v * 10) / 10; }
+    return { calories: c("calories"), protein: c("protein"), carbs: c("carbs"), fat: c("fat") };
+  }
+  function aiTotalsHtml() {
+    var t = { calories: 0, protein: 0, carbs: 0, fat: 0 };
+    (sheet.ai.items || []).forEach(function (it) { var m = aiItemMacros(it); ["calories", "protein", "carbs", "fat"].forEach(function (k) { t[k] += m[k]; }); });
+    return 'Total : <b>' + frNum(t.calories, 0) + ' kcal</b> · P ' + frNum(t.protein, 1) + ' · G ' + frNum(t.carbs, 1) + ' · L ' + frNum(t.fat, 1);
+  }
+  function aiMacroLine(i, m) {
+    return '<b class="k" data-ne-aik="' + i + '">' + frNum(m.calories, 0) + ' kcal</b><span class="p" data-ne-aip="' + i + '">P ' + frNum(m.protein, 1) + ' g</span><span class="g" data-ne-aig="' + i + '">G ' + frNum(m.carbs, 1) + ' g</span><span class="l" data-ne-ail="' + i + '">L ' + frNum(m.fat, 1) + ' g</span>';
+  }
+  function aiItemsHtml() {
+    var ai = sheet.ai;
+    var html = '<div class="ne-ai-res ne-ai-items"><div class="ne-eyebrow">Estimation Garmin Botty · ajuste les poids</div>';
+    if (ai.note) html += '<div class="ne-ai-note">' + esc(ai.note) + "</div>";
+    ai.items.forEach(function (it, i) {
+      var m = aiItemMacros(it);
+      html += '<div class="ne-ai-item" data-ne-aiitem="' + i + '"><div class="ne-ai-item-name">' + esc(it.name) + (it.qty && it.grams == null ? ' <small>' + esc(it.qty) + "</small>" : "") + "</div>" +
+        (it.note ? '<div class="ne-ai-item-note">' + esc(it.note) + "</div>" : "") +
+        '<div class="ne-ai-grams"><button type="button" data-ne-aistep="-1" data-i="' + i + '" aria-label="Moins 10 g">−</button>' +
+        '<label><input type="text" inputmode="decimal" id="neAiG' + i + '" data-ne-aigrams="' + i + '" value="' + esc(it.grams != null ? fmtAmount(it.grams) : "") + '" placeholder="—" aria-label="Poids en grammes de ' + esc(it.name) + '"><span>g</span></label>' +
+        '<button type="button" data-ne-aistep="1" data-i="' + i + '" aria-label="Plus 10 g">+</button></div>' +
+        '<div class="ne-ai-macros">' + aiMacroLine(i, m) + "</div></div>";
+    });
+    html += '<div class="ne-ai-total" id="neAiTotal">' + aiTotalsHtml() + "</div>" +
+      '<button type="button" class="ne-cta" data-ne-aiitemsadd>Ajouter au ' + esc(slotOf(sheet.slot).add) + "</button></div>";
+    return html;
+  }
+  function refreshAiItem(i) {
+    var it = sheet.ai && sheet.ai.items && sheet.ai.items[i];
+    if (!it) return;
+    var m = aiItemMacros(it);
+    var set = function (attr, txt) { var el = document.querySelector('#neSheetBack [data-ne-ai' + attr + '="' + i + '"]'); if (el) el.textContent = txt; };
+    set("k", frNum(m.calories, 0) + " kcal"); set("p", "P " + frNum(m.protein, 1) + " g"); set("g", "G " + frNum(m.carbs, 1) + " g"); set("l", "L " + frNum(m.fat, 1) + " g");
+    var tot = document.getElementById("neAiTotal"); if (tot) tot.innerHTML = aiTotalsHtml();
+  }
+  function setAiGrams(i, grams, syncInput) {
+    var it = sheet.ai && sheet.ai.items && sheet.ai.items[i];
+    if (!it || grams == null || !(grams > 0)) return;
+    grams = Math.round(grams * 10) / 10;
+    if (it.baseGrams == null || !(it.baseGrams > 0)) it.baseGrams = grams; // poids inconnu : le premier poids saisi devient la référence
+    it.grams = grams;
+    if (syncInput) { var inp = document.getElementById("neAiG" + i); if (inp) inp.value = fmtAmount(grams); }
+    refreshAiItem(i);
   }
   function manualForm() {
     var c = sheet.custom || { name: "", qty: "", calories: "", protein: "", carbs: "", fat: "" };
@@ -538,7 +599,7 @@
   /* ---------------- recherche externe ---------------- */
   function loadCiqual() {
     if (ciqualReady) return ciqualReady;
-    ciqualReady = fetch("./nutrition-ciqual.json?v=1.4.19", { cache: "force-cache" }).then(function (r) { return r.ok ? r.json() : []; }).then(function (d) { ciqual = Array.isArray(d) ? d : []; return ciqual; }).catch(function () { ciqual = []; return ciqual; });
+    ciqualReady = fetch("./nutrition-ciqual.json?v=1.4.20", { cache: "force-cache" }).then(function (r) { return r.ok ? r.json() : []; }).then(function (d) { ciqual = Array.isArray(d) ? d : []; return ciqual; }).catch(function () { ciqual = []; return ciqual; });
     return ciqualReady;
   }
   function ciqualSearch(q) {
@@ -696,32 +757,153 @@
   }
 
   /* ---------------- IA ---------------- */
+  /* v1.4.20 — flux asynchrone Garmin Botty :
+     POST /api/nutrition/estimate { description, meal, date }
+       → 200 { items: [...] } (ou ancien format estimation unique) : affichage immédiat
+       → 202 / { status: "pending", requestId } : attente puis GET /api/nutrition/estimate?id=… toutes les 1,5 s (max 40 essais / 60 s) */
+  var aiSeq = 0, aiTimer = null;
+  var AI_POLL_MS = 1500, AI_MAX_ATTEMPTS = 40, AI_MAX_MS = 60000;
+  var AI_ERR_GENERIC = "Estimation IA indisponible pour l’instant : saisis les valeurs toi-même (étiquette, photo ou estimation).";
+  function stopAiPoll() { aiSeq++; if (aiTimer) { clearTimeout(aiTimer); aiTimer = null; } }
+  function authHeaders(t, json) { var h = json ? { "Content-Type": "application/json" } : {}; if (t) h["Authorization"] = "Bearer " + t; return h; }
+  function readJson(r) { return r.json().catch(function () { return {}; }).then(function (d) { return { status: r.status, ok: r.ok, d: d && typeof d === "object" ? d : {} }; }); }
+  function parseGrams(it) {
+    var keys = ["grams", "weight", "weightGrams", "grammes", "weightG"];
+    for (var i = 0; i < keys.length; i++) { var v = num(it[keys[i]]); if (v != null && v > 0) return v; }
+    var q = it.qty != null ? it.qty : it.quantity;
+    if (typeof q === "number" && q > 0 && (it.unit === "g" || it.unit == null)) return q;
+    if (typeof q === "string") {
+      var m = q.replace(",", ".").match(/([0-9]+(?:\.[0-9]+)?)\s*(g|gr|grammes?)\b/i);
+      if (m) return Number(m[1]);
+    }
+    return null;
+  }
+  function normalizeAiItem(it, fallbackName) {
+    it = it && typeof it === "object" ? it : { name: String(it || "") };
+    var grams = parseGrams(it);
+    var per = it.per100 || it.per100g || it.per_100g || null;
+    var kcal = num(it.calories != null ? it.calories : it.kcal);
+    var base, baseGrams;
+    if (kcal == null && per && typeof per === "object") {
+      baseGrams = 100;
+      base = { calories: num(per.calories != null ? per.calories : per.kcal) || 0, protein: num(per.protein) || 0, carbs: num(per.carbs) || 0, fat: num(per.fat) || 0 };
+      if (grams == null) grams = 100;
+    } else {
+      base = { calories: kcal || 0, protein: num(it.protein != null ? it.protein : it.proteines) || 0, carbs: num(it.carbs != null ? it.carbs : (it.glucides != null ? it.glucides : it.carbohydrates)) || 0, fat: num(it.fat != null ? it.fat : it.lipides) || 0 };
+      baseGrams = grams;
+    }
+    return { name: String(it.name || it.label || fallbackName || "Aliment"), grams: grams, baseGrams: baseGrams, base: base, qty: typeof (it.qty != null ? it.qty : it.quantity) === "string" ? (it.qty != null ? it.qty : it.quantity) : "", note: it.note ? String(it.note) : "" };
+  }
+  function aiItemsOf(d) {
+    if (Array.isArray(d.items)) return d.items;
+    if (d.result && Array.isArray(d.result.items)) return d.result.items;
+    if (d.estimate && Array.isArray(d.estimate.items)) return d.estimate.items;
+    return null;
+  }
+  function applyAiPayload(d, text) {
+    if (!sheet || !sheet.ai) return true;
+    var items = aiItemsOf(d);
+    if (items) {
+      if (!items.length) return false;
+      sheet.ai.items = items.map(function (it) { return normalizeAiItem(it, text); });
+      var note = d.note || (d.result && d.result.note) || (d.estimate && d.estimate.note) || "";
+      sheet.ai.note = note ? String(note) : "";
+      sheet.ai.result = null; sheet.ai.busy = false; sheet.ai.manual = false; sheet.ai.error = "";
+      if (sheet.kind === "add") renderAdd();
+      return true;
+    }
+    var e = d.estimate || d.result || d;
+    var kcal = num(e.calories != null ? e.calories : e.kcal);
+    if (kcal == null) return false;
+    sheet.ai.result = { name: e.name || text, qty: e.qty || e.quantity || "", calories: rnd(kcal), protein: rnd(num(e.protein) || 0), carbs: rnd(num(e.carbs) || 0), fat: rnd(num(e.fat) || 0) };
+    sheet.ai.items = null; sheet.ai.busy = false; sheet.ai.manual = false;
+    if (sheet.kind === "add") renderAdd();
+    return true;
+  }
+  function aiFail(msg) {
+    if (!sheet || !sheet.ai) return;
+    sheet.ai.busy = false;
+    sheet.ai.manual = true;
+    sheet.ai.items = null;
+    sheet.ai.result = null;
+    sheet.ai.error = msg || AI_ERR_GENERIC;
+    if (!sheet.custom || !(sheet.custom.name || sheet.custom.calories)) sheet.custom = { name: sheet.ai.text, qty: "", calories: "", protein: "", carbs: "", fat: "" };
+    if (sheet.kind === "add") renderAdd();
+  }
+  function serverMsg(d) { var m = d && (d.error || d.message); return typeof m === "string" && m.trim() ? m.trim() : ""; }
   function estimateAI() {
+    if (!sheet || !sheet.ai) return;
+    if (sheet.ai.busy) return; // pas de double envoi pendant l’attente
     var input = document.getElementById("neAiText");
     var text = input ? input.value.trim() : sheet.ai.text;
     sheet.ai.text = text;
     if (!text) { toast("Décris le plat à estimer."); return; }
-    sheet.ai.busy = true; sheet.ai.error = ""; sheet.ai.manual = false;
+    stopAiPoll();
+    var seq = aiSeq;
+    sheet.ai.busy = true; sheet.ai.error = ""; sheet.ai.manual = false; sheet.ai.result = null; sheet.ai.items = null; sheet.ai.note = "";
     renderAdd();
     var t = token();
-    fetch(API_BASE + "/api/nutrition/estimate", { method: "POST", cache: "no-store", headers: Object.assign({ "Content-Type": "application/json" }, t ? { "Authorization": "Bearer " + t } : {}), body: JSON.stringify({ text: text, description: text, meal: sheet.slot }) })
-      .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
-      .then(function (d) {
-        var e = d.estimate || d.result || d;
-        var kcal = num(e.calories != null ? e.calories : e.kcal);
-        if (kcal == null) throw new Error("réponse vide");
-        sheet.ai.result = { name: e.name || text, qty: e.qty || e.quantity || "", calories: rnd(kcal), protein: rnd(num(e.protein) || 0), carbs: rnd(num(e.carbs) || 0), fat: rnd(num(e.fat) || 0) };
-        sheet.ai.busy = false;
-        renderAdd();
+    var date = sheet.date || currentDate();
+    fetch(API_BASE + "/api/nutrition/estimate", { method: "POST", cache: "no-store", headers: authHeaders(t, true), body: JSON.stringify({ text: text, description: text, meal: sheet.slot, date: date }) })
+      .then(readJson)
+      .then(function (res) {
+        if (seq !== aiSeq) return;
+        var d = res.d;
+        if (res.status === 202 || d.status === "pending" || d.status === "queued" || d.status === "running") {
+          var id = d.requestId || d.id;
+          if (!id) { aiFail(AI_ERR_GENERIC); return; }
+          aiTimer = setTimeout(function () { pollAi(String(id), seq, 1, Date.now()); }, AI_POLL_MS);
+          return;
+        }
+        if (d.status === "error") { var sm = serverMsg(d); aiFail(sm ? "Garmin Botty n’a pas pu estimer ce plat : " + sm + " Tu peux saisir les valeurs toi-même." : AI_ERR_GENERIC); return; }
+        if (!res.ok) { aiFail(AI_ERR_GENERIC); return; }
+        if (!applyAiPayload(d, text)) aiFail(AI_ERR_GENERIC);
       })
-      .catch(function () {
-        sheet.ai.busy = false;
-        sheet.ai.manual = true;
-        sheet.ai.error = "Estimation IA indisponible pour l’instant : saisis les valeurs toi-même (étiquette, photo ou estimation).";
-        sheet.custom = { name: text, qty: "", calories: "", protein: "", carbs: "", fat: "" };
-        renderAdd();
-      });
+      .catch(function () { if (seq === aiSeq) aiFail(AI_ERR_GENERIC); });
   }
+  function pollAi(id, seq, attempt, started) {
+    if (seq !== aiSeq) return;
+    if (attempt > AI_MAX_ATTEMPTS || Date.now() - started > AI_MAX_MS + AI_POLL_MS) {
+      aiFail("Garmin Botty n’a pas répondu à temps (plus d’une minute). Réessaie, ou saisis les valeurs toi-même.");
+      return;
+    }
+    var t = token();
+    fetch(API_BASE + "/api/nutrition/estimate?id=" + encodeURIComponent(id), { method: "GET", cache: "no-store", headers: authHeaders(t, false) })
+      .then(readJson)
+      .then(function (res) {
+        if (seq !== aiSeq) return;
+        var d = res.d;
+        if (d.status === "error") { var sm = serverMsg(d); aiFail(sm ? "Garmin Botty n’a pas pu estimer ce plat : " + sm + " Tu peux saisir les valeurs toi-même." : "L’estimation Garmin Botty a échoué. Réessaie, ou saisis les valeurs toi-même."); return; }
+        if (res.status === 401 || res.status === 403) { aiFail(AI_ERR_GENERIC); return; }
+        var items = aiItemsOf(d);
+        if (d.status === "done" || (items && d.status !== "pending" && res.ok && res.status !== 202)) {
+          if (!applyAiPayload(d, sheet.ai.text)) aiFail("Garmin Botty n’a renvoyé aucune estimation exploitable. Réessaie, ou saisis les valeurs toi-même.");
+          return;
+        }
+        schedulePoll(id, seq, attempt, started);
+      })
+      .catch(function () { if (seq === aiSeq) schedulePoll(id, seq, attempt, started); });
+  }
+  function schedulePoll(id, seq, attempt, started) {
+    aiTimer = setTimeout(function () { pollAi(id, seq, attempt + 1, started); }, AI_POLL_MS);
+  }
+  function cancelAI() {
+    stopAiPoll();
+    if (sheet && sheet.ai) { sheet.ai.busy = false; }
+    if (sheet && sheet.kind === "add") renderAdd();
+  }
+  function addAiItems() {
+    var items = (sheet.ai && sheet.ai.items) || [];
+    if (!items.length) return;
+    var out = items.map(function (it) {
+      var m = aiItemMacros(it);
+      return { name: it.name, qty: it.grams != null ? fmtAmount(it.grams) + " g" : (it.qty || ""), calories: Math.round(m.calories), protein: Math.round(m.protein), carbs: Math.round(m.carbs), fat: Math.round(m.fat) };
+    });
+    var slot = sheet.slot, date = sheet.date || currentDate();
+    closeSheet();
+    addItems(date, slot, out);
+  }
+
   function addCustom(c, source) {
     var kcal = num(c.calories);
     if (!String(c.name || "").trim() || kcal == null) { toast("Indique au moins un nom et les kcal."); return; }
@@ -993,6 +1175,9 @@
         return;
       }
       if (t.closest("[data-ne-ai]")) { estimateAI(); return; }
+      if (t.closest("[data-ne-aicancel]")) { cancelAI(); return; }
+      if ((el = t.closest("[data-ne-aistep]"))) { var gi = Number(el.getAttribute("data-i")); var git = sheet.ai.items && sheet.ai.items[gi]; if (git) { var cur = num(git.grams) || 0; setAiGrams(gi, Math.max(1, cur + 10 * Number(el.getAttribute("data-ne-aistep"))), true); } return; }
+      if (t.closest("[data-ne-aiitemsadd]")) { addAiItems(); return; }
       if (t.closest("[data-ne-aiadd]")) { readAiFields(); addCustom(sheet.ai.result, "ia"); return; }
       if (t.closest("[data-ne-customadd]")) { readCustomFields(); addCustom(sheet.custom, "libre"); return; }
     }
@@ -1070,6 +1255,7 @@
       return;
     }
     if (t.id === "neAiText" && sheet.kind === "add") { sheet.ai.text = t.value; return; }
+    if (t.matches && t.matches("[data-ne-aigrams]") && sheet.kind === "add") { setAiGrams(Number(t.getAttribute("data-ne-aigrams")), num(t.value), false); return; }
     if (t.id === "neAmount" && sheet.kind === "weight") {
       var v = num(t.value);
       if (v != null && v > 0) { sheet.amount = v; refreshWeightLive(); }

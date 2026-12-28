@@ -15,7 +15,7 @@
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
   <link rel="manifest" href="manifest.webmanifest">
   <title>VFC Botty</title>
-  <!-- PWA v1.4.19 -->
+  <!-- PWA v1.4.20 -->
   <style>
     :root {
       color-scheme: dark;
@@ -999,6 +999,31 @@ html[data-theme="dark"] .ne-tab.on { background: #F5F7FA; color: #0B0D12; border
 .ne-scan video { width: 100%; max-height: 280px; background: #000; border-radius: 14px; object-fit: cover; }
 #pwaToast { z-index: 90; }
 /* ===== fin v1.4.19 ===== */
+/* ===== v1.4.20 — Estimation IA asynchrone Garmin Botty (attente, aliments ajustables) ===== */
+.ne-ai-wait { display: flex; align-items: center; gap: 10px; margin-top: 12px; padding: 12px; border-radius: 12px; background: var(--bg-elev); color: var(--text); font-size: 14px; font-weight: 650; }
+.ne-ai-wait span:last-child { min-width: 0; }
+.ne-spin { flex: none; width: 18px; height: 18px; border-radius: 50%; border: 2.5px solid rgba(124,58,237,0.25); border-top-color: #7C3AED; animation: neSpin .8s linear infinite; }
+@keyframes neSpin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .ne-spin { animation-duration: 2s; } }
+.ne-ai-cancel { display: block; margin: 8px auto 0; border: 0; background: transparent; color: #7C3AED; font-weight: 700; font-size: 14px; padding: 6px 12px; cursor: pointer; }
+.ne-ai-go[disabled], .ne-ai-input input[disabled] { opacity: .55; cursor: default; }
+.ne-ai-note { margin-top: 8px; font-size: 13px; color: var(--text-2); }
+.ne-ai-item { margin-top: 8px; padding: 10px; border-radius: 12px; background: var(--bg-elev); }
+.ne-ai-item-name { font-weight: 750; font-size: 14.5px; overflow-wrap: anywhere; }
+.ne-ai-item-name small { color: var(--text-3); font-weight: 600; }
+.ne-ai-item-note { margin-top: 2px; font-size: 12.5px; color: var(--text-3); }
+.ne-ai-grams { display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 8px; }
+.ne-ai-grams button { width: 40px; height: 40px; border-radius: 50%; border: 0; background: var(--fill); color: var(--text); font-size: 22px; line-height: 1; cursor: pointer; }
+.ne-ai-grams label { display: flex; align-items: baseline; gap: 4px; border: 1px solid var(--border); border-radius: 12px; padding: 6px 10px; }
+.ne-ai-grams input { width: 64px; min-width: 0; border: 0; background: transparent; color: var(--text); font-size: 18px; font-weight: 750; text-align: right; outline: none; }
+.ne-ai-grams label span { font-size: 13px; color: var(--text-3); font-weight: 650; }
+.ne-ai-macros { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 10px; margin-top: 8px; font-size: 13px; font-weight: 700; }
+.ne-ai-macros .p { color: #DB2777; }
+.ne-ai-macros .g { color: #2563EB; }
+.ne-ai-macros .l { color: #D97706; }
+.ne-ai-total { margin-top: 10px; font-size: 13.5px; text-align: center; color: var(--text-2); }
+.ne-ai-total b { color: var(--text); }
+/* ===== fin v1.4.20 ===== */
 </style>
 </head>
 <body>
@@ -3976,6 +4001,6 @@ html[data-theme="dark"] .ne-tab.on { background: #F5F7FA; color: #0B0D12; border
   })();
   </script>
   <script src="timers.js?v=1.4.18"></script>
-  <script src="nutrition-entry.js?v=1.4.19"></script>
+  <script src="nutrition-entry.js?v=1.4.20"></script>
 </body>
 </html>
