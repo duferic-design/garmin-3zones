@@ -1,8 +1,10 @@
-/* ===== v1.4.17 — Timers VFC Botty (PWA) : AMRAP, EMOM / Blocs, Intervalles, For Time. Accès : onglet ERGON uniquement. ===== */
+/* ===== v1.4.18 — Timers VFC Botty (PWA) : AMRAP, EMOM / Blocs, Intervalles, For Time. Accès : onglet ERGON uniquement. ===== */
 (function () {
   "use strict";
   var PRESET_KEY = "vfc_botty_timer_presets_v1";
   var SOUND_KEY = "vfc_botty_timer_sound_v1";
+  /* v1.4.18 — 3 préréglages d’exemple semés une seule fois ; supprimés, ils ne reviennent jamais. */
+  var SEED_FLAG = "vfc_botty_timer_presets_seeded_v2";
 
   var ICONS = {
     watch: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13.5" r="7.5"/><path d="M12 9.5v4l2.5 1.5M9.5 2.5h5M12 2.5V6"/></svg>',
@@ -17,6 +19,7 @@
     unlock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8 10.5V7.5a4 4 0 0 1 7.6-1.7"/></svg>',
     sound: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5H4z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/></svg>',
     mute: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5H4z"/><path d="M16 9.5l5 5M21 9.5l-5 5"/></svg>',
+    trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16"/><path d="M9.5 7V4.5h5V7"/><path d="M6.5 7l1 13h9l1-13"/><path d="M10 11v5.5M14 11v5.5"/></svg>',
     pencil: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19.5 8.5a2.1 2.1 0 0 0-3-3L5 17v3z"/><path d="M14.5 7.5l3 3"/></svg>'
   };
   var MODE_META = {
@@ -79,17 +82,15 @@
   }
   function seedPresets() {
     var emom15 = Object.assign(defaults("emom"), { blockSec: 60, workSec: 40, restSec: 20, cycles: 5 });
-    var e2 = Object.assign(defaults("emom"), { blockSec: 120, workSec: 90, restSec: 30, cycles: 5, blocks: [{ name: "SkiErg" }, { name: "Wall Balls (9 kg)" }, { name: "Burpees" }] });
     var pyr = Object.assign(defaults("emom"), { emomMode: "seq", seqCycles: 2 });
     return [
       { id: "seed-emom15", name: "EMOM 15' · 40 s / 20 s (5 cycles)", builtin: true, cfg: emom15 },
-      { id: "seed-e2mom", name: "E2MOM 30' · 1:30 / 0:30", builtin: true, cfg: e2 },
       { id: "seed-pyr", name: "Pyramide 1'–2'–3'–2'–1' (2 cycles)", builtin: true, cfg: pyr },
-      { id: "seed-amrap60", name: "AMRAP 60' · Endurance HYROX", builtin: true, cfg: Object.assign(defaults("amrap"), { duration: 3600 }) },
-      { id: "seed-int", name: "Intervalles 40/20 × 10", builtin: true, cfg: defaults("intervals") },
-      { id: "seed-ft", name: "For Time · Cap 45'", builtin: true, cfg: defaults("fortime") }
+      { id: "seed-amrap60", name: "AMRAP 60' · Endurance HYROX", builtin: true, cfg: Object.assign(defaults("amrap"), { duration: 3600 }) }
     ];
   }
+  /* v1.4.18 — exemples v1.4.16/17 retirés de la liste d’exemples (E2MOM, Intervalles, For Time) : retirés une seule fois lors de la migration. */
+  var RETIRED_SEEDS = { "seed-e2mom": 1, "seed-int": 1, "seed-ft": 1 };
   /* v1.4.17 — Durée par bloc : chaque bloc = Travail + Récup (récup possible, 0 par défaut). dur = work + rest. */
   function normSeqBlock(s, i) {
     s = s || {};
@@ -116,14 +117,22 @@
     return c;
   }
 
+  function normPresets(arr) { return arr.filter(function (p) { return p && p.cfg; }).map(function (p) { normCfg(p.cfg); return p; }); }
   function loadPresets() {
-    try {
-      var raw = localStorage.getItem(PRESET_KEY);
-      if (raw) { var arr = JSON.parse(raw); if (Array.isArray(arr)) return arr.map(function (p) { if (p && p.cfg) normCfg(p.cfg); return p; }); }
-    } catch (e) {}
-    var seeded = seedPresets();
-    savePresets(seeded);
-    return seeded;
+    var raw = null, seeded = false;
+    try { raw = localStorage.getItem(PRESET_KEY); } catch (e) {}
+    try { seeded = localStorage.getItem(SEED_FLAG) === "1"; } catch (e) {}
+    var arr = null;
+    if (raw != null) { try { var parsed = JSON.parse(raw); if (Array.isArray(parsed)) arr = parsed; } catch (e) {} }
+    if (seeded) return arr ? normPresets(arr) : [];
+    /* Premier chargement v1.4.18 : liste existante (v1.4.16/17) → on garde les 3 exemples restants + les préréglages perso ;
+       aucune liste → on sème les 3 exemples. Ensuite le drapeau empêche tout réensemencement. */
+    var out;
+    if (arr) out = normPresets(arr).filter(function (p) { return !(p.builtin && RETIRED_SEEDS[p.id]); });
+    else out = seedPresets();
+    savePresets(out);
+    try { localStorage.setItem(SEED_FLAG, "1"); } catch (e) {}
+    return out;
   }
   function savePresets(arr) { try { localStorage.setItem(PRESET_KEY, JSON.stringify(arr)); } catch (e) {} }
 
@@ -295,11 +304,12 @@
     root.addEventListener("touchend", onMsPointerUp);
     root.addEventListener("focusout", onMsFocusOut);
     root.addEventListener("keydown", function (ev) { if (ev.key === "Enter" && ev.target && ev.target.tagName === "INPUT") { ev.target.blur(); } });
+    bindSwipe(root);
     return root;
   }
   function openHub() {
     ensureRoot();
-    view = "hub"; confirmEnd = false;
+    view = "hub"; confirmEnd = false; openSwipeId = null;
     root.hidden = false;
     document.documentElement.style.overflow = "hidden";
     renderView();
@@ -346,12 +356,15 @@
       '<div class="tm-sec"><span class="tm-eye">Préréglages rapides (HYROX / ERGON)</span></div>' +
       '<div class="tm-card tm-presets">' + (presets.length ? presets.map(function (p) {
         var meta = MODE_META[p.cfg.kind] || MODE_META.emom;
-        return '<div class="tm-prow"><span class="tm-badge ' + meta.color + '">' + ICONS[meta.icon] + "</span>" +
+        return '<div class="tm-swipe" data-swipe-id="' + esc(p.id) + '">' +
+          '<button type="button" class="tm-swipe-del" data-tm="preset-del" data-id="' + esc(p.id) + '" tabindex="-1" aria-label="Supprimer ' + esc(p.name) + '">' + ICONS.trash + "<span>Supprimer</span></button>" +
+          '<div class="tm-prow"><span class="tm-badge ' + meta.color + '">' + ICONS[meta.icon] + "</span>" +
           '<button type="button" class="tm-popen" data-tm="preset-open" data-id="' + esc(p.id) + '"><b>' + esc(p.name) + "</b><span>" + esc(presetSub(p)) + "</span></button>" +
-          (p.builtin ? "" : '<button type="button" class="tm-del" data-tm="preset-del" data-id="' + esc(p.id) + '" aria-label="Supprimer le préréglage">✕</button>') +
-          '<button type="button" class="tm-play" data-tm="preset-play" data-id="' + esc(p.id) + '" aria-label="Lancer ' + esc(p.name) + '">' + ICONS.play + "</button></div>";
-      }).join("") : '<div class="tm-empty">Aucun préréglage. Configure un timer puis touche « Sauver préréglage ».</div>') + "</div>" +
-      '<p class="tm-help">▶ lance directement le timer · touche une ligne pour l’ouvrir et la modifier.</p>' +
+          '<button type="button" class="tm-play" data-tm="preset-play" data-id="' + esc(p.id) + '" aria-label="Lancer ' + esc(p.name) + '">' + ICONS.play + "</button>" +
+          '<button type="button" class="tm-del tm-adel" data-tm="preset-del" data-id="' + esc(p.id) + '" aria-label="Supprimer ' + esc(p.name) + '">✕</button>' +
+          "</div></div>";
+      }).join("") : '<div class="tm-empty">Aucun préréglage — enregistre une config pour y accéder en un tap</div>') + "</div>" +
+      (presets.length ? '<p class="tm-help">▶ lance directement le timer · touche une ligne pour l’ouvrir et la modifier.<br>Glisse une ligne vers la gauche pour la supprimer.</p>' : "") +
       "</div>";
   }
 
@@ -769,6 +782,119 @@
   }
   function suggestNameFor(c) { var prev = cfg; cfg = c; var n = suggestName(); cfg = prev; return n; }
 
+  /* ---------- v1.4.18 — Suppression d’un préréglage (exemples compris) ---------- */
+  function deletePreset(id) {
+    if (!id) return;
+    savePresets(loadPresets().filter(function (p) { return p.id !== id; }));
+    openSwipeId = null;
+    var wrap = null;
+    if (root) Array.prototype.forEach.call(root.querySelectorAll(".tm-swipe"), function (w) { if (w.getAttribute("data-swipe-id") === id) wrap = w; });
+    if (!wrap || view !== "hub") { renderView(); return; }
+    wrap.style.maxHeight = wrap.offsetHeight + "px";
+    wrap.classList.add("leaving");
+    setTimeout(function () { if (view === "hub") renderView(); }, 230);
+  }
+
+  /* ---------- v1.4.18 — Swipe droite → gauche sur une ligne de préréglage (tactile + pointeur) ---------- */
+  var SWIPE_W = 88, SWIPE_OPEN_AT = 36;
+  var openSwipeId = null;
+  var sw = null;          // geste en cours
+  var swSuppressClick = false;
+
+  function swipeRow(el) { return el && el.querySelector ? el.querySelector(".tm-prow") : null; }
+  function setSwipeX(wrap, x, animate) {
+    var row = swipeRow(wrap);
+    if (!row) return;
+    row.style.transition = animate ? "" : "none";
+    row.style.transform = x ? "translateX(" + x + "px)" : "";
+    if (!animate) { void row.offsetWidth; }
+  }
+  function openSwipe(wrap) {
+    closeSwipes(wrap);
+    wrap.classList.add("open");
+    setSwipeX(wrap, -SWIPE_W, true);
+    openSwipeId = wrap.getAttribute("data-swipe-id");
+    var d = wrap.querySelector(".tm-swipe-del"); if (d) d.removeAttribute("tabindex");
+  }
+  function closeSwipe(wrap) {
+    wrap.classList.remove("open");
+    setSwipeX(wrap, 0, true);
+    var d = wrap.querySelector(".tm-swipe-del"); if (d) d.setAttribute("tabindex", "-1");
+    if (openSwipeId === wrap.getAttribute("data-swipe-id")) openSwipeId = null;
+  }
+  function closeSwipes(except) {
+    if (!root) return;
+    Array.prototype.forEach.call(root.querySelectorAll(".tm-swipe.open"), function (w) { if (w !== except) closeSwipe(w); });
+    openSwipeId = except && except.classList.contains("open") ? except.getAttribute("data-swipe-id") : null;
+  }
+  function swStart(source, x, y, target) {
+    swSuppressClick = false;
+    if (sw && sw.source !== source) return; // le même geste tactile arrive aussi en pointer events
+    var wrap = target && target.closest ? target.closest(".tm-swipe") : null;
+    if (target && target.closest && target.closest(".tm-swipe-del")) wrap = null;
+    sw = { source: source, wrap: wrap, x0: x, y0: y, dx: 0, dy: 0, axis: null, wasOpen: !!(wrap && wrap.classList.contains("open")), moved: false };
+  }
+  function swMove(source, x, y, ev) {
+    if (!sw || sw.source !== source) return;
+    sw.dx = x - sw.x0; sw.dy = y - sw.y0;
+    if (!sw.axis) {
+      if (Math.abs(sw.dx) > 8 && Math.abs(sw.dx) > Math.abs(sw.dy)) sw.axis = "h";
+      else if (Math.abs(sw.dy) > 8) sw.axis = "v";
+    }
+    if (sw.axis !== "h" || !sw.wrap) return;
+    sw.moved = true;
+    if (ev && ev.cancelable) ev.preventDefault();
+    var base = sw.wasOpen ? -SWIPE_W : 0;
+    var nx = Math.max(-SWIPE_W - 24, Math.min(0, base + sw.dx));
+    if (nx < -SWIPE_W) nx = -SWIPE_W + (nx + SWIPE_W) * 0.35; // léger élastique au-delà
+    if (!sw.wrap.classList.contains("dragging")) { sw.wrap.classList.add("dragging"); closeSwipes(sw.wrap); }
+    setSwipeX(sw.wrap, nx, false);
+  }
+  function swEnd(source, cancelled) {
+    if (!sw || sw.source !== source) return;
+    var g = sw; sw = null;
+    if (!g.wrap) {
+      if (!cancelled && Math.abs(g.dx) < 8 && Math.abs(g.dy) < 8) { /* tap hors ligne : géré au clic */ }
+      return;
+    }
+    g.wrap.classList.remove("dragging");
+    if (g.axis !== "h" || cancelled) {
+      if (g.axis === "h") { if (g.wasOpen) openSwipe(g.wrap); else closeSwipe(g.wrap); }
+      return;
+    }
+    swSuppressClick = true;
+    var base = g.wasOpen ? -SWIPE_W : 0;
+    var nx = base + g.dx;
+    if (g.dx < 0) { if (nx <= -SWIPE_OPEN_AT) openSwipe(g.wrap); else closeSwipe(g.wrap); }
+    else if (g.dx > 0) { if (g.wasOpen && g.dx >= 20) closeSwipe(g.wrap); else if (g.wasOpen && nx <= -SWIPE_OPEN_AT) openSwipe(g.wrap); else closeSwipe(g.wrap); }
+    else { if (g.wasOpen) openSwipe(g.wrap); else closeSwipe(g.wrap); }
+  }
+  function bindSwipe(r) {
+    var pt = function (ev) { var t = ev.changedTouches && ev.changedTouches[0]; return t ? { x: t.clientX, y: t.clientY } : { x: ev.clientX, y: ev.clientY }; };
+    r.addEventListener("touchstart", function (ev) { if (ev.touches.length !== 1) { sw = null; return; } var p = pt(ev); swStart("touch", p.x, p.y, ev.target); }, { passive: true });
+    r.addEventListener("touchmove", function (ev) { if (ev.touches.length !== 1) return; var p = pt(ev); swMove("touch", p.x, p.y, ev); }, { passive: false });
+    r.addEventListener("touchend", function (ev) { swEnd("touch", false); }, { passive: true });
+    r.addEventListener("touchcancel", function () { swEnd("touch", true); }, { passive: true });
+    r.addEventListener("pointerdown", function (ev) {
+      if (ev.pointerType === "touch") return; // géré par les touch events
+      if (ev.button != null && ev.button !== 0) return;
+      swStart("pointer", ev.clientX, ev.clientY, ev.target);
+    });
+    r.addEventListener("pointermove", function (ev) { if (ev.pointerType === "touch") return; swMove("pointer", ev.clientX, ev.clientY, ev); });
+    r.addEventListener("pointerup", function (ev) { if (ev.pointerType === "touch") return; swEnd("pointer", false); });
+    r.addEventListener("pointercancel", function (ev) { if (ev.pointerType === "touch") return; swEnd("pointer", true); });
+    // Clic : après un swipe on l’ignore ; si une ligne est ouverte, un tap la referme (sans ouvrir / lancer).
+    r.addEventListener("click", function (ev) {
+      if (swSuppressClick) { swSuppressClick = false; ev.preventDefault(); ev.stopPropagation(); return; }
+      var del = ev.target.closest && ev.target.closest(".tm-swipe-del");
+      if (del) return;
+      var anyOpen = r.querySelector(".tm-swipe.open");
+      if (!anyOpen) return;
+      ev.preventDefault(); ev.stopPropagation();
+      closeSwipes(null);
+    }, true);
+  }
+
   /* ---------- Interactions ---------- */
   function openConfig(c, from) {
     cfg = normCfg(clone(c));
@@ -792,11 +918,7 @@
     if (a === "mode") { openConfig(defaults(t.getAttribute("data-kind"))); return; }
     if (a === "preset-open") { var p = findPreset(t.getAttribute("data-id")); if (p) openConfig(p.cfg, p.id); return; }
     if (a === "preset-play") { var p2 = findPreset(t.getAttribute("data-id")); if (p2) { cfg = normCfg(clone(p2.cfg)); startRun(cfg); } return; }
-    if (a === "preset-del") {
-      var id = t.getAttribute("data-id");
-      savePresets(loadPresets().filter(function (p) { return p.id !== id || p.builtin; }));
-      renderView(); return;
-    }
+    if (a === "preset-del") { deletePreset(t.getAttribute("data-id")); return; }
     if (a === "emom-mode") { cfg.emomMode = t.getAttribute("data-v"); editIdx = -1; renderView(); return; }
     if (a === "chip") {
       var f = t.getAttribute("data-field"), v = Number(t.getAttribute("data-v"));
