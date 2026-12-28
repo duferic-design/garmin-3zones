@@ -15,7 +15,7 @@
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
   <link rel="manifest" href="manifest.webmanifest">
   <title>VFC Botty</title>
-  <!-- PWA v1.4.10 -->
+  <!-- PWA v1.4.11 -->
   <style>
     :root {
       color-scheme: dark;
@@ -1888,7 +1888,7 @@
     }
 
     document.body.addEventListener("click", function (ev) {
-      var t = ev.target.closest("[data-tab],[data-shift],[data-week-shift],[data-day],[data-today],[data-theme],[data-sheet],[data-close],[data-session],[data-trend],[data-period],[data-filter],[data-ergon],[data-week],[data-chart]");
+      var t = ev.target.closest("[data-tab],[data-shift],[data-week-shift],[data-day],[data-today],button[data-theme],[data-sheet],[data-close],[data-session],[data-trend],[data-period],[data-filter],[data-ergon],[data-week],[data-chart]");
       if (!t) return;
       if (t.hasAttribute("data-tab")) { state.tab = t.getAttribute("data-tab"); render(); return; }
       if (t.hasAttribute("data-day")) { state.date = t.getAttribute("data-day"); render(); return; }
@@ -2928,11 +2928,57 @@
       document.body.appendChild(a); a.click();
       setTimeout(function () { try { document.body.removeChild(a); } catch (e) {} URL.revokeObjectURL(url); }, 4000);
     }
-    async function nutriExport() {
+    // v1.4.11 — Hebdo « Exporter le rapport (.html) » : rapport hebdo unifié servi par l'API vfc-botty
+    // (GET /api/weekly-report?start=…&end=…&download=1, Authorization: Bearer <jeton API>), avec repli
+    // sur le générateur local si hors ligne, sans jeton, ou si l'API échoue.
+    function weeklyReportFilename(res, info) {
+      var cd = "";
+      try { cd = res.headers.get("Content-Disposition") || ""; } catch (e) { cd = ""; }
+      var m = /filename\*=UTF-8''([^;]+)/i.exec(cd) || /filename="?([^";]+)"?/i.exec(cd);
+      if (m) { try { return decodeURIComponent(m[1].trim()); } catch (e) { return m[1].trim(); } }
+      return "rapport-hebdo-" + info.start + "_" + info.end + ".html";
+    }
+    async function fetchWeeklyReportFromApi(info) {
+      var token = getApiToken();
+      if (!token || isCoach()) return null;
+      if (typeof navigator !== "undefined" && navigator.onLine === false) return null;
+      var ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+      var timer = ctrl ? setTimeout(function () { try { ctrl.abort(); } catch (e) {} }, 15000) : null;
+      try {
+        var url = VFC_API_BASE + "/api/weekly-report?start=" + encodeURIComponent(info.start) + "&end=" + encodeURIComponent(info.end) + "&download=1";
+        var res = await fetch(url, { cache: "no-store", headers: apiHeaders(token, false), signal: ctrl ? ctrl.signal : undefined });
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        var ct = (res.headers.get("Content-Type") || "").toLowerCase();
+        var html = await res.text();
+        if (ct.indexOf("text/html") < 0 || !/<html[\s>]/i.test(html)) throw new Error("réponse non HTML");
+        return { html: html, filename: weeklyReportFilename(res, info), info: info, source: "api" };
+      } finally { if (timer) clearTimeout(timer); }
+    }
+    function setExportBusy(btn, busy) {
+      if (!btn) return;
+      if (busy) {
+        btn.dataset.label = btn.innerHTML;
+        btn.disabled = true; btn.setAttribute("aria-busy", "true"); btn.style.opacity = "0.65";
+        btn.textContent = "Préparation du rapport…";
+      } else {
+        btn.disabled = false; btn.removeAttribute("aria-busy"); btn.style.opacity = "";
+        if (btn.dataset.label != null) { btn.innerHTML = btn.dataset.label; delete btn.dataset.label; }
+      }
+    }
+    async function nutriExport(btn) {
       var mode = state.nutriPeriod === "week" ? "week" : "sat";
-      var rep;
-      try { rep = nutriBuildHtml(mode); }
-      catch (err) { try { console.error(err); } catch (_) {} showToast("Export impossible : " + (err && err.message ? err.message : err), 5000); return; }
+      var rep = null, fellBack = false;
+      var fromHebdo = !!(btn && btn.hasAttribute && btn.hasAttribute("data-export-report"));
+      if (fromHebdo) {
+        setExportBusy(btn, true);
+        try { rep = await fetchWeeklyReportFromApi(nutriPeriodInfo(mode)); }
+        catch (err) { try { console.warn("Rapport hebdo API indisponible, génération locale :", err); } catch (_) {} rep = null; fellBack = !!(getApiToken() && !isCoach()); }
+        setExportBusy(btn, false);
+      }
+      if (!rep) {
+        try { rep = nutriBuildHtml(mode); }
+        catch (err) { try { console.error(err); } catch (_) {} showToast("Export impossible : " + (err && err.message ? err.message : err), 5000); return; }
+      }
       var blob = new Blob([rep.html], { type: "text/html;charset=utf-8" });
       var file = null;
       try { file = new File([blob], rep.filename, { type: "text/html" }); } catch (e) { file = null; }
@@ -2952,7 +2998,7 @@
     }
     function bindNutriExport() {
       var b = document.getElementById("nutriExportBtn");
-      if (b) b.onclick = function () { nutriExport(); };
+      if (b) b.onclick = function () { nutriExport(b); };
       document.querySelectorAll("[data-nutri-period]").forEach(function (o) {
         o.onclick = function () {
           state.nutriPeriod = o.getAttribute("data-nutri-period") === "week" ? "week" : "sat";
