@@ -15,7 +15,7 @@
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
   <link rel="manifest" href="manifest.webmanifest">
   <title>VFC Botty</title>
-  <!-- PWA v1.4.13 -->
+  <!-- PWA v1.4.14 -->
   <style>
     :root {
       color-scheme: dark;
@@ -465,6 +465,25 @@
     .skpi-foot .d.down { color: #B91C1C; }
     html[data-theme="dark"] .skpi-foot .d.up { color: #4ADE80; }
     html[data-theme="dark"] .skpi-foot .d.down { color: #F87171; }
+    /* v1.4.14 — Hebdo : Volume total et Calories actives en deux cartes séparées côte à côte (comme le rapport hebdo v8), picto + titre en haut */
+    .skpi-pair-foot { margin-top: 10px; align-items: stretch; }
+    .skpi-pair-foot .skpi-tot { justify-content: flex-start; min-height: 112px; }
+    .skpi-pair-foot .skpi-tot .skpi-big { margin-top: 10px; }
+    .skpi-pair-foot .skpi-tot .skpi-big small { font-size: 13px; }
+    .skpi-pair-foot .skpi-tot .skpi-delta { margin-top: auto; margin-bottom: 2px; }
+    .skpi-pair-foot .skpi-tot .skpi-top .skpi-eyebrow { white-space: nowrap; }
+    /* « CALORIES ACTIVES » + picto doit tenir dans la carte à 390 px : picto 24 px, titre 11,5 px, comme les titres des 4 cartes KPI du haut */
+    .skpi-pair-foot .skpi-tot .skpi-top { gap: 5px; }
+    .skpi-pair-foot .skpi-tot .skpi-ico { width: 24px; height: 24px; border-radius: 7px; }
+    .skpi-pair-foot .skpi-tot .skpi-ico svg { width: 15px; height: 15px; }
+    .skpi-pair-foot .skpi-tot .skpi-top .skpi-eyebrow { font-size: 11.5px; letter-spacing: 0.02em; }
+    @media (max-width: 360px) {
+      .skpi-pair-foot .skpi-tot .skpi-top .skpi-eyebrow { font-size: 10px; letter-spacing: 0; }
+      .skpi-pair-foot .skpi-tot .skpi-top { gap: 4px; }
+      .skpi-pair-foot .skpi-tot .skpi-ico { width: 22px; height: 22px; }
+      .skpi-pair-foot .skpi-tot .skpi-ico svg { width: 14px; height: 14px; }
+      .skpi-pair-foot .skpi-tot .skpi-delta { font-size: 10.5px; padding: 2px 6px; }
+    }
     .skpi-zones { margin-top: 13px; padding-top: 11px; border-top: 1px solid var(--border); text-align: center; }
     .skpi-zones .zh { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 7px; text-align: left; }
     .skpi-zones .tot { font-size: 11px; color: var(--text-3); }
@@ -1318,9 +1337,16 @@
         }).join("") + "</div>";
       }
       var volDiff = cur.seconds - prev.seconds, calDiff = Math.round(cur.cal - prev.cal);
-      html += '<div class="skpi-foot">' +
-        '<div class="cell"><div class="k">Volume total</div><div class="v">' + esc(skpiDur(cur.seconds)) + '</div><div class="d ' + skpiDir(Math.round(volDiff / 60), 0) + '">' + esc(skpiSignedDur(volDiff)) + "</div></div>" +
-        '<div class="cell"><div class="k">Calories actives</div><div class="v">' + esc(fr(Math.round(cur.cal), 0)) + ' kcal</div><div class="d ' + skpiDir(calDiff, 0) + '">' + esc((calDiff === 0 ? "=" : (calDiff > 0 ? "+" : "−") + fr(Math.abs(calDiff), 0)) + " vs S-1") + "</div></div></div>";
+      var volMin = Math.round(volDiff / 60);
+      var volPill = volMin === 0 ? "= vs S-1" : (volMin > 0 ? "▲ +" : "▼ −") + skpiDur(Math.abs(volMin) * 60) + " vs S-1";
+      var calPill = calDiff === 0 ? "= vs S-1" : (calDiff > 0 ? "▲ +" : "▼ −") + fr(Math.abs(calDiff), 0) + " vs S-1";
+      var icoClock = '<svg viewBox="0 0 24 24" fill="none" stroke="#0D9488" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 1.5"/><path d="M10 2h4"/><path d="M12 2v3"/></svg>';
+      var icoBolt = '<svg viewBox="0 0 24 24" fill="none" stroke="#D97706" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2 4.5 13.5H11L10 22l8.5-11.5H12z"/></svg>';
+      html += '<div class="skpi-pair skpi-pair-foot">' +
+        '<div class="skpi-tile skpi-sport skpi-tot"><div class="skpi-top"><span class="skpi-ico" style="background:rgba(13,148,136,0.12)">' + icoClock + '</span><span class="skpi-eyebrow">Volume total</span></div>' +
+          '<div class="skpi-big">' + esc(skpiDur(cur.seconds)) + '</div><span class="skpi-delta ' + skpiDir(volMin, 0) + '">' + esc(volPill) + "</span></div>" +
+        '<div class="skpi-tile skpi-sport skpi-tot"><div class="skpi-top"><span class="skpi-ico" style="background:rgba(217,119,6,0.12)">' + icoBolt + '</span><span class="skpi-eyebrow">Calories actives</span></div>' +
+          '<div class="skpi-big">' + esc(fr(Math.round(cur.cal), 0)) + '<small>kcal</small></div><span class="skpi-delta ' + skpiDir(calDiff, 0) + '">' + esc(calPill) + "</span></div></div>";
       var zc = skpiZones(skpiSessionsBetween(start, end));
       var zp = skpiZones(prevList);
       var names = ["Sous le Bleu", "Bleu", "Vert", "Rouge"];
