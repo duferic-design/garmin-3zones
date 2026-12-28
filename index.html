@@ -15,7 +15,7 @@
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
   <link rel="manifest" href="manifest.webmanifest">
   <title>VFC Botty</title>
-  <!-- PWA v1.4.14 -->
+  <!-- PWA v1.4.15 -->
   <style>
     :root {
       color-scheme: dark;
@@ -507,6 +507,93 @@
     @media (max-width: 360px) {
       .skpi-legend .l { font-size: 9.5px; }
     }
+
+    /* v1.4.15 — Hebdo : carte « Poids & Mensurations » (saisie hebdo manuelle) + feuille de saisie. Uniquement l'onglet Hebdo. */
+    .pm-card { font-variant-numeric: tabular-nums; }
+    .pm-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .pm-title { display: flex; align-items: center; gap: 8px; min-width: 0; }
+    .pm-ico { width: 28px; height: 28px; border-radius: 9px; display: inline-flex; align-items: center; justify-content: center; flex: none; background: rgba(13,148,136,0.12); color: #0F766E; }
+    .pm-ico svg { width: 17px; height: 17px; }
+    html[data-theme="dark"] .pm-ico { color: #2DD4BF; }
+    .pm-btn { display: inline-flex; align-items: center; gap: 4px; padding: 4px 9px; border-radius: 999px; border: 0; background: rgba(37,99,235,0.08); color: #1D4ED8; font-size: 11px; font-weight: 600; line-height: 14px; white-space: nowrap; flex: none; }
+    .pm-btn svg { width: 11px; height: 11px; }
+    html[data-theme="dark"] .pm-btn { color: #93C5FD; background: rgba(59,130,246,0.18); }
+    .pm-weight { margin-top: 14px; display: flex; align-items: center; justify-content: space-between; gap: 10px; background: color-mix(in srgb, var(--fill) 70%, transparent); border: 1px solid var(--border); border-radius: 16px; padding: 12px 14px; }
+    .pm-weight .wl { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .pm-weight .wl .pm-ico { width: 36px; height: 36px; border-radius: 11px; }
+    .pm-weight .wl .pm-ico svg { width: 21px; height: 21px; }
+    .pm-wlk { font-size: 11px; font-weight: 700; letter-spacing: 0.5px; text-transform: uppercase; color: var(--text-2); }
+    .pm-wlv { font-size: 30px; font-weight: 800; letter-spacing: -0.03em; line-height: 1.05; margin-top: 1px; white-space: nowrap; }
+    .pm-wlv small { font-size: 15px; font-weight: 700; color: var(--text-2); letter-spacing: 0; margin-left: 3px; }
+    .pm-wr { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; min-width: 0; }
+    .pm-wr .prev { font-size: 11.5px; color: var(--text-3); white-space: nowrap; }
+    .pm-delta { display: inline-flex; align-items: center; gap: 3px; font-size: 11.5px; font-weight: 700; border-radius: 999px; padding: 3px 8px; white-space: nowrap; color: var(--text-2); background: color-mix(in srgb, var(--text-3) 14%, transparent); }
+    .pm-delta.blue { color: #1D4ED8; background: rgba(37,99,235,0.10); }
+    html[data-theme="dark"] .pm-delta.blue { color: #93C5FD; background: rgba(59,130,246,0.18); }
+    .pm-grid { margin-top: 10px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .pm-cell { background: color-mix(in srgb, var(--fill) 70%, transparent); border: 1px solid var(--border); border-radius: 14px; padding: 10px 12px; min-width: 0; }
+    .pm-cell .mk { font-size: 11px; font-weight: 700; letter-spacing: 0.4px; text-transform: uppercase; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .pm-cell .mrow { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: 5px; }
+    .pm-cell .mv { font-size: 21px; font-weight: 800; letter-spacing: -0.02em; line-height: 1; white-space: nowrap; }
+    .pm-cell .mv small { font-size: 12px; font-weight: 700; color: var(--text-2); margin-left: 2px; letter-spacing: 0; }
+    .pm-cell .pm-delta { font-size: 11px; padding: 2px 7px; }
+    .pm-foot { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border); display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-3); }
+    .pm-foot svg { width: 14px; height: 14px; flex: none; }
+    .pm-empty { margin-top: 12px; background: color-mix(in srgb, var(--fill) 70%, transparent); border: 1px solid var(--border); border-radius: 16px; padding: 14px; text-align: center; }
+    .pm-empty p { margin: 0; font-size: 14px; font-weight: 600; color: var(--text-2); }
+    .pm-empty .hint { margin-top: 4px; font-size: 12px; color: var(--text-3); }
+    @media (max-width: 360px) {
+      .pm-title .skpi-eyebrow { white-space: normal; }
+      .pm-cell .mrow { flex-wrap: wrap; row-gap: 5px; }
+      .pm-cell { padding: 9px 9px; }
+      .pm-cell .mk { font-size: 10px; letter-spacing: 0.2px; }
+      .pm-cell .mv { font-size: 19px; }
+      .pm-weight { padding: 11px 11px; }
+      .pm-wlv { font-size: 27px; }
+    }
+    @media (prefers-color-scheme: dark) {
+      html[data-theme="auto"] .pm-ico { color: #2DD4BF; }
+      html[data-theme="auto"] .pm-btn { color: #93C5FD; background: rgba(59,130,246,0.18); }
+      html[data-theme="auto"] .pm-delta.blue { color: #93C5FD; background: rgba(59,130,246,0.18); }
+    }
+    /* Feuille de saisie Poids & Mensurations */
+    .sheet.pm-sheet { background: var(--bg); padding: 8px 0 0; max-height: min(94vh, 920px); display: flex; flex-direction: column; overflow: hidden; font-variant-numeric: tabular-nums; }
+    .pm-sheet .grab { margin: 0 auto 4px; }
+    .pm-sheet-nav { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; padding: 10px 18px 0; }
+    .pm-sheet-nav h2 { font-size: 21px; font-weight: 800; letter-spacing: -0.02em; margin: 0; }
+    .pm-sheet-nav .ss { font-size: 13px; color: var(--text-2); margin-top: 2px; }
+    .pm-cancel { border: 0; background: transparent; font-size: 16px; color: #1D4ED8; font-weight: 500; padding: 3px 0 0; }
+    html[data-theme="dark"] .pm-cancel { color: #60A5FA; }
+    .pm-sheet-body { padding: 14px 16px 8px; overflow: auto; -webkit-overflow-scrolling: touch; }
+    .pm-fgroup { background: var(--bg-elev); border-radius: 18px; padding: 14px; border: 1px solid var(--border); }
+    .pm-fgroup + .pm-fgroup { margin-top: 10px; }
+    .pm-fg-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+    .pm-fg-head .pm-eye { display: flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-2); }
+    .pm-fg-head .pm-eye svg { width: 14px; height: 14px; color: #0F766E; }
+    .pm-resume { display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 11px; border-radius: 999px; border: 1px solid rgba(37,99,235,0.28); color: #1D4ED8; font-size: 12.5px; font-weight: 700; background: var(--bg-elev); white-space: nowrap; }
+    .pm-resume svg { width: 13px; height: 13px; }
+    html[data-theme="dark"] .pm-resume { color: #93C5FD; }
+    .pm-frow { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .pm-frow + .pm-frow { margin-top: 12px; }
+    .pm-field { min-width: 0; }
+    .pm-field label { display: block; font-size: 13px; font-weight: 600; color: var(--text); margin-bottom: 6px; white-space: nowrap; }
+    .pm-input { height: 50px; border-radius: 13px; background: var(--bg-elev-2); border: 1.5px solid transparent; display: flex; align-items: center; padding: 0 13px; gap: 6px; }
+    .pm-input:focus-within { background: var(--bg-elev); border-color: #2563EB; box-shadow: 0 0 0 3px rgba(37,99,235,0.14); }
+    .pm-input.bad { border-color: #DC2626; }
+    .pm-input input { flex: 1; min-width: 0; width: 100%; border: 0; outline: 0; background: transparent; font-size: 22px; font-weight: 700; letter-spacing: -0.02em; color: var(--text); padding: 0; }
+    .pm-input.big { height: 58px; }
+    .pm-input.big input { font-size: 28px; font-weight: 800; }
+    .pm-input .unit { font-size: 14px; font-weight: 600; color: var(--text-3); flex: none; }
+    .pm-help { font-size: 12px; color: var(--text-3); margin-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .pm-hint { margin-top: 10px; display: flex; gap: 7px; align-items: flex-start; font-size: 12.5px; line-height: 1.4; color: var(--text-2); padding: 0 4px; }
+    .pm-hint svg { width: 15px; height: 15px; flex: none; margin-top: 1px; color: #1D4ED8; }
+    .pm-status { margin-top: 10px; font-size: 12.5px; line-height: 1.4; color: var(--text-2); padding: 0 4px; }
+    .pm-status.err { color: #B91C1C; }
+    html[data-theme="dark"] .pm-status.err { color: #F87171; }
+    .pm-cta-wrap { padding: 10px 16px calc(16px + env(safe-area-inset-bottom)); background: var(--bg); }
+    .pm-cta { width: 100%; height: 52px; border: 0; border-radius: 16px; background: #1D4ED8; color: #fff; display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 17px; font-weight: 700; box-shadow: 0 8px 20px rgba(29,78,216,0.28); }
+    .pm-cta svg { width: 18px; height: 18px; }
+    .pm-cta[disabled] { opacity: 0.7; cursor: progress; }
   </style>
 </head>
 <body>
@@ -1392,6 +1479,297 @@
       return one("P", p, pct && pct.p) + " · " + one("G", c, pct && pct.c) + " · " + one("L", f, pct && pct.f);
     }
 
+    /* ===== v1.4.15 — Hebdo : Poids & Mensurations (saisie hebdo manuelle) ===== */
+    var PM_LS = "vfc_body_measurements_v1";
+    var PM_FIELDS = [
+      { k: "weightKg", label: "Poids", unit: "kg", max: 400 },
+      { k: "chestCm", label: "Tour de poitrine", unit: "cm", max: 300 },
+      { k: "navelCm", label: "Tour nombril", unit: "cm", max: 300 },
+      { k: "bicepsLeftCm", label: "Biceps gauche", unit: "cm", max: 150 },
+      { k: "bicepsRightCm", label: "Biceps droit", unit: "cm", max: 150 },
+      { k: "thighLeftCm", label: "Cuisse gauche", unit: "cm", max: 200 },
+      { k: "thighRightCm", label: "Cuisse droite", unit: "cm", max: 200 }
+    ];
+    var pmStore = { entries: {} };
+    var pmLoaded = false, pmLoading = null;
+
+    function pmNum(v) {
+      if (v === null || v === undefined || v === "") return null;
+      var n = Number(String(v).replace(/\s/g, "").replace(",", "."));
+      return Number.isFinite(n) ? n : null;
+    }
+    function pmNormWeekId(id) {
+      var s = String(id || "").trim();
+      var m = s.match(/^(\d{4})-?W(\d{1,2})$/i);
+      if (m) return m[1] + "-W" + (Number(m[2]) < 10 ? "0" : "") + Number(m[2]);
+      return s;
+    }
+    function pmCleanEntry(raw, fallbackId) {
+      if (!raw || typeof raw !== "object") return null;
+      var id = pmNormWeekId(raw.weekId || raw.week_id || raw.week || fallbackId);
+      if (!id) return null;
+      var out = { weekId: id }, any = false;
+      PM_FIELDS.forEach(function (f) {
+        var v = pmNum(raw[f.k]);
+        out[f.k] = v !== null && v > 0 ? Math.round(v * 10) / 10 : null;
+        if (out[f.k] !== null) any = true;
+      });
+      if (!any) return null;
+      out.updatedAt = raw.updatedAt || raw.updated_at || raw.savedAt || "";
+      out.pending = !!raw.pending;
+      return out;
+    }
+    function pmListFrom(payload) {
+      if (!payload) return [];
+      var src = payload;
+      if (!Array.isArray(src) && typeof src === "object") {
+        src = src.measurements || src.bodyMeasurements || src.entries || src.items || src.data || null;
+        if (src && !Array.isArray(src) && typeof src === "object" && (src.measurements || src.bodyMeasurements || src.entries)) src = src.measurements || src.bodyMeasurements || src.entries;
+      }
+      var list = [];
+      if (Array.isArray(src)) list = src;
+      else if (src && typeof src === "object") Object.keys(src).forEach(function (k) { var e = src[k]; if (e && typeof e === "object") list.push(Object.assign({ weekId: e.weekId || k }, e)); });
+      return list.map(function (e) { return pmCleanEntry(e); }).filter(Boolean);
+    }
+    function pmReadLocal() {
+      try { return pmListFrom(JSON.parse(localStorage.getItem(PM_LS) || "null")); } catch (e) { return []; }
+    }
+    function pmWriteLocal() {
+      try { localStorage.setItem(PM_LS, JSON.stringify({ entries: pmStore.entries })); } catch (e) {}
+    }
+    function pmTs(e) { var t = e && e.updatedAt ? Date.parse(e.updatedAt) : NaN; return Number.isFinite(t) ? t : 0; }
+    // Fusion : une saisie locale en attente d'envoi (pending) est gardée ; sinon la version la plus récente gagne.
+    function pmMerge(list, fromServer) {
+      list.forEach(function (e) {
+        var cur = pmStore.entries[e.weekId];
+        if (!cur) { pmStore.entries[e.weekId] = e; return; }
+        if (cur.pending && (!fromServer || pmTs(cur) >= pmTs(e))) return;
+        if (!fromServer && pmTs(cur) > pmTs(e)) return;
+        if (fromServer) e.pending = false;
+        pmStore.entries[e.weekId] = e;
+      });
+    }
+    function pmInitLocal() {
+      if (pmLoaded) return;
+      pmLoaded = true;
+      pmMerge(pmReadLocal(), false);
+    }
+    async function pmFetchServer() {
+      var token = getApiToken();
+      if (!token) return;
+      try {
+        var res = await fetch(VFC_API_BASE + "/api/measurements", { cache: "no-store", headers: apiHeaders(token, false) });
+        if (res.ok) {
+          var body = await res.json();
+          pmMerge(pmListFrom(body), true);
+          pmWriteLocal();
+        }
+      } catch (e) {}
+      pmRefreshCard();
+      pmFlushPending();
+    }
+    function pmRefreshCard() {
+      if (state.tab !== "hebdo") return;
+      var card = document.querySelector("section.pm-card");
+      if (!card) return;
+      var wk = weekById(state.weekId);
+      if (!wk) return;
+      var tmp = document.createElement("div");
+      tmp.innerHTML = pmCard(wk);
+      if (tmp.firstChild) card.replaceWith(tmp.firstChild);
+    }
+    function pmWeekShort(weekId) {
+      var m = String(weekId || "").match(/W(\d{1,2})$/i);
+      return m ? "S" + Number(m[1]) : String(weekId || "");
+    }
+    function pmHasAny(e) { return !!e && PM_FIELDS.some(function (f) { return e[f.k] !== null && e[f.k] !== undefined; }); }
+    function pmEntry(weekId) { var e = pmStore.entries[pmNormWeekId(weekId)]; return pmHasAny(e) ? e : null; }
+    // Semaine enregistrée la plus récente AVANT la semaine donnée (pas forcément la semaine juste avant).
+    function pmPrevRecorded(weekId) {
+      var id = pmNormWeekId(weekId);
+      var ids = Object.keys(pmStore.entries).filter(function (k) { return k < id && pmHasAny(pmStore.entries[k]); }).sort();
+      return ids.length ? pmStore.entries[ids[ids.length - 1]] : null;
+    }
+    function pmLatestOther(weekId) {
+      var id = pmNormWeekId(weekId);
+      var ids = Object.keys(pmStore.entries).filter(function (k) { return k !== id && pmHasAny(pmStore.entries[k]); }).sort();
+      return ids.length ? pmStore.entries[ids[ids.length - 1]] : null;
+    }
+    function pmFmt(v) { return v === null || v === undefined ? "—" : fr(v, 1); }
+    function pmInputVal(v) { return v === null || v === undefined ? "" : fr(v, 1); }
+    function pmDeltaText(cur, prev, unit) {
+      if (cur === null || cur === undefined || prev === null || prev === undefined) return "";
+      var d = Math.round((cur - prev) * 10) / 10;
+      if (d === 0) return "=";
+      return (d > 0 ? "▲ +" : "▼ −") + fr(Math.abs(d), 1) + " " + unit;
+    }
+    function pmSavedLabel(e) {
+      if (!e || !e.updatedAt) return "";
+      var d = new Date(e.updatedAt);
+      if (isNaN(d.getTime())) return "";
+      var iso = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris", year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
+      return "Saisi le " + dayLabelLower(iso);
+    }
+    var PM_RULER = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="7" width="19" height="10" rx="2.2"/><path d="M7 7v3.2M10.3 7v4.6M13.7 7v3.2M17 7v4.6"/></svg>';
+    var PM_SCALE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4.5"/><path d="M8 9.2a5.2 5.2 0 0 1 8 0"/><path d="M12 9.2l1.8-2"/></svg>';
+    var PM_PENCIL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19.5 8.5a2.1 2.1 0 0 0-3-3L5 17v3z"/><path d="M14.5 7.5l3 3"/></svg>';
+    var PM_UNDO = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9h10a5 5 0 0 1 0 10H9"/><path d="M8 5L4 9l4 4"/></svg>';
+    var PM_CAL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>';
+
+    function pmCard(wk) {
+      pmInitLocal();
+      var id = pmNormWeekId(wk.weekId);
+      var cur = pmEntry(id);
+      var prev = pmPrevRecorded(id);
+      var prevS = prev ? pmWeekShort(prev.weekId) : "";
+      var html = '<section class="card pm-card" aria-label="Poids et mensurations" data-pm-week="' + esc(id) + '"><div class="pm-head">' +
+        '<div class="pm-title"><span class="pm-ico">' + PM_RULER + '</span><span class="skpi-eyebrow">Poids &amp; Mensurations</span></div>' +
+        '<button type="button" class="pm-btn" data-pm-open="' + esc(id) + '">' + PM_PENCIL + "Saisir / Modifier" + "</button></div>";
+      if (!cur) {
+        html += '<div class="pm-empty"><p>Aucune mesure saisie pour cette semaine.</p>' +
+          (function () { var last = prev || pmLatestOther(id); if (!last) return ""; var ls = pmWeekShort(last.weekId); return '<div class="hint">' + (prev ? "Semaine précédente saisie · " : "Dernière saisie · ") + esc(ls) + (last.weightKg !== null ? " : " + esc(pmFmt(last.weightKg)) + " kg" : "") + "</div>"; })() +
+          "</div>";
+        return html + "</section>";
+      }
+      var cmp = prev;
+      var wDelta = prev ? pmDeltaText(cur.weightKg, prev.weightKg, "kg") : "";
+      html += '<div class="pm-weight"><div class="wl"><span class="pm-ico">' + PM_SCALE + '</span><div><div class="pm-wlk">Poids</div><div class="pm-wlv">' +
+        esc(pmFmt(cur.weightKg)) + "<small>kg</small></div></div></div>" +
+        '<div class="pm-wr">' + (wDelta ? '<span class="pm-delta blue">' + esc(wDelta + " vs " + prevS) + "</span>" : "") +
+        (prev && prev.weightKg !== null ? '<span class="prev">' + esc(prevS + " : " + pmFmt(prev.weightKg) + " kg") + "</span>" : "") + "</div></div>";
+      html += '<div class="pm-grid">' + PM_FIELDS.slice(1).map(function (f) {
+        var d = prev ? pmDeltaText(cur[f.k], prev[f.k], "cm") : "";
+        return '<div class="pm-cell"><div class="mk">' + esc(f.label) + '</div><div class="mrow"><span class="mv">' + esc(pmFmt(cur[f.k])) + "<small>cm</small></span>" +
+          (d ? '<span class="pm-delta">' + esc(d) + "</span>" : "") + "</div></div>";
+      }).join("") + "</div>";
+      var foot = pmSavedLabel(cur);
+      if (cur.pending) foot = (foot ? foot + " · " : "") + "enregistré sur cet appareil, envoi à l’API en attente";
+      if (foot) html += '<div class="pm-foot">' + PM_CAL + "<span>" + esc(foot) + "</span></div>";
+      return html + "</section>";
+    }
+
+    function pmSheetField(f, cur, prev, big) {
+      var prevTxt = prev && prev[f.k] !== null && prev[f.k] !== undefined ? pmWeekShort(prev.weekId) + " : " + pmFmt(prev[f.k]) + " " + f.unit : "";
+      return '<div class="pm-field">' + (big ? "" : '<label for="pm-' + f.k + '">' + esc(f.label) + "</label>") +
+        '<div class="pm-input' + (big ? " big" : "") + '"><input id="pm-' + f.k + '" data-pm-field="' + f.k + '" type="text" inputmode="decimal" autocomplete="off" enterkeyhint="next" aria-label="' + esc(f.label + " (" + f.unit + ")") + '" value="' + esc(pmInputVal(cur ? cur[f.k] : null)) + '"><span class="unit">' + f.unit + "</span></div>" +
+        (prevTxt ? '<div class="pm-help">' + esc(prevTxt) + "</div>" : "") + "</div>";
+    }
+    function openPmSheet(weekId) {
+      var wk = weekById(weekId) || { weekId: weekId };
+      var id = pmNormWeekId(weekId);
+      var cur = pmEntry(id);
+      var prev = pmPrevRecorded(id);
+      var html = '<div class="sheet pm-sheet" role="dialog" aria-modal="true" aria-label="Poids et mensurations"><div class="grab"></div>' +
+        '<div class="pm-sheet-nav"><div><h2>Poids &amp; Mensurations</h2><div class="ss">' + esc(hebdoWeekTitle(wk)) + '</div></div><button type="button" class="pm-cancel" data-pm-cancel>Annuler</button></div>' +
+        '<div class="pm-sheet-body"><div class="pm-fgroup"><div class="pm-fg-head"><span class="pm-eye">' + PM_SCALE + "Poids</span>" +
+        (prev ? '<button type="button" class="pm-resume" data-pm-resume>' + PM_UNDO + "Reprendre " + esc(pmWeekShort(prev.weekId)) + "</button>" : "") + "</div>" +
+        pmSheetField(PM_FIELDS[0], cur, prev, true) + "</div>" +
+        '<div class="pm-fgroup"><div class="pm-fg-head"><span class="pm-eye">' + PM_RULER + "Mensurations (cm)</span></div>" +
+        '<div class="pm-frow">' + pmSheetField(PM_FIELDS[1], cur, prev) + pmSheetField(PM_FIELDS[2], cur, prev) + "</div>" +
+        '<div class="pm-frow">' + pmSheetField(PM_FIELDS[3], cur, prev) + pmSheetField(PM_FIELDS[4], cur, prev) + "</div>" +
+        '<div class="pm-frow">' + pmSheetField(PM_FIELDS[5], cur, prev) + pmSheetField(PM_FIELDS[6], cur, prev) + "</div></div>" +
+        (prev ? '<div class="pm-hint">' + PM_UNDO + "<span><b>Reprendre " + esc(pmWeekShort(prev.weekId)) + "</b> pré-remplit les valeurs de la semaine précédente : il suffit d'ajuster ce qui a changé.</span></div>" : "") +
+        '<div class="pm-status" id="pmStatus" role="status" aria-live="polite"></div></div>' +
+        '<div class="pm-cta-wrap"><button type="button" class="pm-cta" data-pm-save="' + esc(id) + '"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg> Enregistrer</button></div></div>';
+      var back = openSheet(html);
+      back.id = "pmSheetBack";
+      back.addEventListener("click", function (ev) {
+        if (ev.target.closest("[data-pm-cancel]")) { back.remove(); return; }
+        if (ev.target.closest("[data-pm-resume]") && prev) {
+          PM_FIELDS.forEach(function (f) { var inp = back.querySelector('[data-pm-field="' + f.k + '"]'); if (inp) { inp.value = pmInputVal(prev[f.k]); inp.closest(".pm-input").classList.remove("bad"); } });
+          return;
+        }
+        var save = ev.target.closest("[data-pm-save]");
+        if (save) pmSaveFromSheet(back, save.getAttribute("data-pm-save"), save);
+      });
+      back.addEventListener("input", function (ev) {
+        var inp = ev.target.closest("[data-pm-field]");
+        if (!inp) return;
+        var cleaned = inp.value.replace(/[^0-9.,]/g, "");
+        if (cleaned !== inp.value) inp.value = cleaned;
+        inp.closest(".pm-input").classList.remove("bad");
+      });
+      var first = back.querySelector('[data-pm-field="weightKg"]');
+      if (first && !cur) setTimeout(function () { try { first.focus({ preventScroll: true }); } catch (e) {} }, 60);
+      return back;
+    }
+    function pmSetStatus(back, msg, err) {
+      var s = back.querySelector("#pmStatus");
+      if (s) { s.textContent = msg || ""; s.classList.toggle("err", !!err); }
+    }
+    async function pmSaveFromSheet(back, weekId, btn) {
+      var entry = { weekId: pmNormWeekId(weekId) }, bad = [], any = false;
+      PM_FIELDS.forEach(function (f) {
+        var inp = back.querySelector('[data-pm-field="' + f.k + '"]');
+        var raw = inp ? inp.value.trim() : "";
+        if (!raw) { entry[f.k] = null; return; }
+        var v = pmNum(raw);
+        if (v === null || v <= 0 || v > f.max) { bad.push(f.label); if (inp) inp.closest(".pm-input").classList.add("bad"); entry[f.k] = null; return; }
+        entry[f.k] = Math.round(v * 10) / 10; any = true;
+      });
+      if (bad.length) { pmSetStatus(back, "Valeur invalide : " + bad.join(", ") + ". Utilise un nombre, par exemple 76,4.", true); return; }
+      if (!any) { pmSetStatus(back, "Saisis au moins une valeur avant d’enregistrer.", true); return; }
+      entry.updatedAt = new Date().toISOString();
+      var token = getApiToken();
+      btn.disabled = true;
+      var label = btn.innerHTML;
+      btn.textContent = "Enregistrement…";
+      pmSetStatus(back, "Enregistrement en cours…");
+      var serverOk = false, serverMsg = "";
+      if (token) {
+        try {
+          var payload = { weekId: entry.weekId };
+          PM_FIELDS.forEach(function (f) { payload[f.k] = entry[f.k]; });
+          var res = await fetch(VFC_API_BASE + "/api/measurements", { method: "POST", cache: "no-store", headers: apiHeaders(token, true), body: JSON.stringify(payload) });
+          if (res.ok) {
+            serverOk = true;
+            try { var rb = await res.json(); var saved = pmCleanEntry(rb && (rb.measurement || rb.entry || rb.saved) ? (rb.measurement || rb.entry || rb.saved) : null); if (saved && saved.weekId === entry.weekId && saved.updatedAt) entry.updatedAt = saved.updatedAt; } catch (e) {}
+          } else if (res.status === 401 || res.status === 403) serverMsg = "Jeton API refusé (HTTP " + res.status + ").";
+          else if (res.status === 404 || res.status === 405) serverMsg = "L’API VFC Botty n’a pas encore la route des mensurations (HTTP " + res.status + ").";
+          else serverMsg = "L’API VFC Botty a répondu HTTP " + res.status + ".";
+        } catch (e) { serverMsg = "Connexion à l’API VFC Botty impossible."; }
+      } else {
+        serverMsg = "Aucun jeton API VFC Botty enregistré : ouvre Réglages (⚙) et saisis ton jeton API pour synchroniser.";
+      }
+      entry.pending = !serverOk;
+      pmStore.entries[entry.weekId] = entry;
+      pmWriteLocal();
+      pmRefreshCard();
+      btn.disabled = false;
+      btn.innerHTML = label;
+      if (serverOk) {
+        back.remove();
+        showToast("Poids & mensurations enregistrés et synchronisés (" + pmWeekShort(entry.weekId) + ").", 3500);
+      } else {
+        pmSetStatus(back, "Enregistré sur cet appareil. " + serverMsg, true);
+        showToast("Poids & mensurations enregistrés sur cet appareil. " + serverMsg, 6500);
+      }
+    }
+    // Renvoie les saisies locales en attente dès que l'API accepte la route.
+    async function pmFlushPending() {
+      var token = getApiToken();
+      if (!token) return;
+      var ids = Object.keys(pmStore.entries).filter(function (k) { return pmStore.entries[k].pending; });
+      var changed = false;
+      for (var i = 0; i < ids.length; i++) {
+        var e = pmStore.entries[ids[i]];
+        try {
+          var payload = { weekId: e.weekId };
+          PM_FIELDS.forEach(function (f) { payload[f.k] = e[f.k]; });
+          var res = await fetch(VFC_API_BASE + "/api/measurements", { method: "POST", cache: "no-store", headers: apiHeaders(token, true), body: JSON.stringify(payload) });
+          if (res.ok) { e.pending = false; changed = true; }
+          else if (res.status === 404 || res.status === 405) break;
+        } catch (err) { break; }
+      }
+      if (changed) { pmWriteLocal(); pmRefreshCard(); }
+    }
+    document.body.addEventListener("click", function (ev) {
+      var t = ev.target.closest("[data-pm-open]");
+      if (!t) return;
+      openPmSheet(t.getAttribute("data-pm-open"));
+    });
+    /* ===== fin v1.4.15 ===== */
+
     function renderHebdo() {
       var weeks = (state.weekly && state.weekly.weeks) || [];
       halo(num((dayOf(state.date) || {}).r));
@@ -1421,6 +1799,7 @@
             : "<b>Non renseignée</b><div class=\"hk-foot\"><em>Aucune moyenne nutrition cette semaine.</em></div>") + "</div>" : "") +
         "</div></section>" +
         sportKpiCard(wk) +
+        pmCard(wk) +
         (showNutrition ? '<section class="card" aria-label="Export pour le nutritionniste"><h2>Rapport nutritionniste (.html)</h2><div class="seg" style="margin-top:12px" role="group" aria-label="Période du rapport">' +
           '<button class="' + (state.nutriPeriod === "sat" ? "on" : "") + '" data-nutri-period="sat" aria-pressed="' + (state.nutriPeriod === "sat") + '">Sam. → Sam.</button>' +
           '<button class="' + (state.nutriPeriod !== "sat" ? "on" : "") + '" data-nutri-period="week" aria-pressed="' + (state.nutriPeriod !== "sat") + '">Lun. → Dim.</button></div>' +
@@ -2101,6 +2480,9 @@
       state.nutrition = data.nutrition && data.nutrition.days ? data.nutrition : { days: {} };
       state.pred = data.hrvPredictions || null;
       state.weekly = data.weeklyReports || { weeks: [] };
+      pmInitLocal();
+      if (data.bodyMeasurements) pmMerge(pmListFrom(data.bodyMeasurements), true);
+      pmFetchServer();
       state.updatedAt = data.updatedAt || "";
       var today = parisToday();
       if (!state.date || !state.days.some(function (d) { return d.d === state.date; })) {
