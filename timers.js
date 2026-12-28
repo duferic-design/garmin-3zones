@@ -1,4 +1,4 @@
-/* ===== v1.4.16 — Timers VFC Botty (PWA) : AMRAP, EMOM / Blocs, Intervalles, For Time. Accès : onglet ERGON uniquement. ===== */
+/* ===== v1.4.17 — Timers VFC Botty (PWA) : AMRAP, EMOM / Blocs, Intervalles, For Time. Accès : onglet ERGON uniquement. ===== */
 (function () {
   "use strict";
   var PRESET_KEY = "vfc_botty_timer_presets_v1";
@@ -65,11 +65,11 @@
       emomMode: "same", blockSec: 60, workSec: 40, restSec: 20, restRemainder: false, cycles: 5,
       blocks: [{ name: "Wall Balls (9 kg)" }, { name: "SkiErg" }, { name: "Burpees" }],
       seq: [
-        { name: "SkiErg", dur: 60, split: false, work: 60 },
-        { name: "Run", dur: 120, split: false, work: 120 },
-        { name: "Wall Balls", dur: 180, split: true, work: 150 },
-        { name: "Run", dur: 120, split: false, work: 120 },
-        { name: "Burpees", dur: 60, split: true, work: 40 }
+        { name: "SkiErg", work: 60, rest: 0, dur: 60 },
+        { name: "Run", work: 120, rest: 0, dur: 120 },
+        { name: "Wall Balls", work: 150, rest: 30, dur: 180 },
+        { name: "Run", work: 120, rest: 0, dur: 120 },
+        { name: "Burpees", work: 40, rest: 20, dur: 60 }
       ],
       seqCycles: 2
     });
@@ -90,10 +90,36 @@
       { id: "seed-ft", name: "For Time · Cap 45'", builtin: true, cfg: defaults("fortime") }
     ];
   }
+  /* v1.4.17 — Durée par bloc : chaque bloc = Travail + Récup (récup possible, 0 par défaut). dur = work + rest. */
+  function normSeqBlock(s, i) {
+    s = s || {};
+    var work, rest;
+    var hasRest = s.rest != null && isFinite(Number(s.rest));
+    if (hasRest) {
+      work = Math.max(0, Math.round(Number(s.work) || 0));
+      rest = Math.max(0, Math.round(Number(s.rest) || 0));
+    } else {
+      var dur = Math.max(0, Math.round(Number(s.dur) || 0));
+      if (s.split && s.work != null && Number(s.work) < dur) {
+        work = Math.max(0, Math.round(Number(s.work) || 0));
+        rest = dur - work;
+      } else {
+        work = dur || Math.max(0, Math.round(Number(s.work) || 0));
+        rest = 0;
+      }
+    }
+    if (work + rest < 5) { work = 5; rest = 0; }
+    return { name: s.name || ("Bloc " + ((i || 0) + 1)), work: work, rest: rest, dur: work + rest };
+  }
+  function normCfg(c) {
+    if (c && c.kind === "emom" && Array.isArray(c.seq)) c.seq = c.seq.map(normSeqBlock);
+    return c;
+  }
+
   function loadPresets() {
     try {
       var raw = localStorage.getItem(PRESET_KEY);
-      if (raw) { var arr = JSON.parse(raw); if (Array.isArray(arr)) return arr; }
+      if (raw) { var arr = JSON.parse(raw); if (Array.isArray(arr)) return arr.map(function (p) { if (p && p.cfg) normCfg(p.cfg); return p; }); }
     } catch (e) {}
     var seeded = seedPresets();
     savePresets(seeded);
@@ -149,10 +175,11 @@
         for (var k = 0; k < m; k++) {
           var s = c.seq[k];
           var meta2 = { cycle: cy2, cycles: c.seqCycles, block: k + 1, blocks: m, name: s.name || ("Bloc " + (k + 1)), unit: "Bloc" };
-          if (s.split && s.work < s.dur) {
-            if (s.work > 0) ph.push(Object.assign({ type: "work", dur: s.work }, meta2));
-            ph.push(Object.assign({ type: "rest", dur: s.dur - s.work }, meta2));
-          } else ph.push(Object.assign({ type: "work", dur: s.dur, free: !s.split }, meta2));
+          // v1.4.17 : Travail puis Récup du bloc ; Récup ignorée si 0
+          var bw = Math.max(0, Math.round(s.work != null ? s.work : s.dur));
+          var br = Math.max(0, Math.round(s.rest != null ? s.rest : (s.split ? s.dur - bw : 0)));
+          if (bw > 0) ph.push(Object.assign({ type: "work", dur: bw }, meta2));
+          if (br > 0) ph.push(Object.assign({ type: "rest", dur: br }, meta2));
         }
       }
     } else if (c.kind === "intervals") {
@@ -262,6 +289,11 @@
     document.body.appendChild(root);
     root.addEventListener("click", onClick);
     root.addEventListener("change", onChange);
+    root.addEventListener("input", onMsInput);
+    root.addEventListener("focusin", onMsFocusIn);
+    root.addEventListener("mouseup", onMsPointerUp);
+    root.addEventListener("touchend", onMsPointerUp);
+    root.addEventListener("focusout", onMsFocusOut);
     root.addEventListener("keydown", function (ev) { if (ev.key === "Enter" && ev.target && ev.target.tagName === "INPUT") { ev.target.blur(); } });
     return root;
   }
@@ -331,17 +363,24 @@
       (label != null ? "<b>" + label + "</b>" : '<input inputmode="numeric" data-tm-input="' + field + '"' + (idx != null ? ' data-idx="' + idx + '"' : "") + ' value="' + esc(value) + '" aria-label="' + field + '">') +
       '<button type="button" data-tm="step" data-field="' + field + '" data-d="1"' + (idx != null ? ' data-idx="' + idx + '"' : "") + ' aria-label="Plus">+</button></span>';
   }
-  function timeStep(field, sec, idx) {
-    return '<span class="tm-step"><button type="button" data-tm="step" data-field="' + field + '" data-d="-1"' + (idx != null ? ' data-idx="' + idx + '"' : "") + ' aria-label="Moins">−</button>' +
-      '<input inputmode="numeric" data-tm-input="' + field + '"' + (idx != null ? ' data-idx="' + idx + '"' : "") + ' value="' + fmt(sec) + '" aria-label="' + field + '">' +
-      '<button type="button" data-tm="step" data-field="' + field + '" data-d="1"' + (idx != null ? ' data-idx="' + idx + '"' : "") + ' aria-label="Plus">+</button></span>';
+  /* v1.4.17 — saisie durée fixe [ min ] : [ sec ] : deux champs numériques, jamais besoin de taper « : » (clavier iOS chiffres). */
+  function msWidget(field, sec, idx, label) {
+    sec = Math.max(0, Math.round(sec || 0));
+    var m = Math.floor(sec / 60), s = sec % 60;
+    var ix = idx != null ? ' data-idx="' + idx + '"' : "";
+    var lab = label || field;
+    return '<span class="tm-ms" data-ms-wrap="' + field + '"' + ix + ' role="group" aria-label="' + esc(lab) + '">' +
+      '<span class="tm-msf"><input type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" enterkeyhint="done" maxlength="3" data-ms="min" data-ms-field="' + field + '"' + ix + ' value="' + m + '" aria-label="' + esc(lab) + ' — minutes"><span class="u">min</span></span>' +
+      '<span class="tm-msc" aria-hidden="true">:</span>' +
+      '<span class="tm-msf"><input type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" enterkeyhint="done" maxlength="3" data-ms="sec" data-ms-field="' + field + '"' + ix + ' value="' + pad(s) + '" aria-label="' + esc(lab) + ' — secondes"><span class="u">sec</span></span>' +
+      "</span>";
   }
   function chips(field, values, current, customKey) {
     var known = values.some(function (v) { return v[0] === current; });
     return '<div class="tm-chips">' + values.map(function (v) {
       return '<button type="button" class="tm-chip' + (v[0] === current && !customOpen[customKey] ? " on" : "") + '" data-tm="chip" data-field="' + field + '" data-v="' + v[0] + '">' + v[1] + "</button>";
     }).join("") + '<button type="button" class="tm-chip' + (!known || customOpen[customKey] ? " on" : "") + '" data-tm="chip-custom" data-key="' + customKey + '">Perso</button></div>' +
-      (!known || customOpen[customKey] ? '<div class="tm-custom"><label>Durée perso (mm:ss ou secondes, ex. 45s)</label><input class="tm-in" inputmode="numeric" data-tm-input="' + field + '" value="' + fmt(current) + '"></div>' : "");
+      (!known || customOpen[customKey] ? '<div class="tm-custom"><label>Durée perso</label>' + msWidget(field, current, null, "Durée perso") + "</div>" : "");
   }
   function optionsHtml() {
     var cd = cfg.countdown;
@@ -353,11 +392,11 @@
   }
   function cyclesHtml(field, value, formula) {
     return '<div class="tm-card tm-cyc"><div class="tm-cyc-top"><b>Cycles</b>' + step(field, value, String(value)) +
-      '<div class="tm-total"><div class="tk">Total calculé</div><div class="tv">' + fmt(totalOf(cfg)) + "</div></div></div>" +
-      '<div class="tm-formula">' + formula + "</div></div>";
+      '<div class="tm-total"><div class="tk">Total calculé</div><div class="tv" data-live="total">' + fmt(totalOf(cfg)) + "</div></div></div>" +
+      '<div class="tm-formula" data-live="formula">' + formula + "</div></div>";
   }
   function actionsHtml(label) {
-    return '<div class="tm-actions"><button type="button" class="tm-cta" data-tm="start">' + ICONS.play + " " + label + "</button>" +
+    return '<div class="tm-actions"><button type="button" class="tm-cta" data-tm="start" data-live="cta">' + ICONS.play + " " + label + "</button>" +
       '<button type="button" class="tm-secondary" data-tm="save-open">Sauver préréglage</button>' +
       (saveOpen ? '<div class="tm-savebox"><input class="tm-in name" id="tm-preset-name" maxlength="60" placeholder="Nom du préréglage" value="' + esc(suggestName()) + '"><button type="button" data-tm="save-confirm">Enregistrer</button></div>' : "") +
       (saveMsg ? '<div class="tm-formula">' + esc(saveMsg) + "</div>" : "") + "</div>";
@@ -385,10 +424,10 @@
       body += '<div class="tm-seg"><button type="button" class="' + (c.emomMode !== "seq" ? "on" : "") + '" data-tm="emom-mode" data-v="same">Même durée</button><button type="button" class="' + (c.emomMode === "seq" ? "on" : "") + '" data-tm="emom-mode" data-v="seq">Durée par bloc</button></div>';
       if (c.emomMode !== "seq") {
         body += '<div class="tm-card tm-cfg">' +
-          '<div class="tm-crow"><div class="tm-clab"><b>Durée du bloc</b><span>libre · mm:ss</span></div>' + chips("blockSec", [[60, "1:00"], [120, "2:00"], [180, "3:00"], [600, "10:00"]], c.blockSec, "block") + "</div>" +
-          '<div class="tm-crow"><div class="tm-clab"><b>Partage du bloc</b><span>Travail + Récup = ' + fmt(c.blockSec) + "</span></div>" +
+          '<div class="tm-crow"><div class="tm-clab"><b>Durée du bloc</b><span>libre · min : sec</span></div>' + chips("blockSec", [[60, "1:00"], [120, "2:00"], [180, "3:00"], [600, "10:00"]], c.blockSec, "block") + "</div>" +
+          '<div class="tm-crow"><div class="tm-clab"><b>Partage du bloc</b><span data-live="share">Travail + Récup = ' + fmt(c.blockSec) + "</span></div>" +
           (c.restRemainder ? '<div class="tm-formula" style="margin-top:8px">Tu fais tes reps, puis tu récupères le reste du bloc.</div>' :
-            '<div class="tm-split"><div class="tm-sp w"><span class="k">Travail</span>' + timeStep("workSec", c.workSec) + '</div><div class="tm-sp r"><span class="k">Récup</span>' + timeStep("restSec", c.restSec) + "</div></div>") + "</div>" +
+            '<div class="tm-split"><div class="tm-sp w"><span class="k">Travail</span>' + msWidget("workSec", c.workSec, null, "Travail") + '</div><div class="tm-sp r"><span class="k">Récup</span>' + msWidget("restSec", c.restSec, null, "Récup") + "</div></div>") + "</div>" +
           '<div class="tm-trow"><div class="tl"><b>Récup = reste du bloc</b><span>EMOM classique : finis tes reps, récupère ensuite</span></div>' + tg("restRemainder", c.restRemainder) + "</div>" +
           optionsHtml() + "</div>";
         body += '<div class="tm-card tm-blocks"><div class="tm-bhead"><span class="tm-eye">Blocs / Exercices</span><span class="tm-eye r">' + c.blocks.length + " bloc" + (c.blocks.length > 1 ? "s" : "") + "</span></div>" +
@@ -404,20 +443,19 @@
         body += cyclesHtml("cycles", c.cycles, c.blocks.length + " bloc" + (c.blocks.length > 1 ? "s" : "") + " × " + c.cycles + " cycle" + (c.cycles > 1 ? "s" : "") + " = <strong>" + nb + " blocs</strong> · " + fmt(c.blockSec) + "/bloc");
         body += actionsHtml("Lancer " + (c.blockSec === 60 ? "l’EMOM" : c.blockSec % 60 === 0 ? "l’E" + (c.blockSec / 60) + "MOM" : "les blocs") + " (" + fmt(totalOf(c)) + ")");
       } else {
-        body += '<p class="tm-help">Chaque bloc a sa propre durée et son propre travail / récup.</p>';
+        body += '<p class="tm-help">Chaque bloc a son propre travail et sa propre récup (récup = 0 si aucune). Durée du bloc = Travail + Récup.</p>';
         var cyc = cycleOf(c);
-        body += '<div class="tm-card tm-blocks"><div class="tm-bhead"><span class="tm-eye">Blocs de la séquence</span><span class="tm-eye r">' + c.seq.length + " bloc" + (c.seq.length > 1 ? "s" : "") + " · 1 cycle = " + fmt(cyc) + "</span></div>" +
+        body += '<div class="tm-card tm-blocks"><div class="tm-bhead"><span class="tm-eye">Blocs de la séquence</span><span class="tm-eye r" data-live="seqhead">' + c.seq.length + " bloc" + (c.seq.length > 1 ? "s" : "") + " · 1 cycle = " + fmt(cyc) + "</span></div>" +
           c.seq.map(function (s, i) {
             if (editIdx === i) {
-              return '<div class="tm-bedit"><div class="ln"><span class="tm-bn">' + (i + 1) + '</span><input class="tm-in name" data-tm-input="seqName" data-idx="' + i + '" value="' + esc(s.name) + '" maxlength="40" placeholder="Nom de l’exercice"><button type="button" class="tm-mini" data-tm="edit-done" aria-label="Valider">✓</button></div>' +
-                '<div class="ln"><label>Durée du bloc</label>' + timeStep("seqDur", s.dur, i) + "</div>" +
-                '<div class="ln" style="justify-content:space-between"><label>Partage travail / récup</label>' + tg("seqSplit", s.split, true).replace('data-key="seqSplit"', 'data-key="seqSplit" data-idx="' + i + '"') + "</div>" +
-                (s.split ? '<div class="tm-split"><div class="tm-sp w"><span class="k">Travail</span>' + timeStep("seqWork", s.work, i) + '</div><div class="tm-sp r"><span class="k">Récup</span><span class="tm-step"><b>' + fmt(s.dur - s.work) + "</b></span></div></div>" : '<div class="tm-formula">Travail continu sur tout le bloc</div>') +
+              return '<div class="tm-bedit" data-seq-edit="' + i + '"><div class="ln"><span class="tm-bn">' + (i + 1) + '</span><input class="tm-in name" data-tm-input="seqName" data-idx="' + i + '" value="' + esc(s.name) + '" maxlength="40" placeholder="Nom du bloc / exercice" aria-label="Nom du bloc / exercice"><button type="button" class="tm-mini" data-tm="edit-done" aria-label="Valider">✓</button></div>' +
+                '<div class="tm-split"><div class="tm-sp w"><span class="k">Travail</span>' + msWidget("seqWork", s.work, i, "Travail") + '</div><div class="tm-sp r"><span class="k">Récup</span>' + msWidget("seqRest", s.rest, i, "Récup") + "</div></div>" +
+                '<div class="tm-formula" data-live="seqdur">Durée du bloc ' + (i + 1) + ' = Travail + Récup = <strong>' + fmt(s.work + s.rest) + "</strong></div>" +
                 "</div>";
             }
-            return '<div class="tm-brow"><span class="tm-bn">' + (i + 1) + '</span><button type="button" class="bt" data-tm="edit" data-idx="' + i + '">' + esc(s.name || "Bloc " + (i + 1)) +
-              '<span class="subp tm-wr" style="display:inline-flex;margin-top:3px;margin-left:6px">' + (s.split && s.work < s.dur ? '<em class="w">' + fmtShort(s.work) + '</em><em class="r">' + fmtShort(s.dur - s.work) + "</em>" : '<em class="w">Travail ' + fmt(s.dur) + "</em>") + "</span></button>" +
-              '<b style="font-size:17px;font-weight:800;white-space:nowrap">' + fmt(s.dur) + "</b>" +
+            return '<div class="tm-brow tm-srow"><span class="tm-bn">' + (i + 1) + '</span><button type="button" class="bt" data-tm="edit" data-idx="' + i + '"><span class="nm">' + esc(s.name || "Bloc " + (i + 1)) + "</span>" +
+              '<span class="subp tm-wr"><em class="w">Travail ' + fmt(s.work) + "</em>" + (s.rest > 0 ? '<em class="r">Récup ' + fmt(s.rest) + "</em>" : "") + "</span></button>" +
+              '<b class="tm-sdur" style="font-size:17px;font-weight:800;white-space:nowrap">' + fmt(s.work + s.rest) + "</b>" +
               '<span style="display:flex;flex-direction:column;gap:2px"><button type="button" class="tm-mini" style="height:22px" data-tm="seq-up" data-idx="' + i + '" aria-label="Monter"' + (i === 0 ? " disabled" : "") + ">↑</button><button type='button' class='tm-mini' style='height:22px' data-tm='seq-down' data-idx='" + i + "' aria-label='Descendre'" + (i === c.seq.length - 1 ? " disabled" : "") + ">↓</button></span>" +
               '<button type="button" class="tm-mini" data-tm="edit" data-idx="' + i + '" aria-label="Modifier">' + ICONS.pencil + "</button>" +
               '<button type="button" class="tm-mini danger" data-tm="seq-del" data-idx="' + i + '" aria-label="Supprimer"' + (c.seq.length <= 1 ? " disabled" : "") + ">✕</button></div>";
@@ -432,17 +470,17 @@
       body += actionsHtml("Lancer l’AMRAP (" + fmt(c.duration) + ")");
     } else if (c.kind === "intervals") {
       body += '<div class="tm-card tm-cfg">' +
-        '<div class="tm-crow"><div class="tm-split" style="margin-top:0"><div class="tm-sp w"><span class="k">Travail</span>' + timeStep("work", c.work) + '</div><div class="tm-sp r"><span class="k">Récup</span>' + timeStep("rest", c.rest) + "</div></div></div>" +
+        '<div class="tm-crow"><div class="tm-split" style="margin-top:0"><div class="tm-sp w"><span class="k">Travail</span>' + msWidget("work", c.work, null, "Travail") + '</div><div class="tm-sp r"><span class="k">Récup</span>' + msWidget("rest", c.rest, null, "Récup") + "</div></div></div>" +
         '<div class="tm-trow"><div class="tl"><b>Tours par série</b><span>Un tour = travail + récup</span></div>' + step("rounds", c.rounds, String(c.rounds)) + "</div>" +
         '<div class="tm-trow"><div class="tl"><b>Séries</b></div>' + step("sets", c.sets, String(c.sets)) + "</div>" +
-        (c.sets > 1 ? '<div class="tm-trow"><div class="tl"><b>Récup entre séries</b></div>' + timeStep("setRest", c.setRest) + "</div>" : "") +
+        (c.sets > 1 ? '<div class="tm-trow"><div class="tl"><b>Récup entre séries</b></div>' + msWidget("setRest", c.setRest, null, "Récup entre séries") + "</div>" : "") +
         optionsHtml() + "</div>";
-      body += '<div class="tm-card tm-cyc"><div class="tm-cyc-top"><b>' + c.rounds + " tours" + (c.sets > 1 ? " × " + c.sets + " séries" : "") + '</b><div class="tm-total"><div class="tk">Total calculé</div><div class="tv">' + fmt(totalOf(c)) + "</div></div></div></div>";
+      body += '<div class="tm-card tm-cyc"><div class="tm-cyc-top"><b>' + c.rounds + " tours" + (c.sets > 1 ? " × " + c.sets + " séries" : "") + '</b><div class="tm-total"><div class="tk">Total calculé</div><div class="tv" data-live="total">' + fmt(totalOf(c)) + "</div></div></div></div>";
       body += actionsHtml("Lancer les intervalles (" + fmt(totalOf(c)) + ")");
     } else {
       body += '<div class="tm-card tm-cfg">' +
         '<div class="tm-trow"><div class="tl"><b>Time cap</b><span>Le chrono s’arrête à la limite</span></div>' + tg("capOn", c.capOn) + "</div>" +
-        (c.capOn ? '<div class="tm-crow"><div class="tm-clab"><b>Durée du time cap</b><span>mm:ss</span></div>' + chips("cap", [[600, "10:00"], [1200, "20:00"], [1800, "30:00"], [2700, "45:00"], [3600, "60:00"]], c.cap, "cap") + "</div>" : "") +
+        (c.capOn ? '<div class="tm-crow"><div class="tm-clab"><b>Durée du time cap</b><span>min : sec</span></div>' + chips("cap", [[600, "10:00"], [1200, "20:00"], [1800, "30:00"], [2700, "45:00"], [3600, "60:00"]], c.cap, "cap") + "</div>" : "") +
         optionsHtml() + "</div>";
       body += actionsHtml("Lancer le chrono" + (c.capOn ? " (cap " + fmt(c.cap) + ")" : ""));
     }
@@ -453,6 +491,7 @@
   function nowMs() { return performance.now(); }
   function startRun(c) {
     unlockAudio();
+    normCfg(c);
     var plan = buildPhases(c);
     var total = c.kind === "amrap" ? c.duration : c.kind === "fortime" ? (c.capOn ? c.cap : 0) : plan.total;
     run = {
@@ -732,7 +771,7 @@
 
   /* ---------- Interactions ---------- */
   function openConfig(c, from) {
-    cfg = clone(c);
+    cfg = normCfg(clone(c));
     cfgFrom = from || null;
     editIdx = -1; customOpen = {}; saveOpen = false; saveMsg = "";
     view = "config";
@@ -745,13 +784,14 @@
     var t = ev.target.closest("[data-tm]");
     if (!t || !root.contains(t)) return;
     var a = t.getAttribute("data-tm");
+    if (view === "config") commitFocusedMs();
     var idx = t.hasAttribute("data-idx") ? Number(t.getAttribute("data-idx")) : -1;
     if (a === "close") { closeAll(); return; }
     if (a === "sound") { setSound(!soundOn); if (soundOn) unlockAudio(); renderView(); return; }
     if (a === "hub") { view = "hub"; renderView(); root.scrollTop = 0; return; }
     if (a === "mode") { openConfig(defaults(t.getAttribute("data-kind"))); return; }
     if (a === "preset-open") { var p = findPreset(t.getAttribute("data-id")); if (p) openConfig(p.cfg, p.id); return; }
-    if (a === "preset-play") { var p2 = findPreset(t.getAttribute("data-id")); if (p2) { cfg = clone(p2.cfg); startRun(p2.cfg); } return; }
+    if (a === "preset-play") { var p2 = findPreset(t.getAttribute("data-id")); if (p2) { cfg = normCfg(clone(p2.cfg)); startRun(cfg); } return; }
     if (a === "preset-del") {
       var id = t.getAttribute("data-id");
       savePresets(loadPresets().filter(function (p) { return p.id !== id || p.builtin; }));
@@ -780,7 +820,7 @@
     if (a === "edit-done") { editIdx = -1; renderView(); return; }
     if (a === "block-add") { cfg.blocks.push({ name: "Bloc " + (cfg.blocks.length + 1) }); editIdx = cfg.blocks.length - 1; renderView(); return; }
     if (a === "block-del") { if (cfg.blocks.length > 1) cfg.blocks.splice(idx, 1); editIdx = -1; renderView(); return; }
-    if (a === "seq-add") { cfg.seq.push({ name: "Bloc " + (cfg.seq.length + 1), dur: 60, split: false, work: 60 }); editIdx = cfg.seq.length - 1; renderView(); return; }
+    if (a === "seq-add") { cfg.seq.push({ name: "Bloc " + (cfg.seq.length + 1), work: 60, rest: 0, dur: 60 }); editIdx = cfg.seq.length - 1; renderView(); return; }
     if (a === "seq-del") { if (cfg.seq.length > 1) cfg.seq.splice(idx, 1); editIdx = -1; renderView(); return; }
     if (a === "seq-up") { if (idx > 0) { var tmp = cfg.seq[idx - 1]; cfg.seq[idx - 1] = cfg.seq[idx]; cfg.seq[idx] = tmp; } editIdx = -1; renderView(); return; }
     if (a === "seq-down") { if (idx < cfg.seq.length - 1) { var tmp2 = cfg.seq[idx + 1]; cfg.seq[idx + 1] = cfg.seq[idx]; cfg.seq[idx] = tmp2; } editIdx = -1; renderView(); return; }
@@ -794,7 +834,7 @@
       saveOpen = false; saveMsg = "Préréglage « " + name + " » enregistré.";
       renderView(); return;
     }
-    if (a === "start") { unlockAudio(); editIdx = -1; startRun(cfg); return; }
+    if (a === "start") { unlockAudio(); editIdx = -1; commitFocusedMs(); normCfg(cfg); startRun(cfg); return; }
     if (a === "skip") { if (run && run.inCountdown) { if (run.cfg.beeps) play("go"); beginWork(); renderView(); } return; }
     if (a === "pause") {
       if (!run || run.locked || run.inCountdown) return;
@@ -842,6 +882,151 @@
     if (f === "work" || f === "setRest") { cfg[f] = Math.max(f === "setRest" ? 0 : 5, Math.min(3600, cfg[f] + d * ts)); return; }
     if (f === "rest") { cfg.rest = Math.max(0, Math.min(3600, cfg.rest + d * ts)); return; }
   }
+  /* ---------- v1.4.17 — saisie [ min ] : [ sec ] ---------- */
+  function msDigits(v) { return String(v == null ? "" : v).replace(/[^0-9]/g, "").slice(0, 3); }
+  function msNum(v) { var d = msDigits(v); return d ? parseInt(d, 10) : 0; }
+  function msWrapOf(inp) { return inp.closest ? inp.closest(".tm-ms") : null; }
+  function msFieldValue(f, idx) {
+    if (f === "seqWork") return cfg.seq[idx] ? cfg.seq[idx].work : 0;
+    if (f === "seqRest") return cfg.seq[idx] ? cfg.seq[idx].rest : 0;
+    return cfg[f] || 0;
+  }
+  /* Applique une durée (secondes) saisie ; final = validation (blur) avec minimums. */
+  function applyMsValue(f, v, idx, final) {
+    v = Math.max(0, Math.min(180 * 60 + 59, Math.round(v)));
+    if (f === "blockSec" || f === "duration" || f === "cap") {
+      if (final) v = Math.max(5, v);
+      else if (v < 1) return;
+      if (f === "blockSec") {
+        var ratio = cfg.blockSec ? cfg.workSec / cfg.blockSec : 1;
+        cfg.blockSec = Math.max(5, v);
+        if (!cfg.restRemainder) {
+          cfg.workSec = Math.max(0, Math.min(cfg.blockSec, Math.round(ratio * cfg.blockSec)));
+          cfg.restSec = cfg.blockSec - cfg.workSec;
+        } else {
+          cfg.workSec = Math.min(cfg.workSec, cfg.blockSec);
+          cfg.restSec = cfg.blockSec - cfg.workSec;
+        }
+      } else cfg[f] = Math.max(5, v);
+      return;
+    }
+    if (f === "workSec") { cfg.workSec = Math.max(0, Math.min(cfg.blockSec, v)); cfg.restSec = cfg.blockSec - cfg.workSec; return; }
+    if (f === "restSec") { cfg.restSec = Math.max(0, Math.min(cfg.blockSec, v)); cfg.workSec = cfg.blockSec - cfg.restSec; return; }
+    if (f === "work") { cfg.work = final ? Math.max(5, v) : v; return; }
+    if (f === "rest" || f === "setRest") { cfg[f] = v; return; }
+    if (f === "seqWork" || f === "seqRest") {
+      var s = cfg.seq[idx];
+      if (!s) return;
+      if (f === "seqWork") s.work = v; else s.rest = v;
+      if (final && s.work + s.rest < 5) { if (f === "seqWork") s.work = 5 - s.rest; else s.rest = 5 - s.work; }
+      s.dur = s.work + s.rest;
+    }
+  }
+  function setMsDisplay(wrap, sec, skip) {
+    if (!wrap) return;
+    sec = Math.max(0, Math.round(sec));
+    var mi = wrap.querySelector('[data-ms="min"]'), si = wrap.querySelector('[data-ms="sec"]');
+    if (mi && mi !== skip) mi.value = String(Math.floor(sec / 60));
+    if (si && si !== skip) si.value = pad(sec % 60);
+  }
+  function syncMsWidgets(skip) {
+    if (!root || !cfg) return;
+    var wraps = root.querySelectorAll(".tm-ms");
+    for (var i = 0; i < wraps.length; i++) {
+      var w = wraps[i];
+      if (skip && w === skip) continue;
+      var f = w.getAttribute("data-ms-wrap");
+      var idx = w.hasAttribute("data-idx") ? Number(w.getAttribute("data-idx")) : -1;
+      setMsDisplay(w, msFieldValue(f, idx));
+    }
+  }
+  function setLive(name, html, text) {
+    var els = root.querySelectorAll('[data-live="' + name + '"]');
+    for (var i = 0; i < els.length; i++) { if (html != null) els[i].innerHTML = html; else els[i].textContent = text; }
+  }
+  /* Met à jour totaux / libellés sans reconstruire les champs (le focus reste dans min ou sec). */
+  function refreshLive() {
+    if (!root || !cfg || view !== "config") return;
+    var c = cfg;
+    setLive("total", null, fmt(totalOf(c)));
+    var cta = "";
+    if (c.kind === "emom" && c.emomMode !== "seq") {
+      var nb = c.blocks.length * c.cycles;
+      setLive("formula", c.blocks.length + " bloc" + (c.blocks.length > 1 ? "s" : "") + " × " + c.cycles + " cycle" + (c.cycles > 1 ? "s" : "") + " = <strong>" + nb + " blocs</strong> · " + fmt(c.blockSec) + "/bloc");
+      setLive("share", null, "Travail + Récup = " + fmt(c.blockSec));
+      cta = "Lancer " + (c.blockSec === 60 ? "l’EMOM" : c.blockSec % 60 === 0 ? "l’E" + (c.blockSec / 60) + "MOM" : "les blocs") + " (" + fmt(totalOf(c)) + ")";
+      var pills = c.restRemainder ? '<em class="w">Bloc ' + fmt(c.blockSec) + "</em>" : '<em class="w">' + fmtShort(c.workSec) + '</em><em class="r">' + fmtShort(c.restSec) + "</em>";
+      var wrs = root.querySelectorAll(".tm-brow .tm-wr");
+      for (var k = 0; k < wrs.length; k++) wrs[k].innerHTML = pills;
+    } else if (c.kind === "emom") {
+      var cyc = cycleOf(c);
+      setLive("seqhead", null, c.seq.length + " bloc" + (c.seq.length > 1 ? "s" : "") + " · 1 cycle = " + fmt(cyc));
+      setLive("formula", c.seq.length + " blocs × " + c.seqCycles + " cycle" + (c.seqCycles > 1 ? "s" : "") + " · <strong>" + fmt(cyc) + " / cycle</strong>");
+      if (editIdx >= 0 && c.seq[editIdx]) setLive("seqdur", "Durée du bloc " + (editIdx + 1) + " = Travail + Récup = <strong>" + fmt(c.seq[editIdx].work + c.seq[editIdx].rest) + "</strong>");
+      cta = "Lancer la séquence (" + fmt(totalOf(c)) + ")";
+    } else if (c.kind === "amrap") cta = "Lancer l’AMRAP (" + fmt(c.duration) + ")";
+    else if (c.kind === "intervals") cta = "Lancer les intervalles (" + fmt(totalOf(c)) + ")";
+    else cta = "Lancer le chrono" + (c.capOn ? " (cap " + fmt(c.cap) + ")" : "");
+    var ctaEl = root.querySelector('[data-live="cta"]');
+    if (ctaEl) ctaEl.innerHTML = ICONS.play + " " + cta;
+  }
+  function commitMs(inp, final) {
+    var wrap = msWrapOf(inp);
+    if (!wrap || !cfg) return;
+    var f = wrap.getAttribute("data-ms-wrap");
+    var idx = wrap.hasAttribute("data-idx") ? Number(wrap.getAttribute("data-idx")) : -1;
+    var mi = wrap.querySelector('[data-ms="min"]'), si = wrap.querySelector('[data-ms="sec"]');
+    var m = msNum(mi.value), s = msNum(si.value);
+    if (final) {
+      // normalise : 75 sec → +1 min 15 s ; minutes plafonnées à 180
+      m += Math.floor(s / 60); s = s % 60;
+      if (m > 180) { m = 180; s = 59; }
+    }
+    applyMsValue(f, m * 60 + s, idx, final);
+    if (final) setMsDisplay(wrap, msFieldValue(f, idx));
+    else {
+      // garde la valeur tapée dans le champ actif ; réaligne l'autre champ si la valeur a été bornée
+      var stored = msFieldValue(f, idx);
+      if (stored !== m * 60 + s) setMsDisplay(wrap, stored, inp);
+    }
+    syncMsWidgets(wrap);
+    refreshLive();
+  }
+  function commitFocusedMs() {
+    var a = document.activeElement;
+    if (a && root && root.contains(a) && a.hasAttribute && a.hasAttribute("data-ms")) commitMs(a, true);
+  }
+  function onMsInput(ev) {
+    var inp = ev.target;
+    if (!inp || !inp.hasAttribute || !inp.hasAttribute("data-ms")) return;
+    var d = msDigits(inp.value);
+    if (inp.value !== d) inp.value = d;
+    commitMs(inp, false);
+  }
+  function onMsFocusIn(ev) {
+    var inp = ev.target;
+    if (!inp || !inp.hasAttribute || !inp.hasAttribute("data-ms")) return;
+    // sélectionne tout : la frappe remplace la valeur (différé + après le relâchement du doigt / clic qui replace le curseur)
+    var doSelect = function () { if (document.activeElement === inp) { try { inp.select(); } catch (e) {} } };
+    setTimeout(doSelect, 0);
+    setTimeout(doSelect, 60);
+    msPendingSelect = inp;
+  }
+  var msPendingSelect = null;
+  function onMsPointerUp(ev) {
+    var inp = ev.target;
+    if (!msPendingSelect || inp !== msPendingSelect) return;
+    msPendingSelect = null;
+    if (ev.cancelable && ev.type === "mouseup") ev.preventDefault();
+    try { inp.select(); } catch (e) {}
+    setTimeout(function () { if (document.activeElement === inp) { try { inp.select(); } catch (x) {} } }, 0);
+  }
+  function onMsFocusOut(ev) {
+    var inp = ev.target;
+    if (!inp || !inp.hasAttribute || !inp.hasAttribute("data-ms")) return;
+    commitMs(inp, true);
+  }
+
   function onChange(ev) {
     var inp = ev.target;
     if (!inp || !inp.getAttribute) return;
