@@ -15,7 +15,7 @@
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
   <link rel="manifest" href="manifest.webmanifest">
   <title>VFC Botty</title>
-  <!-- PWA v1.4.24 -->
+  <!-- PWA v1.4.25 -->
   <style>
     :root {
       color-scheme: dark;
@@ -1100,7 +1100,43 @@ body.ne-locked #pwaToast { top: calc(10px + env(safe-area-inset-top)); bottom: a
 .ne-tplfoot { padding-top: 6px; }
 .ne-tplfoot .ne-cta { padding: 11px 16px; font-size: 15px; margin: 3px auto; }
 .ne-tplfoot .ne-cap { font-size: 11px; margin-top: 4px; }
-/* ===== fin v1.4.21 ===== */
+
+/* v1.4.25 — repas types par repas et ajout rapide */
+.ne-tplcard { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto; column-gap: 10px; row-gap: 3px; padding: 12px 2px; align-items: start; }
+.ne-tplcard > .ne-row-name { grid-column: 1; grid-row: 1; font-size: 15px; line-height: 1.3; overflow-wrap: anywhere; }
+.ne-tplcard > .ne-meal-kcal { grid-column: 2; grid-row: 1; font-size: 14px; line-height: 1.4; }
+.ne-tplcard > .ne-row-sub { grid-column: 1 / -1; grid-row: 2; margin: 0; line-height: 1.4; }
+.ne-tplcard-actions { grid-column: 1; grid-row: 3; display: flex; align-items: center; gap: 9px; min-width: 0; margin-top: 5px; }
+.ne-tplcard-actions .ne-row-slots { margin: 0; font-size: 12px; color: var(--text-2); font-weight: 600; line-height: 1.3; }
+.ne-tplcard > .ne-plus { grid-column: 2; grid-row: 3; justify-self: end; align-self: center; margin-top: 5px; }
+.ne-tpl-toggles { display: inline-flex; align-items: center; gap: 7px; flex: none; }
+.ne-tpl-toggles .ne-star { width: 32px; height: 32px; position: relative; }
+.ne-bolt.on { background: rgba(37,99,235,.14) !important; border-color: rgba(37,99,235,.55) !important; color: #2563EB !important; }
+html[data-theme="dark"] .ne-bolt.on { background: rgba(96,165,250,.20) !important; border-color: rgba(96,165,250,.65) !important; color: #93C5FD !important; }
+.ne-quick-pill { display: inline-flex; align-items: center; gap: 7px; min-height: 40px; text-align: left; line-height: 1.3; font-size: 14px; }
+.ne-quick-pill svg { flex: none; }
+.ne-quick-pill span { min-width: 0; overflow-wrap: anywhere; }
+.ne-other-tpl { margin: 12px 0 4px; border: 1px solid var(--border); border-radius: 12px; background: var(--bg-elev-2); }
+.ne-other-tpl > summary { display: flex; justify-content: space-between; align-items: center; min-height: 44px; padding: 0 12px; box-sizing: border-box; cursor: pointer; list-style: none; font-size: 13.5px; font-weight: 650; color: var(--text-2); }
+.ne-other-tpl > summary::-webkit-details-marker { display: none; }
+.ne-other-tpl > summary small { color: var(--text-3); font-weight: 500; }
+.ne-other-tpl .ne-chevron { font-size: 20px; line-height: 1; transition: transform .15s; display: inline-block; }
+.ne-other-tpl[open] .ne-chevron { transform: rotate(90deg); }
+.ne-other-list { padding: 0 12px; }
+.ne-other-list > :last-child { border-bottom: 0; }
+.ne-editor-quick { display: flex; align-items: center; gap: 11px; margin-top: 12px; padding: 10px 12px; border-radius: 12px; background: var(--bg-elev-2); }
+.ne-editor-quick > div:last-child { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ne-editor-quick b { font-size: 13.5px; }
+.ne-editor-quick span { font-size: 12px; color: var(--text-2); line-height: 1.35; }
+.ne-sync { margin: 10px 0; padding: 10px 12px; border-radius: 12px; background: rgba(245,158,11,.13); color: var(--text); font-size: 13px; line-height: 1.4; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.ne-sync button { border: 0; background: transparent; color: #2563EB; font-weight: 700; font-size: 13px; padding: 6px 0; flex: none; cursor: pointer; }
+html[data-theme="dark"] .ne-sync button { color: #93C5FD; }
+.ne-quick-pill { box-sizing: border-box; align-self: stretch; width: 100%; padding: 9px 12px; gap: 6px; }
+.ne-quick-pill .ne-quick-name { flex: 1; }
+.ne-quick-pill .ne-quick-kcal { flex: none; white-space: nowrap; font-size: 13px; }
+.ne-legend { display: inline-flex; align-items: center; gap: 3px; }
+.ne-quick-sub { min-height: 30px; }
+.ne-quick-pill { justify-content: center; font-size: 13.5px; padding-left: 10px; padding-right: 10px; } .ne-quick-pill .ne-quick-name { flex: 0 1 auto; }/* ===== fin v1.4.21 ===== */
 
 </style>
 </head>
@@ -4080,6 +4116,6 @@ body.ne-locked #pwaToast { top: calc(10px + env(safe-area-inset-top)); bottom: a
   })();
   </script>
   <script src="timers.js?v=1.4.18"></script>
-  <script src="nutrition-entry.js?v=1.4.24"></script>
+  <script src="nutrition-entry.js?v=1.4.25"></script>
 </body>
 </html>

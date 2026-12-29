@@ -1178,3 +1178,74 @@
   });
   window.VFCTimers = { open: openHub, buildPhases: buildPhases, totalOf: totalOf, parseMMSS: parseMMSS };
 })();
+
+/* v1.4.25 — mise à jour automatique de la PWA, sans effacer les données locales */
+(function () {
+  "use strict";
+  var checking = false, lastCheck = 0, pending = null;
+  function parse(v) { return String(v || "").split(".").map(function (n) { return Number(n) || 0; }); }
+  function newer(a, b) {
+    var x = parse(a), y = parse(b);
+    for (var i = 0; i < Math.max(x.length, y.length); i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); }
+    return false;
+  }
+  function current() {
+    var scripts = document.querySelectorAll('script[src*="nutrition-entry.js"]');
+    for (var i = 0; i < scripts.length; i++) {
+      var m = scripts[i].getAttribute("src").match(/[?&]v=([0-9.]+)/);
+      if (m) return m[1];
+    }
+    return "";
+  }
+  function busy() {
+    if (document.querySelector('#neSheetBack, .sheet-back:not([hidden])')) return true;
+    var a = document.activeElement;
+    return !!(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName));
+  }
+  async function apply() {
+    if (!pending || busy() || document.visibilityState === "hidden") return;
+    var v = pending;
+    try {
+      var key = "vfc_botty_update_attempt";
+      var prev = JSON.parse(sessionStorage.getItem(key) || "null");
+      if (prev && prev.version === v && Date.now() - prev.at < 60000) return;
+      sessionStorage.setItem(key, JSON.stringify({ version: v, at: Date.now() }));
+    } catch (e) {}
+    pending = null;
+    var url = new URL(location.href);
+    var directory = new URL("./", url);
+    var requests = [directory.href];
+    if (url.pathname !== directory.pathname) { var plain = new URL(url.href); plain.search = ""; plain.hash = ""; requests.push(plain.href); }
+    try {
+      await Promise.all(requests.map(function (u) { return fetch(u, { cache: "reload" }); }).concat([
+        fetch(new URL("nutrition-entry.js?v=" + encodeURIComponent(v), directory).href, { cache: "reload" })
+      ]));
+    } catch (e) { pending = v; return; }
+    if (busy()) { pending = v; try { sessionStorage.removeItem("vfc_botty_update_attempt"); } catch (e) {} return; }
+    url.searchParams.set("pwa", v);
+    location.replace(url.href);
+  }
+  async function check(force) {
+    if (document.visibilityState === "hidden") return;
+    if (pending) { apply(); return; }
+    if (checking || (!force && Date.now() - lastCheck < 5000)) return;
+    checking = true; lastCheck = Date.now();
+    try {
+      var res = await fetch("./index.html?update=" + Date.now(), { cache: "no-store" });
+      if (!res.ok) return;
+      var html = await res.text();
+      var m = html.match(/<!-- PWA v([0-9.]+) -->/);
+      var cur = current();
+      if (m && cur && newer(m[1], cur)) { pending = m[1]; await apply(); }
+    } catch (e) {} finally { checking = false; }
+  }
+  function start() {
+    setTimeout(function () { check(true); }, 300);
+    setInterval(function () { if (pending) apply(); }, 2000);
+    setInterval(function () { check(false); }, 120000);
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start); else start();
+  window.addEventListener("pageshow", function () { check(false); });
+  window.addEventListener("online", function () { check(true); });
+  document.addEventListener("visibilitychange", function () { if (document.visibilityState !== "hidden") check(false); });
+})();

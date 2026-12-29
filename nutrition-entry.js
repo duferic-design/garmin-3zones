@@ -1,4 +1,5 @@
-/* ===== v1.4.24 — Catalogue, favoris et repas types synchronisés immédiatement avec VFC Botty, avec reprise hors connexion =====
+/* ===== v1.4.25 — Repas types filtrés par repas et ajout rapide ⚡ synchronisé =====
+===== v1.4.24 — Catalogue, favoris et repas types synchronisés immédiatement avec VFC Botty, avec reprise hors connexion =====
 ===== v1.4.21 — Module nutrition : feuille iOS commune (modale, crans moyen/plein écran, poignée, fond bloqué),
    onglets Favoris / Repas types / IA, recherche unifiée, repas types éditables (favoris multi-créneaux), poids IA conservé
 ===== v1.4.20 — Estimation IA asynchrone via Garmin Botty (202 → pending → done)
@@ -64,6 +65,7 @@
     if (extra.templatesUpdatedAt) base.templatesUpdatedAt = extra.templatesUpdatedAt;
     if (extra.updatedAt) base.updatedAt = extra.updatedAt;
     if (extra.authority) base.authority = extra.authority;
+    if (extra.quickMeal) base.quickMeal = clone(extra.quickMeal);
     return base;
   }
   /* ---------------- catalogue serveur : conversion, fusion et reprise ---------------- */
@@ -76,6 +78,36 @@
   var catBase = null, catPending = false, catChain = Promise.resolve(), catQueued = null, catRetry = null, catRevision = 0;
   var catBaseKnown = false;
   var remoteAuthoritySeen = null;
+  var LS_CAT_MIGRATION = "vfc_botty_nutrition_catalog_migration_v1425";
+  var catMigrated = false, catSyncError = "", preMigrationCatalog = null;
+  try { catMigrated = localStorage.getItem(LS_CAT_MIGRATION) === "1"; } catch (e) {}
+
+  function quickMap(q) {
+    var out = {};
+    SLOTS.forEach(function (sl) {
+      var api = SLOT_TO_API[sl.key];
+      var id = q && (q[api] || q[sl.key]);
+      out[api] = id ? String(id) : null;
+    });
+    return out;
+  }
+  function pinnedTo(t, slot) {
+    return !!t && (t.slots || []).some(function (k) { return aliasSlot(k) === slot; });
+  }
+  function cleanQuick(c) {
+    var q = quickMap(c.quickMeal);
+    SLOTS.forEach(function (sl) {
+      var api = SLOT_TO_API[sl.key];
+      if (q[api] && !(c.templates || []).some(function (t) { return t.id === q[api] && pinnedTo(t, sl.key); })) q[api] = null;
+    });
+    return q;
+  }
+  function quickTemplate(slot) {
+    if (!catalog || !catMigrated) return null;
+    var id = quickMap(catalog.quickMeal)[SLOT_TO_API[slot]];
+    if (!id) return null;
+    return (catalog.templates || []).filter(function (t) { return t.id === id && pinnedTo(t, slot); })[0] || null;
+  }
 
   function stable(v) {
     if (Array.isArray(v)) return "[" + v.map(stable).join(",") + "]";
@@ -126,6 +158,7 @@
       mealFavorites: clone(c.mealFavorites || {}),
       templates: clone(ts),
       authority: c.authority || null,
+      quickMeal: quickMap(c.quickMeal),
       presets: clone(c.presets || {}),
       deletedTemplates: clone(c.deletedTemplates || [])
     };
@@ -140,10 +173,11 @@
       });
     });
     if (body.foods.length) {
-      body.foods[0].aliases.push(META_CAT + JSON.stringify({ version: 1, templates: c.templates || [], presets: c.presets || {}, deletedTemplates: c.deletedTemplates || [], authority: c.authority || undefined }));
+      body.foods[0].aliases.push(META_CAT + JSON.stringify({ version: 1, templates: c.templates || [], presets: c.presets || {}, deletedTemplates: c.deletedTemplates || [], authority: c.authority || undefined, quickMeal: cleanQuick(c) }));
     }
     // Si une future version du serveur accepte ces champs, elle reçoit aussi la forme directe.
     body.templates = clone(c.templates || []);
+    body.quickMeal = cleanQuick(c);
     body.templatesMigrated = true;
     return body;
   }
@@ -177,6 +211,9 @@
       out.mealFavorites[s.key] = a.concat(b.filter(function (x) { return a.indexOf(x) < 0; }));
       out.favoriteMeals[s.key] = clone((Array.isArray(fm[api]) ? fm[api] : []).concat(api !== s.key && Array.isArray(fm[s.key]) ? fm[s.key] : []));
     });
+    if (meta && meta.quickMeal) out.quickMeal = quickMap(meta.quickMeal);
+    else if (rc.quickMeal) out.quickMeal = quickMap(rc.quickMeal);
+    else out.quickMeal = quickMap(null);
     if (meta) {
       if (meta.authority) out.authority = String(meta.authority);
       out.templates = clone(meta.templates || []);
@@ -253,6 +290,13 @@
         if (chosen) out.presets[k] = clone(chosen);
       });
     });
+    var bq = quickMap(base.quickMeal), lq = quickMap(local.quickMeal), rq = quickMap(remote.quickMeal);
+    out.quickMeal = {};
+    SLOTS.forEach(function (sl) {
+      var k = SLOT_TO_API[sl.key];
+      if (hasBase) out.quickMeal[k] = lq[k] === bq[k] ? rq[k] : (rq[k] === bq[k] || preferLocal ? lq[k] : rq[k]);
+      else out.quickMeal[k] = preferLocal && lq[k] ? lq[k] : rq[k];
+    });
     return out;
   }
   function applyCatalogState(st) {
@@ -262,6 +306,7 @@
     catalog.templatesMigrated = true;
     catalog.presets = clone(st.presets || {});
     catalog.deletedTemplates = clone(st.deletedTemplates || []);
+    catalog.quickMeal = quickMap(st.quickMeal);
     if (st.authority) catalog.authority = st.authority;
     else if (remoteAuthoritySeen) catalog.authority = remoteAuthoritySeen;
     ensureFavMaps(catalog);
@@ -277,7 +322,7 @@
     catRetry = setTimeout(function () {
       catRetry = null;
       if (catalog && token()) refreshCatalog();
-      else if (catPending) scheduleCatalogRetry();
+      else if (catalog && (!catMigrated || catPending)) scheduleCatalogRetry();
     }, 15000);
   }
   function catalogRequest(method, body) {
@@ -293,48 +338,76 @@
       return r.json();
     }).finally(function () { if (timer) clearTimeout(timer); });
   }
-  async function syncCatalogOnce(forceWrite) {
-    if (!catalog || coachMode() || !token()) return false;
+  function catalogSyncMessage() {
+    if (coachMode() || !catalog) return "";
+    if (!token()) return "Pour afficher tes favoris et repas types du serveur, ajoute ton jeton API dans les réglages (⚙).";
+    if (catSyncError) return catMigrated
+      ? "Synchronisation indisponible. Tes favoris seront resynchronisés automatiquement."
+      : "Impossible de lire tes favoris sur le serveur. Nouvelle tentative automatique…";
+    if (!catMigrated) return "Chargement de tes favoris depuis le serveur…";
+    return "";
+  }
+  function catalogSyncNotice() {
+    var msg = catalogSyncMessage();
+    if (!msg) return "";
+    return '<div class="ne-sync" role="status"><span>' + esc(msg) + '</span>' +
+      (token() && catSyncError ? '<button type="button" data-ne-catsync>Réessayer</button>' : '') + '</div>';
+  }
+  function refreshCatalogViews() {
     try {
+      rerender();
+      enhance();
+      if (sheet && sheet.kind === "add" && sheet.view === "main" && !sheet.q) renderAdd();
+    } catch (e) {}
+  }
+
+  async function syncCatalogOnce(forceWrite) {
+    if (!catalog || coachMode()) return false;
+    if (!token()) { scheduleCatalogRetry(); return false; }
+    try {
+      var startRev = catRevision;
       var remote = decodeCatalog(await catalogRequest("GET"));
       var local = catalogState(catalog);
-      var localEmpty = !local.foods.length && !local.templates.length;
       var merged;
-      var legacyChanged = !!catalog.legacyCatalogChanges;
-      var authorityAdopted = false;
+      var adopting = !catMigrated;
       var remoteAuthority = remote.authority || null;
       if (remoteAuthority) remoteAuthoritySeen = remoteAuthority;
       var seenAuthority = null;
       try { seenAuthority = localStorage.getItem(LS_CAT_AUTHORITY); } catch (e) {}
-      if (remote.blank) merged = local;
-      else if (remoteAuthority && remoteAuthority !== seenAuthority) {
-        // Restauration serveur : le serveur fait foi pour les favoris et les repas types.
-        // Les aliments présents seulement sur cet appareil sont conservés, sans reprendre ses favoris périmés.
+      if (remoteAuthority && remoteAuthority !== seenAuthority) adopting = true;
+
+      if (adopting) {
+        if (remote.blank) throw new Error("catalogue serveur vide");
+        // La première lecture de cette version reprend exactement le serveur, sans rien lui envoyer.
+        try {
+          if (!catMigrated) localStorage.setItem("vfc_botty_nutrition_catalog_backup_v1425", JSON.stringify(catalogState(catalog)));
+        } catch (e) {}
         merged = catalogState(remote);
-        var remoteIds = dictOf(remote.foods);
-        (local.foods || []).forEach(function (f) { if (f && f.id && !remoteIds[f.id]) merged.foods.push(clone(f)); });
-        authorityAdopted = true;
+      } else if (!forceWrite && !catPending && startRev === catRevision) {
+        // Une actualisation sans modification locale prend toujours la version du serveur.
+        merged = remote.blank ? local : catalogState(remote);
+      } else {
+        merged = remote.blank ? local : mergeState3(catBaseKnown ? catBase : remote, local, remote, true, true);
       }
-      else if (localEmpty) merged = catalogState(remote);
-      else {
-        if (!catBaseKnown) {
-          if (seedCatalog && !legacyChanged) merged = mergeState3(catalogState(seedCatalog), local, remote, true, false);
-          else merged = mergeState3(null, local, remote, false, legacyChanged && catPending);
-        } else merged = mergeState3(catBase, local, remote, true, catPending || forceWrite);
-      }
-      if (!merged.foods.length && remote.foods.length) merged.foods = clone(remote.foods);
       if (!merged.authority && remoteAuthority) merged.authority = remoteAuthority;
-      if (!merged.authority && local.authority) merged.authority = local.authority;
+      merged.quickMeal = cleanQuick(merged);
 
-      // Safety: an empty list caused by missing data must not erase existing data.
-      var needsWrite = forceWrite || catPending || remote.blank || !sameCat(encodeCatalog(merged), encodeCatalog(remote));
       var beforeLocal = stable(local);
-      applyCatalogState(merged);
+      var beforeNotice = catalogSyncMessage();
+      var beforeMigrated = catMigrated;
+      var needsWrite = !adopting && (forceWrite || catPending);
       delete catalog.legacyCatalogChanges;
-      saveLocalCatalog();
+      applyCatalogState(merged);
+      catSyncError = "";
 
-      if (authorityAdopted) needsWrite = !sameCat(encodeCatalog(merged), encodeCatalog(remote));
-      if (needsWrite && merged.foods.length) {
+      if (adopting) {
+        catMigrated = true;
+        preMigrationCatalog = null;
+        rememberBase(remote);
+        setCatPending(false);
+        storeCat(LS_CAT_MIGRATION, "1");
+        if (remoteAuthority) storeCat(LS_CAT_AUTHORITY, remoteAuthority);
+      } else if (needsWrite && merged.foods.length) {
         var sent = clone(merged);
         var rev = catRevision;
         setCatPending(true);
@@ -353,21 +426,17 @@
         rememberBase(remote.blank ? merged : remote);
         setCatPending(false);
       }
-      if (authorityAdopted && remoteAuthority) { try { localStorage.setItem(LS_CAT_AUTHORITY, remoteAuthority); } catch (e) {} }
-      if (!sameCat(beforeLocal, stable(catalogState(catalog)))) {
-        try {
-          if (sheet && sheet.kind === "add" && sheet.view === "main" && !sheet.q) renderAdd();
-          else rerender();
-        } catch (e) {}
-      }
+      if (beforeMigrated !== catMigrated || beforeNotice !== catalogSyncMessage() || !sameCat(beforeLocal, stable(catalogState(catalog)))) refreshCatalogViews();
       return true;
     } catch (e) {
-      setCatPending(true);
+      var previousNotice = catalogSyncMessage();
+      catSyncError = String(e && e.message || e || "erreur");
       scheduleCatalogRetry();
+      if (previousNotice !== catalogSyncMessage()) refreshCatalogViews();
       return false;
     }
   }
-  function enqueueCatalog(forceWrite) {
+    function enqueueCatalog(forceWrite) {
     // Une seule synchronisation en attente suffit : elle enverra l'état le plus récent.
     if (catQueued) { catQueued.force = catQueued.force || !!forceWrite; return catQueued.promise; }
     var job = { force: !!forceWrite, promise: null };
@@ -385,6 +454,16 @@
     return enqueueCatalog(false);
   }
   function persistCatalog() {
+    if (!catMigrated) {
+      if (preMigrationCatalog) applyCatalogState(preMigrationCatalog);
+      setTimeout(function () {
+        toast(token() ? "Modification non enregistrée : attends la synchronisation avec le serveur." : "Modification non enregistrée : connecte-toi à VFC Botty (⚙).", 4500);
+        refreshCatalogViews();
+      }, 0);
+      if (token()) refreshCatalog();
+      return;
+    }
+    catalog.quickMeal = cleanQuick(catalog);
     catalog.updatedAt = new Date().toISOString();
     var currentIds = {};
     (catalog.templates || []).forEach(function (t) { currentIds[t.id] = true; });
@@ -401,7 +480,7 @@
   }
   function initCatalog() {
     if (catalogReady) return catalogReady;
-    catalogReady = fetch("./nutrition-catalog.json?v=1.4.24", { cache: "no-cache" }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; })
+    catalogReady = fetch("./nutrition-catalog.json?v=1.4.25", { cache: "no-cache" }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; })
       .then(function (seed) {
         var local = loadLocalCatalog();
         seedCatalog = seed ? clone(seed) : null;
@@ -415,6 +494,7 @@
         catalog = ensureFavMaps(seed ? clone(seed) : { foods: [], presets: {} });
         if (local && !localEmpty) mergeCatalog(catalog, local);
         migrateTemplates();
+        if (!catMigrated) preMigrationCatalog = catalogState(catalog);
         var savedBase = readCat(LS_CAT_BASE);
         if (savedBase && local && !localEmpty) { catBase = savedBase; catBaseKnown = true; }
         catPending = !!readCat(LS_CAT_PENDING);
@@ -423,7 +503,7 @@
           catalog.legacyCatalogChanges = true;
           setCatPending(true);
         }
-        if (!token() || coachMode()) return catalog;
+        if (!token() || coachMode()) { if (!coachMode()) scheduleCatalogRetry(); return catalog; }
         return enqueueCatalog(false).then(function () { return catalog; });
       });
     return catalogReady;
@@ -736,11 +816,12 @@
     return t;
   }
 
-  function openTemplate(id) {
+  function openTemplate(id, slot) {
+    if (slot && !sheet) sheet = { kind: "add", view: "main", slot: slot, tab: "types", q: "", results: null, searching: false, ai: { text: "", result: null, busy: false, error: "" }, custom: null, date: currentDate() };
     var t = templateById(id);
     if (!t || !sheet) return;
     sheet.view = "template";
-    sheet.tpl = { id: t.id, isNew: false, name: t.name, slots: (t.slots || []).map(aliasSlot), items: (t.items || []).map(draftFromLogged), confirmDelete: false, tool: "search", dirty: false };
+    sheet.tpl = { id: t.id, isNew: false, name: t.name, slots: (t.slots || []).map(aliasSlot), items: (t.items || []).map(draftFromLogged), confirmDelete: false, tool: "search", dirty: false, quick: quickMap(catalog.quickMeal)[SLOT_TO_API[sheet.slot]] === t.id, quickChanged: false };
     sheet.q = ""; sheet.results = null; sheet.barcodeResult = null; sheet.searchError = "";
     sheet.ai = { text: "", result: null, busy: false, error: "" };
     renderAdd();
@@ -756,6 +837,7 @@
   }
   function leaveTemplateView() {
     if (!sheet) return;
+    if (sheet.tpl && sheet.tpl.fromNutrition) { closeSheet(); return; }
     stopAiPoll();
     sheet.view = "main";
     sheet.tpl = null;
@@ -820,6 +902,8 @@
       '<div class="ne-body ne-tplbody">';
     html += '<label class="ne-tplname"><span>Nom</span><input type="text" id="neTplName" value="' + esc(tp.name) + '" placeholder="Ex. Galettes de riz · Compote" autocomplete="off"></label>';
     html += '<div class="ne-sec"><span>Favori pour</span><small>plusieurs créneaux possibles</small></div>' + slotChipsHtml();
+    html += '<div class="ne-editor-quick">' + templateToggles(tp.slots.map(aliasSlot).indexOf(sheet.slot) >= 0, !!tp.quick, sheet.slot, 'data-ne-editorfav', 'data-ne-editorquick', tp.name || "ce repas") +
+      '<div><b>' + esc(s.label) + '</b><span>' + (tp.quick ? 'Ajout rapide activé' : 'Favori et ajout rapide') + ' · « Enregistrer le modèle » pour valider</span></div></div>';
     html += '<div class="ne-sec"><span>Aliments</span><small>glisse vers la gauche pour retirer</small></div>';
     html += '<div class="ne-tlist" id="neTplList">' + (tp.items.length ? tp.items.map(tplItemHtml).join("") : '<div class="ne-empty">Aucun aliment. Ajoute-en avec la recherche ou l’IA ci-dessous.</div>') + "</div>";
     html += '<div class="ne-ttotal" id="neTplTotal">' + tplTotalsHtml() + "</div>";
@@ -869,6 +953,14 @@
       tp.id = t.id;
     }
     t.name = name; t.items = items; t.slots = tp.slots.slice();
+    catalog.quickMeal = quickMap(catalog.quickMeal);
+    if (tp.quickChanged) {
+      var qapi = SLOT_TO_API[sheet.slot];
+      if (tp.quick && pinnedTo(t, sheet.slot)) catalog.quickMeal[qapi] = t.id;
+      else if (!tp.quick && catalog.quickMeal[qapi] === t.id) catalog.quickMeal[qapi] = null;
+    }
+    if (!catMigrated) { persistCatalog(); leaveTemplateView(); return; }
+    tp.quickChanged = false;
     tp.isNew = false; sheet.view = "template"; tp.dirty = false;
     syncFavoriteMealsFromTemplates(true);
     syncPresetsFromTemplates();
@@ -931,6 +1023,9 @@
       ? '<svg width="' + size + '" height="' + size + '" viewBox="0 0 24 24" aria-hidden="true"><path d="' + STAR_PATH + '" fill="#FFD60A" stroke="#EAB308" stroke-width="1.2" stroke-linejoin="round"/></svg>'
       : '<svg width="' + size + '" height="' + size + '" viewBox="0 0 24 24" aria-hidden="true"><path d="' + STAR_PATH + '" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>';
   }
+  function boltSvg(on, size) {
+    return '<svg width="' + size + '" height="' + size + '" viewBox="0 0 24 24" aria-hidden="true"><path d="M13.5 2 5 13.5h6L10 22l9-12h-6.2L13.5 2Z" fill="' + (on ? "currentColor" : "none") + '" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>';
+  }
   var BARCODE_SVG = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7V5a1 1 0 0 1 1-1h2M17 4h2a1 1 0 0 1 1 1v2M20 17v2a1 1 0 0 1-1 1h-2M7 20H5a1 1 0 0 1-1-1v-2"/><path d="M7 8v8M10 8v8M12.5 8v8M15 8v8M17.5 8v8"/></svg>';
 
   /* ---------------- écran 1 : cartes repas ---------------- */
@@ -982,17 +1077,14 @@
         del.textContent = "×";
         row.appendChild(del);
       });
-      if (!items.length && (slot.key === "breakfast" || slot.key === "evening")) {
-        var pk = slot.key === "breakfast" ? "pti_dej" : "encas_soir";
-        var preset = catalog.presets[pk];
-        if (preset) {
-          var empty = card.querySelector(".faint");
-          var box = document.createElement("div");
-          box.className = "ne-quick";
-          box.innerHTML = '<button type="button" class="ne-quick-pill" data-ne-preset="' + pk + ":" + slot.key + '">⚡ ' + (slot.key === "breakfast" ? "Pti dej" : "Encas soir") + " habituel · " + frNum(preset.totals.calories, 0) + " kcal</button>" +
-            '<button type="button" class="ne-quick-sub" data-ne-customize="' + pk + ":" + slot.key + '">✎ Personnaliser · <u>Sans framboises ?</u> · ajuster avant d’enregistrer</button>';
-          if (empty && empty.textContent.indexOf("Aucun aliment") >= 0) empty.replaceWith(box); else card.appendChild(box);
-        }
+      var quick = !items.length ? quickTemplate(slot.key) : null;
+      if (quick) {
+        var empty = card.querySelector(".faint");
+        var box = document.createElement("div");
+        box.className = "ne-quick";
+        box.innerHTML = '<button type="button" class="ne-quick-pill" data-ne-preset="' + esc(quick.id) + '" data-ne-qslot="' + slot.key + '">' + boltSvg(true, 15) + '<span class="ne-quick-name">' + esc(quick.name) + ' · ' + frNum(totalsOf(quick.items || []).calories, 0) + ' kcal</span></button>' +
+          '<button type="button" class="ne-quick-sub" data-ne-customize="' + esc(quick.id) + '" data-ne-qslot="' + slot.key + '">✎ Personnaliser · ajuster avant d’enregistrer</button>';
+        if (empty && empty.textContent.indexOf("Aucun aliment") >= 0) empty.replaceWith(box); else card.appendChild(box);
       } else if (!items.length) {
         var emptyOther = card.querySelector(".faint");
         if (emptyOther && emptyOther.textContent.indexOf("Aucun aliment enregistré") >= 0) emptyOther.remove();
@@ -1050,7 +1142,7 @@
     if (!sheet) return;
     if (sheet.kind === "add") renderAdd();
     else if (sheet.kind === "weight") renderWeight();
-    else if (sheet.kind === "customize") renderCustomize();
+
     else if (sheet.kind === "scan") renderScan();
     else if (sheet.html) openBack(sheet.html, sheet.cls);
   }
@@ -1188,6 +1280,7 @@
   }
 
   function openAdd(slot, tab) {
+    if (catalog) refreshCatalog();
     sheet = { kind: "add", view: "main", slot: slot, tab: tab || "fav", q: "", results: null, searching: false, ai: { text: "", result: null, busy: false, error: "" }, custom: null, date: currentDate() };
     renderAdd();
   }
@@ -1356,20 +1449,30 @@
       var tabs = [["fav", "★ Favoris " + s.fav], ["types", "Repas types"], ["ia", "✨ IA"]];
       if (sheet.tab === "ext") sheet.tab = "fav";
       var html = '<div class="ne-top"><h3>Ajouter au ' + esc(s.add) + '</h3><button type="button" class="ne-x" data-ne-close aria-label="Fermer">×</button></div>' +
-        mealPills(sheet.slot) + '<div class="ne-cap center">Les favoris affichés suivent le repas sélectionné</div>' +
+        mealPills(sheet.slot) + '<div class="ne-cap center">' + (sheet.tab === "types" ? "Repas types et raccourcis du repas sélectionné" : "Les favoris affichés suivent le repas sélectionné") + '</div>' +
         '<div class="ne-search"><span class="ne-mag" aria-hidden="true">⌕</span><input type="search" id="neSearch" placeholder="Rechercher un aliment…" value="' + esc(sheet.q) + '" autocomplete="off" enterkeyhint="search">' +
         '<button type="button" class="ne-barcode" data-ne-barcode aria-label="Scanner un code-barres">' + BARCODE_SVG + "</button></div>";
       var q = norm(sheet.q);
       var searching = !!(q || sheet.barcodeResult);
       if (!searching) html += '<div class="ne-tabs" role="tablist">' + tabs.map(function (t) { return '<button type="button" role="tab" class="ne-tab' + (sheet.tab === t[0] ? " on" : "") + (t[0] === "ia" ? " ia" : "") + '" data-ne-tab="' + t[0] + '">' + esc(t[1]) + "</button>"; }).join("") + "</div>";
       html += '<div class="ne-body">';
+      html += catalogSyncNotice();
       if (searching) {
         html += unifiedResultsHtml(false);
       } else if (sheet.tab === "types") {
         var all = templates();
+        var current = all.filter(function (t) { return pinnedTo(t, sheet.slot); });
+        var unpinned = all.filter(function (t) {
+          return !(t.slots || []).some(function (k) { return SLOTS.some(function (sl) { return sl.key === aliasSlot(k); }); });
+        });
         html += '<button type="button" class="ne-newtpl" data-ne-newtpl>＋ Nouveau repas type</button>';
-        html += '<div class="ne-sec"><span>Repas types</span><small>touche un repas pour l’ouvrir</small></div>';
-        html += all.length ? all.map(function (t) { return templateCard(t); }).join("") : '<div class="ne-empty">Aucun repas type. Crée-en un avec « ＋ Nouveau repas type ».</div>';
+        html += '<div class="ne-sec"><span>Repas types · ' + esc(s.add) + '</span><small class="ne-legend">' + starSvg(false, 12) + ' favori ' + boltSvg(false, 12) + ' ajout rapide</small></div>';
+        html += current.length ? current.map(function (t) { return templateCard(t); }).join("") :
+          '<div class="ne-empty">Aucun repas type épinglé pour ' + esc(s.add) + '.</div>';
+        if (unpinned.length) {
+          html += '<details class="ne-other-tpl" data-ne-othertpl' + (sheet.otherTemplatesOpen ? ' open' : '') + '><summary><span>Autres repas types <small>(' + unpinned.length + ')</small></span><span class="ne-chevron" aria-hidden="true">›</span></summary>' +
+            '<div class="ne-other-list">' + unpinned.map(function (t) { return templateCard(t); }).join("") + '</div></details>';
+        }
         html += '<div class="ne-sec"><span>Tous tes aliments habituels</span><small>' + catalog.foods.length + " aliments</small></div>";
         html += catalog.foods.slice().sort(function (a, b) { return a.name.localeCompare(b.name, "fr"); }).map(function (f) { return foodRow(f, sheet.slot, { shortName: shortName(f) }); }).join("");
       } else if (sheet.tab === "ia") {
@@ -1391,19 +1494,55 @@
     else if (focusVal) f = document.querySelector('#neSheetBack [' + focusVal + '="' + focusAttr + '"]');
     if (f) { try { f.focus({ preventScroll: true }); } catch (e) { f.focus(); } try { if (selStart != null) f.setSelectionRange(selStart, selStart); } catch (e) {} }
   }
+  function templateToggles(isFav, isQuick, slot, starAttr, quickAttr, name) {
+    var label = slotOf(slot).label;
+    return '<div class="ne-tpl-toggles">' +
+      '<button type="button" class="ne-star sm' + (isFav ? ' on' : '') + '" ' + starAttr + ' aria-pressed="' + (isFav ? 'true' : 'false') + '" aria-label="' + esc((isFav ? 'Retirer des favoris : ' : 'Épingler aux favoris : ') + name + ' · ' + label) + '" title="Favori · ' + esc(label) + '">' + starSvg(isFav, 16) + '</button>' +
+      '<button type="button" class="ne-star ne-bolt sm' + (isQuick ? ' on' : '') + '" ' + quickAttr + ' aria-pressed="' + (isQuick ? 'true' : 'false') + '" aria-label="' + esc((isQuick ? 'Retirer l’ajout rapide : ' : 'Définir comme ajout rapide : ') + name + ' · ' + label) + '" title="Ajout rapide · ' + esc(label) + '">' + boltSvg(isQuick, 16) + '</button>' +
+      '</div>';
+  }
   function templateCard(t) {
     var items = t.items || [];
     var tot = totalsOf(items);
     var names = items.map(function (it) { return (it.qty ? it.qty + " " : "") + it.name; }).join(" · ");
     var slots = (t.slots || []).map(function (k) { return SLOT_CHIP[aliasSlot(k)] || k; });
-    return '<div class="ne-row ne-mealrow" data-ne-tplopen="' + esc(t.id) + '" role="button" tabindex="0"><span class="ne-star sm' + (slots.length ? " on" : "") + '" aria-hidden="true">' + starSvg(slots.length > 0, 16) + "</span>" +
-      '<div class="ne-row-main"><div class="ne-row-name">' + esc(t.name) + '</div><div class="ne-row-sub">' + esc(names) + "</div>" +
-      (slots.length ? '<div class="ne-row-slots">★ ' + esc(slots.join(" · ")) + "</div>" : "") + "</div>" +
+    var slot = sheet && sheet.slot ? sheet.slot : "lunch";
+    var fav = pinnedTo(t, slot);
+    var quick = quickMap(catalog.quickMeal)[SLOT_TO_API[slot]] === t.id && fav;
+    return '<div class="ne-row ne-mealrow ne-tplcard" data-ne-tplopen="' + esc(t.id) + '" role="button" tabindex="0">' +
+      '<div class="ne-row-name">' + esc(t.name) + '</div>' +
       '<b class="ne-meal-kcal">' + frNum(tot.calories, 0) + " kcal</b>" +
+      '<div class="ne-row-sub">' + esc(names) + '</div>' +
+      '<div class="ne-tplcard-actions">' +
+      templateToggles(fav, quick, slot, 'data-ne-tplfav="' + esc(t.id) + '"', 'data-ne-tplquick="' + esc(t.id) + '"', t.name || "Repas") +
+      '<div class="ne-row-slots">' + (slots.length ? esc(slots.join(" · ")) : 'Non épinglé') + '</div>' +
+      '</div>' +
       '<button type="button" class="ne-plus sm" data-ne-addmeal="' + esc(t.id) + '" aria-label="Ajouter ' + esc(t.name) + '">+</button></div>';
   }
+  function toggleTemplateChoice(id, kind) {
+    var t = templateById(id);
+    if (!t || !sheet) return;
+    var slot = sheet.slot, api = SLOT_TO_API[slot];
+    t.slots = (t.slots || []).map(aliasSlot);
+    catalog.quickMeal = quickMap(catalog.quickMeal);
+    if (kind === "fav") {
+      if (pinnedTo(t, slot)) {
+        t.slots = t.slots.filter(function (k) { return k !== slot; });
+        if (catalog.quickMeal[api] === t.id) catalog.quickMeal[api] = null;
+      } else t.slots.push(slot);
+    } else {
+      if (catalog.quickMeal[api] === t.id) catalog.quickMeal[api] = null;
+      else {
+        catalog.quickMeal[api] = t.id;
+        if (!pinnedTo(t, slot)) t.slots.push(slot);
+      }
+    }
+    syncFavoriteMealsFromTemplates(true);
+    persistCatalog();
+    renderAdd();
+    rerender();
+  }
 
-  /* ---------------- recherche externe ---------------- */
   function loadCiqual() {
     if (ciqualReady) return ciqualReady;
     ciqualReady = fetch("./nutrition-ciqual.json?v=1.4.21", { cache: "force-cache" }).then(function (r) { return r.ok ? r.json() : []; }).then(function (d) { ciqual = Array.isArray(d) ? d : []; return ciqual; }).catch(function () { ciqual = []; return ciqual; });
@@ -1917,24 +2056,6 @@
   function defaultMealName(items) {
     return items.slice(0, 3).map(function (it) { return shortName({ id: "", name: it.name }).split("(")[0].trim(); }).join(" · ") + (items.length > 3 ? " · …" : "");
   }
-  function openCustomize(pk, slot) {
-    var preset = catalog.presets[pk]; if (!preset) return;
-    sheet = { kind: "customize", preset: pk, slot: slot, date: currentDate(), checked: preset.items.map(function () { return true; }) };
-    renderCustomize();
-  }
-  function renderCustomize() {
-    var preset = catalog.presets[sheet.preset];
-    var items = preset.items.filter(function (_, i) { return sheet.checked[i]; });
-    var t = totalsOf(items);
-    var s = slotOf(sheet.slot);
-    openBack('<div class="ne-top"><h3>' + esc(preset.label) + ' · ' + esc(s.add) + '</h3><button type="button" class="ne-x" data-ne-close aria-label="Fermer">×</button></div>' +
-      '<p class="ne-note">Décoche ce que tu n’as pas mangé (ex. framboises), puis enregistre.</p>' +
-      '<div class="ne-check">' + preset.items.map(function (it, i) {
-        return '<label class="ne-check-row"><input type="checkbox" data-ne-check="' + i + '"' + (sheet.checked[i] ? " checked" : "") + '><span class="ne-row-main"><b>' + esc(it.name) + '</b><small>' + esc(it.qty || "") + "</small></span><span>" + frNum(it.calories, 0) + " kcal</span></label>";
-      }).join("") + "</div>" +
-      '<div class="ne-impact center">Total : <b>' + frNum(t.calories, 0) + " kcal</b> · P " + t.protein + " · G " + t.carbs + " · L " + t.fat + "</div>" +
-      '<button type="button" class="ne-cta" data-ne-addchecked' + (items.length ? "" : " disabled") + ">Ajouter au " + esc(s.add) + "</button>");
-  }
   function findMeal(id) {
     var tp = templateById(id);
     if (tp) return { id: tp.id, name: tp.name, items: tp.items || [], totals: totalsOf(tp.items || []) };
@@ -1965,13 +2086,24 @@
       initCatalog().then(function () { openEdit(pe[0], Number(pe[1])); });
       return;
     }
+    if (t.closest("[data-ne-catsync]")) { refreshCatalog(); return; }
     if ((el = t.closest("[data-ne-preset]"))) {
-      var pp = el.getAttribute("data-ne-preset").split(":");
-      var preset = catalog.presets[pp[0]];
-      if (preset) addItems(currentDate(), pp[1], preset.items);
+      var qslot = el.getAttribute("data-ne-qslot");
+      var quickAdd = quickTemplate(qslot);
+      if (quickAdd && quickAdd.id === el.getAttribute("data-ne-preset")) addItems(currentDate(), qslot, quickAdd.items);
       return;
     }
-    if ((el = t.closest("[data-ne-customize]"))) { var pc = el.getAttribute("data-ne-customize").split(":"); openCustomize(pc[0], pc[1]); return; }
+    if ((el = t.closest("[data-ne-customize]"))) {
+      var cslot = el.getAttribute("data-ne-customize");
+      var customSlot = el.getAttribute("data-ne-qslot");
+      var customTpl = quickTemplate(customSlot);
+      if (customTpl && customTpl.id === cslot) {
+        sheet = null;
+        openTemplate(customTpl.id, customSlot);
+        sheet.tpl.fromNutrition = true;
+      }
+      return;
+    }
     if (!sheet) return;
     if (t.closest("[data-ne-close]")) { closeSheet(); return; }
     if (t.closest("[data-ne-wclose]")) {
@@ -1982,6 +2114,28 @@
     if (sheet.kind === "add") {
       if (t.closest("[data-ne-tplback]")) { leaveTemplateView(); return; }
       if (t.closest("[data-ne-newtpl]")) { openNewTemplate(); return; }
+      if ((el = t.closest("[data-ne-tplfav], [data-ne-tplquick]"))) {
+        ev.preventDefault(); ev.stopPropagation();
+        var favToggle = el.hasAttribute("data-ne-tplfav");
+        toggleTemplateChoice(el.getAttribute(favToggle ? "data-ne-tplfav" : "data-ne-tplquick"), favToggle ? "fav" : "quick");
+        return;
+      }
+      if (inTemplate() && t.closest("[data-ne-editorfav], [data-ne-editorquick]")) {
+        readTemplateName();
+        var ed = sheet.tpl, edSlot = sheet.slot;
+        ed.slots = ed.slots.map(aliasSlot);
+        if (t.closest("[data-ne-editorfav]")) {
+          if (ed.slots.indexOf(edSlot) >= 0) {
+            ed.slots = ed.slots.filter(function (k) { return k !== edSlot; });
+            if (ed.quick) { ed.quick = false; ed.quickChanged = true; }
+          } else ed.slots.push(edSlot);
+        } else {
+          ed.quick = !ed.quick; ed.quickChanged = true;
+          if (ed.quick && ed.slots.indexOf(edSlot) < 0) ed.slots.push(edSlot);
+        }
+        ed.dirty = true;
+        renderAdd(); return;
+      }
       if ((el = t.closest("[data-ne-tplopen]"))) {
         if (t.closest("[data-ne-addmeal]")) { /* + : ajout direct, traité plus bas */ }
         else { openTemplate(el.getAttribute("data-ne-tplopen")); return; }
@@ -1992,7 +2146,10 @@
           readTemplateName();
           var sk = el.getAttribute("data-ne-tslot");
           var si = sheet.tpl.slots.indexOf(sk);
-          if (si >= 0) sheet.tpl.slots.splice(si, 1); else sheet.tpl.slots.push(sk);
+          if (si >= 0) {
+            sheet.tpl.slots.splice(si, 1);
+            if (sk === sheet.slot && sheet.tpl.quick) { sheet.tpl.quick = false; sheet.tpl.quickChanged = true; }
+          } else sheet.tpl.slots.push(sk);
           sheet.tpl.dirty = true;
           renderAdd(); return;
         }
@@ -2013,7 +2170,14 @@
         if (t.closest("[data-ne-tpldelcancel]")) { sheet.tpl.confirmDelete = false; renderAdd(); return; }
         if (t.closest("[data-ne-tpldelok]")) { deleteTemplate(); return; }
       }
-      if ((el = t.closest("[data-ne-slotpick]"))) { sheet.slot = el.getAttribute("data-ne-slotpick"); renderAdd(); return; }
+      if ((el = t.closest("[data-ne-slotpick]"))) {
+        sheet.slot = el.getAttribute("data-ne-slotpick");
+        sheet.otherTemplatesOpen = false;
+        renderAdd();
+        var switchedBody = document.querySelector("#neSheetBack .ne-body");
+        if (switchedBody) switchedBody.scrollTop = 0;
+        return;
+      }
       if ((el = t.closest("[data-ne-tab]"))) { sheet.tab = el.getAttribute("data-ne-tab"); renderAdd(); return; }
       if (t.closest("[data-ne-barcode]")) { openBarcode(); return; }
       if ((el = t.closest("[data-ne-favfood]"))) {
@@ -2109,23 +2273,9 @@
         persistCatalog(); closeSheet(); rerender(); toast("Repas retiré des favoris", 2000); return;
       }
     }
-    if (sheet.kind === "customize") {
-      if (t.closest("[data-ne-addchecked]")) {
-        var preset2 = catalog.presets[sheet.preset];
-        var chosen = preset2.items.filter(function (_, i) { return sheet.checked[i]; });
-        var slot4 = sheet.slot, date4 = sheet.date;
-        closeSheet();
-        if (chosen.length) addItems(date4, slot4, chosen);
-        return;
-      }
-    }
   });
   document.addEventListener("change", function (ev) {
     var t = ev.target;
-    if (sheet && sheet.kind === "customize" && t.matches && t.matches("[data-ne-check]")) {
-      sheet.checked[Number(t.getAttribute("data-ne-check"))] = t.checked;
-      renderCustomize();
-    }
   });
   function readAiFields() {
     document.querySelectorAll("#neSheetBack [data-ne-aif]").forEach(function (i) { sheet.ai.result[i.getAttribute("data-ne-aif")] = i.value; });
@@ -2186,6 +2336,28 @@
     document.addEventListener("pointerup", function () { row = null; }, { passive: true });
   })();
 
+  document.addEventListener("toggle", function (ev) {
+    if (ev.target instanceof Element && ev.target.matches("[data-ne-othertpl]") && sheet) sheet.otherTemplatesOpen = ev.target.open;
+  }, true);
+  window.addEventListener("storage", function (ev) {
+    if (coachMode() || !catalog) return;
+    if (ev.key === "vfc_botty_api_token_v1") {
+      if (token()) refreshCatalog();
+      return;
+    }
+    if (ev.key === LS_CATALOG || ev.key === LS_CAT_MIGRATION) {
+      var stored = loadLocalCatalog();
+      try { if (localStorage.getItem(LS_CAT_MIGRATION) === "1") catMigrated = true; } catch (e) {}
+      if (stored && catMigrated) {
+        catalog = ensureFavMaps(stored);
+        preMigrationCatalog = null;
+        var storedBase = readCat(LS_CAT_BASE);
+        if (storedBase) { catBase = storedBase; catBaseKnown = true; }
+        catPending = !!readCat(LS_CAT_PENDING);
+        refreshCatalogViews();
+      }
+    }
+  });
   function resumeCatalog() {
     if (!coachMode() && document.visibilityState !== "hidden" && token()) refreshCatalog();
   }
