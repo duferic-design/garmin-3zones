@@ -1,4 +1,5 @@
-/* ===== v1.4.31 — Protection du catalogue contre les conflits de synchronisation =====
+/* ===== v1.4.32 — Cartes repas pliables =====
+===== v1.4.31 — Protection du catalogue contre les conflits de synchronisation =====
 ===== v1.4.30 — Dictée vocale dans l’estimation IA =====
 ===== v1.4.29 — Estimation IA par photo =====
 ===== v1.4.28 — Pictogrammes et hiérarchie des cartes de repas =====
@@ -1243,8 +1244,48 @@
   }
 
   /* ---------------- écran 1 : cartes repas ---------------- */
+  var MEAL_FOLD_KEY = "vfc_botty_nutrition_meal_open_v1";
+  var mealFoldMemory = {};
+  function mealFoldState() {
+    try {
+      var raw = window.sessionStorage.getItem(MEAL_FOLD_KEY);
+      if (!raw) return mealFoldMemory;
+      var parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) mealFoldMemory = parsed;
+    } catch (e) {}
+    return mealFoldMemory;
+  }
+  function mealIsOpen(key) { return mealFoldState()[key] === true; }
+  function applyMealFold(card, open, animate) {
+    var toggle = card.querySelector("[data-ne-toggle]");
+    var panel = card.querySelector(".ne-meal-panel");
+    if (!toggle || !panel) return;
+    clearTimeout(panel._neFoldTimer);
+    var reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    card.classList.toggle("ne-meal-open", open);
+    toggle.setAttribute("aria-expanded", open ? "true" : "false");
+    panel.setAttribute("aria-hidden", open ? "false" : "true");
+    panel.inert = !open;
+    if (animate && !reduced) {
+      panel.classList.add("ne-fold-animating");
+      panel._neFoldTimer = setTimeout(function () { panel.classList.remove("ne-fold-animating"); }, 240);
+    } else {
+      panel.classList.remove("ne-fold-animating");
+    }
+  }
+  function toggleMeal(card) {
+    var key = card.getAttribute("data-ne-slot");
+    if (!key) return;
+    var state = mealFoldState();
+    state[key] = !mealIsOpen(key);
+    mealFoldMemory = state;
+    try { window.sessionStorage.setItem(MEAL_FOLD_KEY, JSON.stringify(state)); } catch (e) {}
+    applyMealFold(card, state[key], true);
+  }
+
   function enhance() {
-    if (coachMode() || !catalog) return;
+    var readOnly = coachMode();
+    if (!readOnly && !catalog) return;
     var b = bridge(); if (!b || !b.state || b.state.tab !== "nutrition") return;
     var cards = document.querySelectorAll("#app section.card.meal");
     if (!cards.length) return;
@@ -1258,28 +1299,56 @@
       var items = mealItems(n, slot.key);
       var head = card.querySelector(".between");
       if (head) {
-        var h2 = head.querySelector("h2");
-        if (h2 && slot.key === "day") h2.textContent = slot.label; // « Collation » → « Encas journée » (maquette v2)
         var kcal = items.reduce(function (s, it) { return s + (num(it.calories) || 0); }, 0);
         var mt = totalsOf(items);
-        var left = document.createElement("div");
-        left.className = "ne-mt";
-        left.innerHTML = (h2 ? h2.outerHTML : "<h2>" + esc(slot.label) + "</h2>") +
-          '<small>' + (items.length ? items.length + " aliment" + (items.length > 1 ? "s" : "") + " · P " + mt.protein + " · G " + mt.carbs + " · L " + mt.fat : "Aucun aliment") + "</small>";
+        var count = items.length ? items.length + " aliment" + (items.length > 1 ? "s" : "") : "Aucun aliment";
+        var heading = document.createElement("h2");
+        heading.className = "ne-meal-heading";
+        heading.innerHTML = '<button type="button" class="ne-meal-toggle" data-ne-toggle="' + slot.key + '" aria-expanded="false" aria-controls="ne-meal-panel-' + slot.key + '">' +
+          mealIconSvg(slot.key) +
+          '<span class="ne-mt"><span class="ne-meal-title">' + esc(slot.label) + '</span>' +
+          '<small>' + esc(frNum(kcal, 0)) + ' kcal · ' + count + '</small>' +
+          '<small>P ' + mt.protein + ' · G ' + mt.carbs + ' · L ' + mt.fat + '</small></span>' +
+          '<span class="ne-meal-chevron" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span>' +
+          '</button>';
         var right = document.createElement("div");
         right.className = "ne-actions";
-        var fav = matchingFavoriteMeal(slot.key, items);
-        right.innerHTML = '<div class="ne-mkcal">' + frNum(kcal, 0) + "<small>kcal</small></div>" +
-          (items.length ? '<button type="button" class="ne-star' + (fav ? " on" : "") + '" data-ne-mealstar="' + slot.key + '" aria-pressed="' + (fav ? "true" : "false") + '" aria-label="' + (fav ? "Retirer ce repas des favoris" : "Enregistrer ce repas en favori") + '">' + starSvg(!!fav, 17) + "</button>" : "") +
-          '<button type="button" class="ne-plus" data-ne-add="' + slot.key + '" aria-label="Ajouter au ' + esc(slot.label) + '">+</button>';
+        if (!readOnly) {
+          var fav = matchingFavoriteMeal(slot.key, items);
+          right.innerHTML =
+            (items.length ? '<button type="button" class="ne-star' + (fav ? " on" : "") + '" data-ne-mealstar="' + slot.key + '" aria-pressed="' + (fav ? "true" : "false") + '" aria-label="' + (fav ? "Retirer ce repas des favoris" : "Enregistrer ce repas en favori") + '"><span class="ne-action-visual">' + starSvg(!!fav, 17) + '</span></button>' : '<span class="ne-star-placeholder" aria-hidden="true"></span>') +
+            '<button type="button" class="ne-plus" data-ne-add="' + slot.key + '" aria-label="Ajouter au ' + esc(slot.label) + '"><span class="ne-action-visual" aria-hidden="true">+</span></button>';
+        }
         head.innerHTML = "";
-        head.innerHTML = mealIconSvg(slot.key);
-        head.appendChild(left); head.appendChild(right);
-        head.classList.add("ne-head");
+        head.appendChild(heading);
+        if (!readOnly) head.appendChild(right);
+        head.classList.add("ne-head", "ne-fold-head");
+
+        right.querySelectorAll("button").forEach(function (btn) {
+          btn.addEventListener("click", function (ev) {
+            ev.preventDefault();
+            ev.stopPropagation();
+            if (btn.hasAttribute("data-ne-mealstar")) {
+              openMealStar(btn.getAttribute("data-ne-mealstar"));
+            } else {
+              var targetSlot = btn.getAttribute("data-ne-add");
+              initCatalog().then(function () { openAdd(targetSlot); });
+            }
+          });
+          btn.addEventListener("keydown", function (ev) {
+            // Activation native indépendante : Entrée et Espace ne touchent pas la carte.
+            if (ev.key === "Enter" || ev.key === " ") ev.stopPropagation();
+          });
+        });
+        head.addEventListener("click", function (ev) {
+          var t = ev.target instanceof Element ? ev.target : null;
+          if (t && t.closest(".ne-actions")) return;
+          toggleMeal(card);
+        });
       }
       // lignes aliments
       var rows = card.querySelectorAll(".food");
-      rows.forEach(function (row, i) {
+      if (!readOnly) rows.forEach(function (row, i) {
         row.classList.add("ne-food");
         row.setAttribute("data-ne-edit", slot.key + ":" + i);
         row.setAttribute("role", "button");
@@ -1292,7 +1361,7 @@
         del.textContent = "×";
         row.appendChild(del);
       });
-      var quick = !items.length ? quickTemplate(slot.key) : null;
+      var quick = !readOnly && !items.length ? quickTemplate(slot.key) : null;
       if (quick) {
         var empty = card.querySelector(".faint");
         var box = document.createElement("div");
@@ -1303,6 +1372,24 @@
       } else if (!items.length) {
         var emptyOther = card.querySelector(".faint");
         if (emptyOther && emptyOther.textContent.indexOf("Aucun aliment enregistré") >= 0) emptyOther.remove();
+      }
+      if (head) {
+        var panel = document.createElement("div");
+        panel.className = "ne-meal-panel";
+        panel.id = "ne-meal-panel-" + slot.key;
+        panel.setAttribute("role", "region");
+        panel.setAttribute("aria-label", slot.label);
+        var inner = document.createElement("div");
+        inner.className = "ne-meal-inner";
+        var clip = document.createElement("div");
+        clip.className = "ne-meal-clip";
+        panel.appendChild(clip);
+        clip.appendChild(inner);
+        Array.prototype.slice.call(card.childNodes).forEach(function (node) {
+          if (node !== head) inner.appendChild(node);
+        });
+        card.appendChild(panel);
+        applyMealFold(card, mealIsOpen(slot.key), false);
       }
     });
   }
@@ -3115,7 +3202,7 @@
   }, { passive: true });
 
   function boot() {
-    if (coachMode()) return;
+    if (coachMode()) { enhance(); return; }
     initCatalog().then(function () { applyLocalDays(); enhance(); });
   }
   window.VFCNutritionEntry = { enhance: enhance, applyLocalDays: applyLocalDays, boot: boot, refreshCatalog: refreshCatalog, catalog: function () { return catalog; } };
