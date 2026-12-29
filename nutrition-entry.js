@@ -1,4 +1,5 @@
-/* ===== v1.4.25 — Repas types filtrés par repas et ajout rapide ⚡ synchronisé =====
+/* ===== v1.4.26 — Table Ciqual 2025 (3 479 aliments) à la place de Ciqual 2020 =====
+===== v1.4.25 — Repas types filtrés par repas et ajout rapide ⚡ synchronisé =====
 ===== v1.4.24 — Catalogue, favoris et repas types synchronisés immédiatement avec VFC Botty, avec reprise hors connexion =====
 ===== v1.4.21 — Module nutrition : feuille iOS commune (modale, crans moyen/plein écran, poignée, fond bloqué),
    onglets Favoris / Repas types / IA, recherche unifiée, repas types éditables (favoris multi-créneaux), poids IA conservé
@@ -1545,7 +1546,7 @@
 
   function loadCiqual() {
     if (ciqualReady) return ciqualReady;
-    ciqualReady = fetch("./nutrition-ciqual.json?v=1.4.21", { cache: "force-cache" }).then(function (r) { return r.ok ? r.json() : []; }).then(function (d) { ciqual = Array.isArray(d) ? d : []; return ciqual; }).catch(function () { ciqual = []; return ciqual; });
+    ciqualReady = fetch("./nutrition-ciqual.json?v=1.4.26", { cache: "force-cache" }).then(function (r) { return r.ok ? r.json() : []; }).then(function (d) { ciqual = Array.isArray(d) ? d : []; return ciqual; }).catch(function () { ciqual = []; return ciqual; });
     return ciqualReady;
   }
   function ciqualSearch(q) {
