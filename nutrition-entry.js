@@ -1,4 +1,4 @@
-/* ===== v1.4.22 — Catalogue, favoris et repas types synchronisés immédiatement avec VFC Botty, avec reprise hors connexion =====
+/* ===== v1.4.23 — Catalogue, favoris et repas types synchronisés immédiatement avec VFC Botty, avec reprise hors connexion =====
 ===== v1.4.21 — Module nutrition : feuille iOS commune (modale, crans moyen/plein écran, poignée, fond bloqué),
    onglets Favoris / Repas types / IA, recherche unifiée, repas types éditables (favoris multi-créneaux), poids IA conservé
 ===== v1.4.20 — Estimation IA asynchrone via Garmin Botty (202 → pending → done)
@@ -68,6 +68,7 @@
   /* ---------------- catalogue serveur : conversion, fusion et reprise ---------------- */
   var LS_CAT_BASE = "vfc_botty_nutrition_catalog_base_v3";
   var LS_CAT_PENDING = "vfc_botty_nutrition_catalog_pending_v3";
+  var LS_CAT_AUTHORITY = "vfc_botty_nutrition_catalog_authority_v1";
   var META_FOOD = "__vfc_food_meta__:";
   var META_CAT = "__vfc_catalog_meta__:";
   var SLOT_TO_API = { breakfast: "breakfast", lunch: "lunch", day: "daySnacks", dinner: "dinner", evening: "eveningSnacks" };
@@ -122,6 +123,7 @@
       foods: clone(c.foods || []),
       mealFavorites: clone(c.mealFavorites || {}),
       templates: clone(ts),
+      authority: c.authority || null,
       presets: clone(c.presets || {}),
       deletedTemplates: clone(c.deletedTemplates || [])
     };
@@ -136,7 +138,7 @@
       });
     });
     if (body.foods.length) {
-      body.foods[0].aliases.push(META_CAT + JSON.stringify({ version: 1, templates: c.templates || [], presets: c.presets || {}, deletedTemplates: c.deletedTemplates || [] }));
+      body.foods[0].aliases.push(META_CAT + JSON.stringify({ version: 1, templates: c.templates || [], presets: c.presets || {}, deletedTemplates: c.deletedTemplates || [], authority: c.authority || undefined }));
     }
     // Si une future version du serveur accepte ces champs, elle reçoit aussi la forme directe.
     body.templates = clone(c.templates || []);
@@ -174,6 +176,7 @@
       out.favoriteMeals[s.key] = clone((Array.isArray(fm[api]) ? fm[api] : []).concat(api !== s.key && Array.isArray(fm[s.key]) ? fm[s.key] : []));
     });
     if (meta) {
+      if (meta.authority) out.authority = String(meta.authority);
       out.templates = clone(meta.templates || []);
       out.presets = clone(meta.presets || {});
       out.deletedTemplates = clone(meta.deletedTemplates || []);
@@ -257,6 +260,7 @@
     catalog.templatesMigrated = true;
     catalog.presets = clone(st.presets || {});
     catalog.deletedTemplates = clone(st.deletedTemplates || []);
+    if (st.authority) catalog.authority = st.authority;
     ensureFavMaps(catalog);
     syncFavoriteMealsFromTemplates(false);
     saveLocalCatalog();
@@ -294,7 +298,19 @@
       var localEmpty = !local.foods.length && !local.templates.length;
       var merged;
       var legacyChanged = !!catalog.legacyCatalogChanges;
+      var authorityAdopted = false;
+      var remoteAuthority = remote.authority || null;
+      var seenAuthority = null;
+      try { seenAuthority = localStorage.getItem(LS_CAT_AUTHORITY); } catch (e) {}
       if (remote.blank) merged = local;
+      else if (remoteAuthority && remoteAuthority !== seenAuthority) {
+        // Restauration serveur : le serveur fait foi pour les favoris et les repas types.
+        // Les aliments présents seulement sur cet appareil sont conservés, sans reprendre ses favoris périmés.
+        merged = catalogState(remote);
+        var remoteIds = dictOf(remote.foods);
+        (local.foods || []).forEach(function (f) { if (f && f.id && !remoteIds[f.id]) merged.foods.push(clone(f)); });
+        authorityAdopted = true;
+      }
       else if (localEmpty) merged = catalogState(remote);
       else {
         if (!catBaseKnown) {
@@ -311,6 +327,7 @@
       delete catalog.legacyCatalogChanges;
       saveLocalCatalog();
 
+      if (authorityAdopted) needsWrite = !sameCat(encodeCatalog(merged), encodeCatalog(remote));
       if (needsWrite && merged.foods.length) {
         var sent = clone(merged);
         var rev = catRevision;
@@ -330,6 +347,7 @@
         rememberBase(remote.blank ? merged : remote);
         setCatPending(false);
       }
+      if (authorityAdopted && remoteAuthority) { try { localStorage.setItem(LS_CAT_AUTHORITY, remoteAuthority); } catch (e) {} }
       if (!sameCat(beforeLocal, stable(catalogState(catalog)))) {
         try {
           if (sheet && sheet.kind === "add" && sheet.view === "main" && !sheet.q) renderAdd();
@@ -377,7 +395,7 @@
   }
   function initCatalog() {
     if (catalogReady) return catalogReady;
-    catalogReady = fetch("./nutrition-catalog.json?v=1.4.22", { cache: "no-cache" }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; })
+    catalogReady = fetch("./nutrition-catalog.json?v=1.4.23", { cache: "no-cache" }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; })
       .then(function (seed) {
         var local = loadLocalCatalog();
         seedCatalog = seed ? clone(seed) : null;
