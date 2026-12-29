@@ -15,7 +15,7 @@
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
   <link rel="manifest" href="manifest.webmanifest">
   <title>VFC Botty</title>
-  <!-- PWA v1.4.27 -->
+  <!-- PWA v1.4.28 -->
   <style>
     :root {
       color-scheme: dark;
@@ -1137,6 +1137,90 @@ html[data-theme="dark"] .ne-sync button { color: #93C5FD; }
 .ne-legend { display: inline-flex; align-items: center; gap: 3px; }
 .ne-quick-sub { min-height: 30px; }
 .ne-quick-pill { justify-content: center; font-size: 13.5px; padding-left: 10px; padding-right: 10px; } .ne-quick-pill .ne-quick-name { flex: 0 1 auto; }/* ===== fin v1.4.21 ===== */
+
+
+/* v1.4.28 — pictogrammes et hiérarchie des repas */
+#app section.card.meal[data-ne-slot] {
+  padding: 0 14px 6px;
+  border-left: 1px solid var(--border);
+}
+#app [data-ne-slot="breakfast"] { --ne-mi: #B77900; --ne-mi-bg: rgba(245,158,11,.15); }
+#app [data-ne-slot="lunch"]     { --ne-mi: #2563EB; --ne-mi-bg: rgba(37,99,235,.12); }
+#app [data-ne-slot="day"]       { --ne-mi: #0F766E; --ne-mi-bg: rgba(20,184,166,.14); }
+#app [data-ne-slot="dinner"]    { --ne-mi: #7C3AED; --ne-mi-bg: rgba(124,58,237,.12); }
+#app [data-ne-slot="evening"]   { --ne-mi: #0F766E; --ne-mi-bg: rgba(20,184,166,.14); }
+html[data-theme="dark"] #app [data-ne-slot="breakfast"] { --ne-mi: #FBBF24; }
+html[data-theme="dark"] #app [data-ne-slot="lunch"]     { --ne-mi: #93C5FD; }
+html[data-theme="dark"] #app [data-ne-slot="day"]       { --ne-mi: #5EEAD4; }
+html[data-theme="dark"] #app [data-ne-slot="dinner"]    { --ne-mi: #C4B5FD; }
+html[data-theme="dark"] #app [data-ne-slot="evening"]   { --ne-mi: #5EEAD4; }
+@media (prefers-color-scheme: dark) {
+  html[data-theme="auto"] #app [data-ne-slot="breakfast"] { --ne-mi: #FBBF24; }
+  html[data-theme="auto"] #app [data-ne-slot="lunch"]     { --ne-mi: #93C5FD; }
+  html[data-theme="auto"] #app [data-ne-slot="day"]       { --ne-mi: #5EEAD4; }
+  html[data-theme="auto"] #app [data-ne-slot="dinner"]    { --ne-mi: #C4B5FD; }
+  html[data-theme="auto"] #app [data-ne-slot="evening"]   { --ne-mi: #5EEAD4; }
+}
+
+#app section.card.meal[data-ne-slot] > .ne-head {
+  gap: 8px;
+  margin: 0 -14px 4px;
+  padding: 12px 14px;
+  border-radius: 19px 19px 0 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--ne-mi) 16%, var(--border));
+  background: color-mix(in srgb, var(--meal) 8%, transparent);
+}
+.ne-meal-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  border-radius: 11px;
+  color: var(--ne-mi);
+  background: var(--ne-mi-bg);
+}
+.ne-meal-icon svg { display: block; flex: none; }
+#app section.card.meal[data-ne-slot] .ne-head h2 {
+  margin: 0;
+  color: var(--text);
+  font-size: 17px;
+  font-weight: 800;
+  line-height: 1.2;
+  letter-spacing: -0.025em;
+}
+#app section.card.meal[data-ne-slot] .ne-head > .ne-mt > small {
+  margin-top: 3px;
+  color: var(--text-2);
+  font-size: 12px;
+  line-height: 1.3;
+}
+#app section.card.meal[data-ne-slot] .ne-head .ne-mkcal {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  line-height: 1;
+}
+#app section.card.meal[data-ne-slot] .ne-head .ne-mkcal small {
+  margin: 3px 0 0;
+}
+#app section.card.meal[data-ne-slot] > .ne-food {
+  padding: 9px 32px 9px 8px; gap: 8px;
+  border-top: 1px solid var(--border);
+  font-size: 14px;
+}
+#app section.card.meal[data-ne-slot] > .ne-head + .ne-food { border-top: 0; }
+#app section.card.meal[data-ne-slot] > .ne-food > div:first-child { min-width: 0; overflow-wrap: anywhere; }
+#app section.card.meal[data-ne-slot] > .ne-food b {
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.3;
+}
+#app section.card.meal[data-ne-slot] > .ne-food > div:last-of-type b { font-weight: 600; }
+#app section.card.meal[data-ne-slot] > .ne-food .faint { margin-top: 2px; font-size: 12px; line-height: 1.3; }
+#app section.card.meal[data-ne-slot]:not(:has(> .ne-food)) { padding-bottom: 12px; }
+#app section.card.meal[data-ne-slot] > .ne-quick { padding-left: 8px; }
 
 </style>
 </head>
@@ -4116,6 +4200,6 @@ html[data-theme="dark"] .ne-sync button { color: #93C5FD; }
   })();
   </script>
   <script src="timers.js?v=1.4.18"></script>
-  <script src="nutrition-entry.js?v=1.4.27"></script>
+  <script src="nutrition-entry.js?v=1.4.28"></script>
 </body>
 </html>

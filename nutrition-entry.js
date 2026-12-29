@@ -1,4 +1,5 @@
-/* ===== v1.4.27 — Résultats USDA dans la recherche et estimation IA directe =====
+/* ===== v1.4.28 — Pictogrammes et hiérarchie des cartes de repas =====
+===== v1.4.27 — Résultats USDA dans la recherche et estimation IA directe =====
 ===== v1.4.26 — Table Ciqual 2025 (3 479 aliments) à la place de Ciqual 2020 =====
 ===== v1.4.25 — Repas types filtrés par repas et ajout rapide ⚡ synchronisé =====
 ===== v1.4.24 — Catalogue, favoris et repas types synchronisés immédiatement avec VFC Botty, avec reprise hors connexion =====
@@ -1030,6 +1031,18 @@
   }
   var BARCODE_SVG = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7V5a1 1 0 0 1 1-1h2M17 4h2a1 1 0 0 1 1 1v2M20 17v2a1 1 0 0 1-1 1h-2M7 20H5a1 1 0 0 1-1-1v-2"/><path d="M7 8v8M10 8v8M12.5 8v8M15 8v8M17.5 8v8"/></svg>';
 
+  var MEAL_ICONS = {
+    breakfast: "<path d=\"M4 9h13v6a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5V9Zm13 1h1.5a2.5 2.5 0 0 1 0 5H17M3 22h15M8 3v3m5-3v3\"/>",
+    lunch: "<circle cx=\"12\" cy=\"12\" r=\"4\"/><path d=\"M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5\"/>",
+    day: "<path d=\"M12 7c-3-3-8-1-8 4 0 5 3 10 5.5 10 1.2 0 1.5-.7 2.5-.7s1.3.7 2.5.7C17 21 20 16 20 11c0-5-5-7-8-4Z\"/><path d=\"M12 7c0-3 2-4 4-4\"/>",
+    dinner: "<path d=\"M7 2v7m-3-7v5a3 3 0 0 0 6 0V2M7 9v13M18 22V2c-4 3-5 8-4 12h4\"/>",
+    evening: "<path d=\"M20.5 14.5A8.7 8.7 0 0 1 9.5 3.5a8.7 8.7 0 1 0 11 11Z\"/>"
+  };
+  function mealIconSvg(key) {
+    if (!MEAL_ICONS[key]) return "";
+    return '<span class="ne-meal-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + MEAL_ICONS[key] + "</svg></span>";
+  }
+
   /* ---------------- écran 1 : cartes repas ---------------- */
   function enhance() {
     if (coachMode() || !catalog) return;
@@ -1061,6 +1074,7 @@
           (items.length ? '<button type="button" class="ne-star' + (fav ? " on" : "") + '" data-ne-mealstar="' + slot.key + '" aria-pressed="' + (fav ? "true" : "false") + '" aria-label="' + (fav ? "Retirer ce repas des favoris" : "Enregistrer ce repas en favori") + '">' + starSvg(!!fav, 17) + "</button>" : "") +
           '<button type="button" class="ne-plus" data-ne-add="' + slot.key + '" aria-label="Ajouter au ' + esc(slot.label) + '">+</button>';
         head.innerHTML = "";
+        head.innerHTML = mealIconSvg(slot.key);
         head.appendChild(left); head.appendChild(right);
         head.classList.add("ne-head");
       }
