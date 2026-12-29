@@ -1,4 +1,5 @@
-/* ===== v1.4.28 — Pictogrammes et hiérarchie des cartes de repas =====
+/* ===== v1.4.29 — Estimation IA par photo =====
+===== v1.4.28 — Pictogrammes et hiérarchie des cartes de repas =====
 ===== v1.4.27 — Résultats USDA dans la recherche et estimation IA directe =====
 ===== v1.4.26 — Table Ciqual 2025 (3 479 aliments) à la place de Ciqual 2020 =====
 ===== v1.4.25 — Repas types filtrés par repas et ajout rapide ⚡ synchronisé =====
@@ -1327,17 +1328,86 @@
       '<b class="ne-meal-kcal">' + frNum(t.calories, 0) + " kcal</b>" +
       '<button type="button" class="ne-plus sm" data-ne-addmeal="' + esc(fm.id) + '" aria-label="Ajouter ' + esc(fm.name) + '">+</button></div>';
   }
+  /* Noms des aliments estimés : majuscule initiale, en conservant sigles et marques */
+  function aiFoodName(value) {
+    var s = String(value || "").replace(/\s+/g, " ").trim();
+    if (!s) return s;
+    var proper = {
+      "nutripure":"Nutripure", "gerblé":"Gerblé", "charlie":"Charlie", "alice":"Alice",
+      "lindt":"Lindt", "coca":"Coca", "cola":"Cola", "danone":"Danone", "nutella":"Nutella",
+      "nestlé":"Nestlé", "mcdonald":"McDonald", "oreo":"Oreo", "kitkat":"KitKat",
+      "normandie":"Normandie", "bretagne":"Bretagne", "france":"France", "paris":"Paris",
+      "dijon":"Dijon", "nantes":"Nantes", "lyon":"Lyon", "camembert":"camembert"
+    };
+    var letters = /[A-Za-zÀ-ÖØ-öø-ÿŒœ]+/g;
+    var words = s.match(letters) || [];
+    var allUpper = s === s.toLocaleUpperCase("fr") && s !== s.toLocaleLowerCase("fr");
+    var connectors = /^(de|du|des|la|le|les|au|aux|à|a|en|et|ou|d|l|avec|sans|sur|sous|dans|pour|un|une)$/i;
+    var isCap = function (w) { return w.charAt(0) !== w.charAt(0).toLocaleLowerCase("fr") && w.charAt(0) === w.charAt(0).toLocaleUpperCase("fr"); };
+    var rest = words.slice(1).filter(function (w) { return !connectors.test(w); });
+    var caps = rest.filter(isCap).length;
+    var titleCase = rest.length > 0 && caps / rest.length >= .5;
+    var index = 0;
+    if (allUpper || titleCase || words.length === 1) {
+      s = s.replace(letters, function (w, offset) {
+        var i = index++;
+        var lower = w.toLocaleLowerCase("fr");
+        if (Object.prototype.hasOwnProperty.call(proper, lower)) return proper[lower];
+        if (/^(BBQ|USDA|AOP|AOC|IGP|UHT|IG|AB|MSG|DHA|EPA|BCAA|KFC)$/.test(w)) return w;
+        if (!allUpper && /[A-ZÀ-Ý].*[A-ZÀ-Ý]/.test(w)) return w; // sigles et marques à casse interne
+        if (!allUpper && i > 0 && w.length === 1 && isCap(w)) return w; // vitamine C, etc.
+        if (i === 0) return lower.charAt(0).toLocaleUpperCase("fr") + lower.slice(1);
+        return lower;
+      });
+    } else {
+      // Précisions entre parenthèses, par ex. « (à partir de Frais) ».
+      s = s.replace(/\([^)]*\)/g, function (part) {
+        return part.replace(letters, function (w) {
+          var lower = w.toLocaleLowerCase("fr");
+          if (Object.prototype.hasOwnProperty.call(proper, lower)) return proper[lower];
+          var generic = /^(frais|fraîche|fraîches|cuit|cuite|cuits|cuites|cru|crue|crus|crues|bouilli|bouillie|grillé|grillée|estimé|estimée|surgelé|surgelée|surgelés|nature|entier|entière|maison|conserves?|environ)$/i;
+          return generic.test(w) && isCap(w) ? lower : w;
+        });
+      });
+      s = s.charAt(0).toLocaleUpperCase("fr") + s.slice(1);
+    }
+    return s;
+  }
+  function aiMealTarget() {
+    var targets = {
+      breakfast: "au petit-déjeuner", lunch: "au déjeuner", day: "à l’en-cas de la journée",
+      dinner: "au dîner", evening: "à l’en-cas du soir"
+    };
+    return targets[sheet.slot] || ("au " + slotOf(sheet.slot).add);
+  }
+  function aiQtyWidth(value) {
+    var txt = String(value == null ? "" : value), n = 0;
+    for (var k = 0; k < txt.length; k++) n += /[,.]/.test(txt.charAt(k)) ? .5 : 1;
+    return "calc(" + Math.max(1, Math.min(12, n || 1)) + "ch + 2px)";
+  }
+
   function aiCard(compact) {
     var ai = sheet.ai;
     var res = ai.result;
     var busy = !!ai.busy;
-    var html = '<div class="ne-ai"><div class="ne-ai-head"><span>✨ Estimer par IA</span><small>plat, resto, recette</small></div>' +
-      '<div class="ne-ai-input"><input type="text" id="neAiText" placeholder="« 1 assiette de pâtes bolognaise au resto »" value="' + esc(ai.text) + '" enterkeyhint="go"' + (busy ? " disabled" : "") + '><button type="button" class="ne-ai-go" data-ne-ai' + (busy ? " disabled" : "") + '>' + (busy ? "…" : "Estimer") + "</button></div>";
+    var html = '<div class="ne-ai"><div class="ne-ai-head"><span>✨ Estimer par IA</span><small>Plat, resto, recette</small></div>' +
+      '<div class="ne-ai-input"><input type="text" id="neAiText" placeholder="' + (ai.image ? "Contexte (facultatif)" : "Décris ton plat…") + '" aria-label="Description du plat ou contexte de la photo" value="' + esc(ai.text) + '" enterkeyhint="go"' + (busy ? " disabled" : "") + '>' +
+      '<button type="button" class="ne-ai-camera" data-ne-aiphoto aria-label="' + (ai.image ? "Remplacer la photo du plat" : "Ajouter une photo du plat") + '" title="Prendre ou choisir une photo"' + (busy || ai.photoLoading ? " disabled" : "") + '>' +
+      '<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 4h-5L7.8 6.5H5A2.5 2.5 0 0 0 2.5 9v8.5A2.5 2.5 0 0 0 5 20h14a2.5 2.5 0 0 0 2.5-2.5V9A2.5 2.5 0 0 0 19 6.5h-2.8L14.5 4Z"/><circle cx="12" cy="13" r="3.5"/></svg></button>' +
+      '<button type="button" class="ne-ai-go" data-ne-ai' + (busy || ai.photoLoading ? " disabled" : "") + '>' + (busy ? "…" : "Estimer") + "</button></div>";
+    if (ai.image) {
+      html += '<div class="ne-ai-photo' + (!busy && ai.items && ai.items.length ? ' is-compact' : '') + '"><img src="' + esc(ai.image) + '" alt="Photo du plat sélectionné"><div class="ne-ai-photo-copy"><b>Photo du plat</b><span>' + (busy ? "Analyse en cours…" : (ai.items && ai.items.length) || res ? "Analyse terminée" : ai.error ? "Choisis une autre photo ou réessaie" : "Prête pour l’analyse par l’IA") + '</span></div>' +
+        '<button type="button" class="ne-ai-photo-remove" data-ne-aiphotoremove aria-label="Retirer la photo" title="Retirer la photo"' + (busy ? " disabled" : "") + '><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>';
+    } else if (ai.photoLoading) {
+      html += '<div class="ne-ai-photo-hint" role="status">Préparation de la photo…</div>';
+    } else if (!busy && !(ai.items && ai.items.length) && !res) {
+      html += '<div class="ne-ai-photo-hint">Prends une photo ou choisis-la dans ta galerie.</div>';
+    }
     if (busy) {
-      html += '<div class="ne-ai-wait" role="status" aria-live="polite"><span class="ne-spin" aria-hidden="true"></span><span>Garmin Botty estime ton plat… (15–30 s)</span></div>' +
+      html += '<div class="ne-ai-wait" role="status" aria-live="polite"><span class="ne-spin" aria-hidden="true"></span><span>' + (ai.fallback ? "L’estimation prend un peu plus de temps, patiente un instant…" : (ai.image ? "L’IA analyse ta photo…" : "L’IA estime ton plat…")) + '</span></div>' +
         '<button type="button" class="ne-ai-cancel" data-ne-aicancel>Annuler</button>';
     }
-    if (ai.error) html += '<div class="ne-note warn">' + esc(ai.error) + "</div>";
+    if (ai.error) html += '<div class="ne-note warn" role="alert">' + esc(ai.error) + "</div>";
     if (busy) {
       // attente : pas de résultat affiché
     } else if (ai.items && ai.items.length) {
@@ -1368,31 +1438,34 @@
   function aiTotalsHtml() {
     var t = { calories: 0, protein: 0, carbs: 0, fat: 0 };
     (sheet.ai.items || []).forEach(function (it) { var m = aiItemMacros(it); ["calories", "protein", "carbs", "fat"].forEach(function (k) { t[k] += m[k]; }); });
-    return 'Total : <b>' + frNum(t.calories, 0) + ' kcal</b> · P ' + frNum(t.protein, 1) + ' · G ' + frNum(t.carbs, 1) + ' · L ' + frNum(t.fat, 1);
+    return '<div class="ne-ai-total-head"><span>Total</span><b>' + frNum(t.calories, 0) + ' kcal</b></div>' +
+      '<div class="ne-ai-macros"><span class="p">P ' + frNum(t.protein, 1) + ' g</span><span class="g">G ' + frNum(t.carbs, 1) + ' g</span><span class="l">L ' + frNum(t.fat, 1) + ' g</span></div>';
   }
   function aiMacroLine(i, m) {
     return '<b class="k" data-ne-aik="' + i + '">' + frNum(m.calories, 0) + ' kcal</b><span class="p" data-ne-aip="' + i + '">P ' + frNum(m.protein, 1) + ' g</span><span class="g" data-ne-aig="' + i + '">G ' + frNum(m.carbs, 1) + ' g</span><span class="l" data-ne-ail="' + i + '">L ' + frNum(m.fat, 1) + ' g</span>';
   }
   function aiItemsHtml() {
     var ai = sheet.ai;
-    var html = '<div class="ne-ai-res ne-ai-items"><div class="ne-eyebrow">Estimation Garmin Botty · ajuste les poids</div>';
+    var html = '<div class="ne-ai-res ne-ai-items"><div class="ne-eyebrow">Estimation IA</div>';
     if (ai.note) html += '<div class="ne-ai-note">' + esc(ai.note) + "</div>";
     ai.items.forEach(function (it, i) {
       var m = aiItemMacros(it);
       html += '<div class="ne-ai-item" data-ne-aiitem="' + i + '"><div class="ne-ai-item-name">' + esc(it.name) + (it.qty && it.grams == null ? ' <small>' + esc(it.qty) + "</small>" : "") + "</div>" +
         (it.note ? '<div class="ne-ai-item-note">' + esc(it.note) + "</div>" : "") +
-        '<div class="ne-ai-grams"><button type="button" data-ne-aistep="-1" data-i="' + i + '" aria-label="Moins 10 g">−</button>' +
-        '<label><input type="text" inputmode="decimal" id="neAiG' + i + '" data-ne-aigrams="' + i + '" value="' + esc(it.grams != null ? fmtAmount(it.grams) : "") + '" placeholder="—" aria-label="Poids en grammes de ' + esc(it.name) + '"><span>g</span></label>' +
-        '<button type="button" data-ne-aistep="1" data-i="' + i + '" aria-label="Plus 10 g">+</button></div>' +
+        '<div class="ne-ai-grams"><button type="button" data-ne-aistep="-1" data-i="' + i + '" aria-label="Moins 10 g"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"/></svg></button>' +
+        '<label><input type="text" inputmode="decimal" id="neAiG' + i + '" data-ne-aigrams="' + i + '" value="' + esc(it.grams != null ? fmtAmount(it.grams) : "") + '" placeholder="—" style="width:' + aiQtyWidth(it.grams != null ? fmtAmount(it.grams) : "") + '" aria-label="Poids en grammes de ' + esc(it.name) + '"><span>g</span></label>' +
+        '<button type="button" data-ne-aistep="1" data-i="' + i + '" aria-label="Plus 10 g"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg></button></div>' +
         '<div class="ne-ai-macros">' + aiMacroLine(i, m) + "</div></div>";
     });
     html += '<div class="ne-ai-total" id="neAiTotal">' + aiTotalsHtml() + "</div>" +
-      '<button type="button" class="ne-cta" data-ne-aiitemsadd>' + (inTemplate() ? "Ajouter au repas type" : "Ajouter au " + esc(slotOf(sheet.slot).add)) + "</button></div>";
+      '<button type="button" class="ne-cta" data-ne-aiitemsadd>' + (inTemplate() ? "Ajouter au repas type" : "Ajouter " + esc(aiMealTarget())) + "</button></div>";
     return html;
   }
   function refreshAiItem(i) {
     var it = sheet.ai && sheet.ai.items && sheet.ai.items[i];
     if (!it) return;
+    var qtyInput = document.getElementById("neAiG" + i);
+    if (qtyInput) qtyInput.style.width = aiQtyWidth(qtyInput.value);
     var m = aiItemMacros(it);
     var set = function (attr, txt) { var el = document.querySelector('#neSheetBack [data-ne-ai' + attr + '="' + i + '"]'); if (el) el.textContent = txt; };
     set("k", frNum(m.calories, 0) + " kcal"); set("p", "P " + frNum(m.protein, 1) + " g"); set("g", "G " + frNum(m.carbs, 1) + " g"); set("l", "L " + frNum(m.fat, 1) + " g");
@@ -1468,9 +1541,10 @@
     } else {
       var tabs = [["fav", "★ Favoris " + s.fav], ["types", "Repas types"], ["ia", "✨ IA"]];
       if (sheet.tab === "ext") sheet.tab = "fav";
-      var html = '<div class="ne-top"><h3>Ajouter au ' + esc(s.add) + '</h3><button type="button" class="ne-x" data-ne-close aria-label="Fermer">×</button></div>' +
-        mealPills(sheet.slot) + '<div class="ne-cap center">' + (sheet.tab === "types" ? "Repas types et raccourcis du repas sélectionné" : "Les favoris affichés suivent le repas sélectionné") + '</div>' +
-        '<div class="ne-search"><span class="ne-mag" aria-hidden="true">⌕</span><input type="search" id="neSearch" placeholder="Rechercher un aliment…" value="' + esc(sheet.q) + '" autocomplete="off" enterkeyhint="search">' +
+      var html = '<div class="ne-top"><h3>Ajouter ' + esc(sheet.tab === "ia" ? aiMealTarget() : "au " + s.add) + '</h3><button type="button" class="ne-x" data-ne-close aria-label="Fermer">×</button></div>' +
+        (sheet.tab === "ia" ? mealPills(sheet.slot).replace(/>Pti déj</, ">Petit-déj<") : mealPills(sheet.slot)) +
+        (sheet.tab === "ia" ? "" : '<div class="ne-cap center">' + (sheet.tab === "types" ? "Repas types et raccourcis du repas sélectionné" : "Les favoris affichés suivent le repas sélectionné") + '</div>') +
+        '<div class="ne-search">' + (sheet.tab === "ia" ? '<span class="ne-mag" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg></span>' : '<span class="ne-mag" aria-hidden="true">⌕</span>') + '<input type="search" id="neSearch" placeholder="Rechercher un aliment…" value="' + esc(sheet.q) + '" autocomplete="off" enterkeyhint="search">' +
         '<button type="button" class="ne-barcode" data-ne-barcode aria-label="Scanner un code-barres">' + BARCODE_SVG + "</button></div>";
       var q = norm(sheet.q);
       var searching = !!(q || sheet.barcodeResult);
@@ -1776,7 +1850,7 @@
     var baseGrams = (per && typeof per === "object") || (grams != null && grams > 0) ? 100 : null;
     if (grams == null && baseGrams == null && tot.calories != null) { grams = null; }
     if (grams == null) grams = 100;
-    return { name: String(it.name || it.label || fallbackName || "Aliment"), grams: grams, baseGrams: baseGrams, base: base, qty: typeof (it.qty != null ? it.qty : it.quantity) === "string" ? (it.qty != null ? it.qty : it.quantity) : "", note: it.note ? String(it.note) : "" };
+    return { name: aiFoodName(String(it.name || it.label || fallbackName || "Aliment")), grams: grams, baseGrams: baseGrams, base: base, qty: typeof (it.qty != null ? it.qty : it.quantity) === "string" ? (it.qty != null ? it.qty : it.quantity) : "", note: it.note ? String(it.note) : "" };
   }
   function aiItemsOf(d) {
     if (Array.isArray(d.items)) return d.items;
@@ -1815,40 +1889,145 @@
     if (sheet.kind === "add") renderAdd();
   }
   function serverMsg(d) { var m = d && (d.error || d.message); return typeof m === "string" && m.trim() ? m.trim() : ""; }
+  /* Photo du plat : conservée uniquement en mémoire, redimensionnée avant envoi. */
+  var aiPhotoInput = null, aiPhotoTarget = null;
+  function compressAiPhoto(file) {
+    return new Promise(function (resolve, reject) {
+      if (!file || (file.type && file.type.indexOf("image/") !== 0)) { reject(new Error("format")); return; }
+      var url = URL.createObjectURL(file);
+      var img = new Image();
+      img.onload = function () {
+        try {
+          var w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
+          if (!w || !h) throw new Error("dimensions");
+          var scale = Math.min(1, 1280 / Math.max(w, h));
+          var canvas = document.createElement("canvas");
+          canvas.width = Math.max(1, Math.round(w * scale));
+          canvas.height = Math.max(1, Math.round(h * scale));
+          var ctx = canvas.getContext("2d");
+          if (!ctx) throw new Error("canvas");
+          ctx.fillStyle = "#fff";
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          var data = canvas.toDataURL("image/jpeg", 0.8);
+          canvas.width = 0; canvas.height = 0;
+          if (!data || data.indexOf("data:image/jpeg;base64,") !== 0) throw new Error("jpeg");
+          URL.revokeObjectURL(url);
+          resolve(data);
+        } catch (e) { URL.revokeObjectURL(url); reject(e); }
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); reject(new Error("decode")); };
+      img.src = url;
+    });
+  }
+  function clearAiPhotoResult(ai) {
+    ai.items = null; ai.result = null; ai.note = ""; ai.error = ""; ai.fallback = false;
+    if (ai.manual) ai.manual = false;
+  }
+  function saveAiManualDraft() {
+    if (sheet && sheet.ai && sheet.ai.manual && document.querySelector("#neSheetBack [data-ne-cf]")) {
+      sheet.custom = sheet.custom || {};
+      readCustomFields();
+    }
+  }
+  function pickAiPhoto() {
+    if (!sheet || !sheet.ai || sheet.ai.busy || sheet.ai.photoLoading) return;
+    saveAiManualDraft();
+    if (!aiPhotoInput) {
+      // Hors de la feuille : une nouvelle vue de la feuille ne perd pas le fichier choisi.
+      aiPhotoInput = document.createElement("input");
+      aiPhotoInput.type = "file";
+      aiPhotoInput.id = "neAiPhoto";
+      aiPhotoInput.accept = "image/*";
+      aiPhotoInput.hidden = true;
+      document.body.appendChild(aiPhotoInput);
+      aiPhotoInput.addEventListener("change", function () {
+        var file = aiPhotoInput.files && aiPhotoInput.files[0];
+        var target = aiPhotoTarget;
+        aiPhotoInput.value = "";
+        if (!file || !target || !sheet || sheet.ai !== target || target.busy) return;
+        target.photoLoading = true;
+        renderAdd();
+        compressAiPhoto(file).then(function (data) {
+          target.photoLoading = false;
+          if (!sheet || sheet.ai !== target) return;
+          saveAiManualDraft();
+          clearAiPhotoResult(target);
+          target.image = data;
+          renderAdd();
+        }).catch(function () {
+          target.photoLoading = false;
+          if (!sheet || sheet.ai !== target) return;
+          aiFail("Impossible de lire cette photo. Choisis une autre image (JPEG ou PNG), ou saisis les valeurs toi-même.");
+        });
+      });
+    }
+    aiPhotoTarget = sheet.ai;
+    aiPhotoInput.value = "";
+    aiPhotoInput.click();
+  }
+  function removeAiPhoto() {
+    if (!sheet || !sheet.ai || sheet.ai.busy) return;
+    saveAiManualDraft();
+    clearAiPhotoResult(sheet.ai);
+    sheet.ai.image = null;
+    renderAdd();
+  }
+  function photoAiFail(res) {
+    if (!sheet || !sheet.ai || !sheet.ai.image) { aiFail(AI_ERR_GENERIC); return; }
+    if (res && res.status === 413) { aiFail("Cette photo est trop volumineuse pour être envoyée. Choisis une autre photo, ou saisis les valeurs toi-même."); return; }
+    if (res && (res.status === 401 || res.status === 403)) { aiFail("Impossible d’envoyer la photo : la connexion au serveur a été refusée. Tu peux saisir les valeurs toi-même."); return; }
+    aiFail("Impossible d’estimer ce plat à partir de la photo. Réessaie avec une autre photo, décris ton plat, ou saisis les valeurs toi-même.");
+  }
+
   function estimateAI() {
     if (!sheet || !sheet.ai) return;
     if (sheet.ai.busy) return; // pas de double envoi pendant l’attente
     var input = document.getElementById("neAiText");
     var text = input ? input.value.trim() : sheet.ai.text;
     sheet.ai.text = text;
-    if (!text) { toast("Décris le plat à estimer."); return; }
+    if (sheet.ai.photoLoading) return;
+    if (!text && !sheet.ai.image) { toast("Décris le plat à estimer ou ajoute une photo."); return; }
+    saveAiManualDraft();
     stopAiPoll();
     var seq = aiSeq;
+    var payload = { text: text, description: text, meal: sheet.slot, date: sheet.date || currentDate() };
+    if (sheet.ai.image) payload.image = sheet.ai.image;
+    sheet.ai.fallback = false;
     sheet.ai.busy = true; sheet.ai.error = ""; sheet.ai.manual = false; sheet.ai.result = null; sheet.ai.items = null; sheet.ai.note = "";
     renderAdd();
     var t = token();
     var date = sheet.date || currentDate();
-    fetch(API_BASE + "/api/nutrition/estimate", { method: "POST", cache: "no-store", headers: authHeaders(t, true), body: JSON.stringify({ text: text, description: text, meal: sheet.slot, date: date }) })
+    fetch(API_BASE + "/api/nutrition/estimate", { method: "POST", cache: "no-store", headers: authHeaders(t, true), body: JSON.stringify(payload) })
       .then(readJson)
       .then(function (res) {
         if (seq !== aiSeq) return;
         var d = res.d;
         if ((res.status === 202 && d.status !== "done") || d.status === "pending" || d.status === "queued" || d.status === "running") {
           var id = d.requestId || d.id;
-          if (!id) { aiFail(AI_ERR_GENERIC); return; }
+          if (!id) { photoAiFail(res); return; }
+          if (sheet && sheet.ai) { sheet.ai.fallback = true; if (sheet.kind === "add") renderAdd(); }
           aiTimer = setTimeout(function () { pollAi(String(id), seq, 1, Date.now()); }, AI_POLL_MS);
           return;
         }
-        if (d.status === "error") { var sm = serverMsg(d); aiFail(sm ? "Garmin Botty n’a pas pu estimer ce plat : " + sm + " Tu peux saisir les valeurs toi-même." : AI_ERR_GENERIC); return; }
+        if (sheet && sheet.ai && sheet.ai.image && (d.status === "error" || d.ok === false || !res.ok)) { photoAiFail(res); return; }
+        if (d.status === "error") { var sm = serverMsg(d); aiFail(sm ? "L’IA n’a pas pu estimer ce plat : " + sm + " Tu peux saisir les valeurs toi-même." : AI_ERR_GENERIC); return; }
         if (!res.ok) { aiFail(AI_ERR_GENERIC); return; }
-        if (!applyAiPayload(d, text)) aiFail(AI_ERR_GENERIC);
+        if (!applyAiPayload(d, text || "Photo du plat")) {
+          if (sheet && sheet.ai && sheet.ai.image) aiFail("Aucun aliment reconnu sur cette photo. Essaie une photo plus nette, décris ton plat, ou saisis les valeurs toi-même.");
+          else aiFail(AI_ERR_GENERIC);
+        }
       })
-      .catch(function () { if (seq === aiSeq) aiFail(AI_ERR_GENERIC); });
+      .catch(function () {
+        if (seq !== aiSeq) return;
+        if (sheet && sheet.ai && sheet.ai.image) aiFail("Envoi de la photo impossible. Vérifie ta connexion et réessaie, ou saisis les valeurs toi-même.");
+        else aiFail(AI_ERR_GENERIC);
+      });
   }
   function pollAi(id, seq, attempt, started) {
     if (seq !== aiSeq) return;
     if (attempt > AI_MAX_ATTEMPTS || Date.now() - started > AI_MAX_MS + AI_POLL_MS) {
-      aiFail("Garmin Botty n’a pas répondu à temps (plus d’une minute). Réessaie, ou saisis les valeurs toi-même.");
+      aiFail("L’IA n’a pas répondu à temps (plus d’une minute). Réessaie, ou saisis les valeurs toi-même.");
       return;
     }
     var t = token();
@@ -1857,11 +2036,11 @@
       .then(function (res) {
         if (seq !== aiSeq) return;
         var d = res.d;
-        if (d.status === "error") { var sm = serverMsg(d); aiFail(sm ? "Garmin Botty n’a pas pu estimer ce plat : " + sm + " Tu peux saisir les valeurs toi-même." : "L’estimation Garmin Botty a échoué. Réessaie, ou saisis les valeurs toi-même."); return; }
+        if (d.status === "error") { var sm = serverMsg(d); aiFail(sm ? "L’IA n’a pas pu estimer ce plat : " + sm + " Tu peux saisir les valeurs toi-même." : "L’estimation IA a échoué. Réessaie, ou saisis les valeurs toi-même."); return; }
         if (res.status === 401 || res.status === 403) { aiFail(AI_ERR_GENERIC); return; }
         var items = aiItemsOf(d);
         if (d.status === "done" || (items && d.status !== "pending" && res.ok && res.status !== 202)) {
-          if (!applyAiPayload(d, sheet.ai.text)) aiFail("Garmin Botty n’a renvoyé aucune estimation exploitable. Réessaie, ou saisis les valeurs toi-même.");
+          if (!applyAiPayload(d, sheet.ai.text)) aiFail("L’IA n’a renvoyé aucune estimation exploitable. Réessaie, ou saisis les valeurs toi-même.");
           return;
         }
         schedulePoll(id, seq, attempt, started);
@@ -2248,6 +2427,8 @@
         openWeight({ food: fr, slot: sheet.slot, date: currentDate(), mode: "add", returnTo: snapshot });
         return;
       }
+      if (t.closest("[data-ne-aiphoto]")) { pickAiPhoto(); return; }
+      if (t.closest("[data-ne-aiphotoremove]")) { removeAiPhoto(); return; }
       if (t.closest("[data-ne-ai]")) { estimateAI(); return; }
       if (t.closest("[data-ne-aicancel]")) { cancelAI(); return; }
       if ((el = t.closest("[data-ne-aistep]"))) { var gi = Number(el.getAttribute("data-i")); var git = sheet.ai.items && sheet.ai.items[gi]; if (git) { var cur = num(git.grams) || 0; setAiGrams(gi, Math.max(1, cur + 10 * Number(el.getAttribute("data-ne-aistep"))), true); } return; }
@@ -2324,7 +2505,7 @@
     if (t.id === "neAiText" && sheet.kind === "add") { sheet.ai.text = t.value; return; }
     if (t.id === "neTplName" && inTemplate()) { sheet.tpl.name = t.value; sheet.tpl.dirty = true; return; }
     if (t.matches && t.matches("[data-ne-tqty]") && inTemplate()) { setTplAmount(Number(t.getAttribute("data-ne-tqty")), num(t.value), false); return; }
-    if (t.matches && t.matches("[data-ne-aigrams]") && sheet.kind === "add") { setAiGrams(Number(t.getAttribute("data-ne-aigrams")), num(t.value), false); return; }
+    if (t.matches && t.matches("[data-ne-aigrams]") && sheet.kind === "add") { t.style.width = aiQtyWidth(t.value); setAiGrams(Number(t.getAttribute("data-ne-aigrams")), num(t.value), false); return; }
     if (t.id === "neAmount" && sheet.kind === "weight") {
       var v = num(t.value);
       if (v != null && v > 0) { sheet.amount = v; refreshWeightLive(); }
