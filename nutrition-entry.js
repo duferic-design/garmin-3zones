@@ -1164,6 +1164,7 @@
     else if (sheet.html) openBack(sheet.html, sheet.cls);
   }
   function closeSheet() {
+    cancelVoice(true);
     stopScan();
     stopAiPoll(); // v1.4.20 : fermer la feuille annule l'attente Garmin Botty
     var el = document.getElementById("neSheetBack");
@@ -1225,6 +1226,8 @@
     var body = sh.querySelector(".ne-body");
     if (body && prevKey === viewKey) body.scrollTop = prevScroll;
     bindDrag(sh);
+    if (voiceSession && (!voiceCurrent(voiceSession) || !back.querySelector("#neAiText"))) cancelVoice(true);
+    resizeAiText();
     return back;
   }
   var dragBound = false;
@@ -1390,18 +1393,23 @@
     var ai = sheet.ai;
     var res = ai.result;
     var busy = !!ai.busy;
+    var voiceBusy = !!voiceFor(ai);
+    var locked = busy || voiceBusy;
     var html = '<div class="ne-ai"><div class="ne-ai-head"><span>✨ Estimer par IA</span><small>Plat, resto, recette</small></div>' +
-      '<div class="ne-ai-input"><input type="text" id="neAiText" placeholder="' + (ai.image ? "Contexte (facultatif)" : "Décris ton plat…") + '" aria-label="Description du plat ou contexte de la photo" value="' + esc(ai.text) + '" enterkeyhint="go"' + (busy ? " disabled" : "") + '>' +
-      '<button type="button" class="ne-ai-camera" data-ne-aiphoto aria-label="' + (ai.image ? "Remplacer la photo du plat" : "Ajouter une photo du plat") + '" title="Prendre ou choisir une photo"' + (busy || ai.photoLoading ? " disabled" : "") + '>' +
+      '<div class="ne-ai-input ne-ai-compose"><textarea id="neAiText" rows="1" placeholder="' + (ai.image ? "Contexte (facultatif)" : "Décris ton plat…") + '" aria-label="Description du plat ou contexte de la photo" enterkeyhint="go"' + (busy ? " disabled" : "") + '>' + esc(ai.text) + '</textarea>' +
+      '<button type="button" class="ne-ai-camera" data-ne-aiphoto aria-label="' + (ai.image ? "Remplacer la photo du plat" : "Ajouter une photo du plat") + '" title="Prendre ou choisir une photo"' + (locked || ai.photoLoading ? " disabled" : "") + '>' +
       '<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 4h-5L7.8 6.5H5A2.5 2.5 0 0 0 2.5 9v8.5A2.5 2.5 0 0 0 5 20h14a2.5 2.5 0 0 0 2.5-2.5V9A2.5 2.5 0 0 0 19 6.5h-2.8L14.5 4Z"/><circle cx="12" cy="13" r="3.5"/></svg></button>' +
-      '<button type="button" class="ne-ai-go" data-ne-ai' + (busy || ai.photoLoading ? " disabled" : "") + '>' + (busy ? "…" : "Estimer") + "</button></div>";
+      voiceButton(ai, locked) +
+      '<button type="button" class="ne-ai-go" data-ne-ai' + (locked || ai.photoLoading ? " disabled" : "") + '>' + (busy ? "…" : "Estimer") + "</button></div>";
+    var dictation = voicePanel(ai);
+    html += dictation;
     if (ai.image) {
       html += '<div class="ne-ai-photo' + (!busy && ai.items && ai.items.length ? ' is-compact' : '') + '"><img src="' + esc(ai.image) + '" alt="Photo du plat sélectionné"><div class="ne-ai-photo-copy"><b>Photo du plat</b><span>' + (busy ? "Analyse en cours…" : (ai.items && ai.items.length) || res ? "Analyse terminée" : ai.error ? "Choisis une autre photo ou réessaie" : "Prête pour l’analyse par l’IA") + '</span></div>' +
-        '<button type="button" class="ne-ai-photo-remove" data-ne-aiphotoremove aria-label="Retirer la photo" title="Retirer la photo"' + (busy ? " disabled" : "") + '><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>';
+        '<button type="button" class="ne-ai-photo-remove" data-ne-aiphotoremove aria-label="Retirer la photo" title="Retirer la photo"' + (locked ? " disabled" : "") + '><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>';
     } else if (ai.photoLoading) {
       html += '<div class="ne-ai-photo-hint" role="status">Préparation de la photo…</div>';
-    } else if (!busy && !(ai.items && ai.items.length) && !res) {
-      html += '<div class="ne-ai-photo-hint">Prends une photo ou choisis-la dans ta galerie.</div>';
+    } else if (!busy && !dictation && !(ai.items && ai.items.length) && !res) {
+      html += '<div class="ne-ai-photo-hint">Ajoute une photo ou dicte ta description (60 s max).</div>';
     }
     if (busy) {
       html += '<div class="ne-ai-wait" role="status" aria-live="polite"><span class="ne-spin" aria-hidden="true"></span><span>' + (ai.fallback ? "L’estimation prend un peu plus de temps, patiente un instant…" : (ai.image ? "L’IA analyse ta photo…" : "L’IA estime ton plat…")) + '</span></div>' +
@@ -1931,7 +1939,7 @@
     }
   }
   function pickAiPhoto() {
-    if (!sheet || !sheet.ai || sheet.ai.busy || sheet.ai.photoLoading) return;
+    if (!sheet || !sheet.ai || sheet.ai.busy || sheet.ai.photoLoading || voiceFor(sheet.ai)) return;
     saveAiManualDraft();
     if (!aiPhotoInput) {
       // Hors de la feuille : une nouvelle vue de la feuille ne perd pas le fichier choisi.
@@ -1967,7 +1975,7 @@
     aiPhotoInput.click();
   }
   function removeAiPhoto() {
-    if (!sheet || !sheet.ai || sheet.ai.busy) return;
+    if (!sheet || !sheet.ai || sheet.ai.busy || voiceFor(sheet.ai)) return;
     saveAiManualDraft();
     clearAiPhotoResult(sheet.ai);
     sheet.ai.image = null;
@@ -1980,9 +1988,336 @@
     aiFail("Impossible d’estimer ce plat à partir de la photo. Réessaie avec une autre photo, décris ton plat, ou saisis les valeurs toi-même.");
   }
 
+  /* Dictée vocale : enregistrement local, transcription par le serveur. */
+  var voiceSession = null;
+  var VOICE_MAX_MS = 60000;
+  var VOICE_CLOSE = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>';
+  var VOICE_MIC = '<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2.5" width="6" height="12" rx="3"/><path d="M5.5 10.5v1a6.5 6.5 0 0 0 13 0v-1M12 18v3.5M8.5 21.5h7"/></svg>';
+  var VOICE_STOP = '<svg width="21" height="21" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor"/></svg>';
+
+  function voiceFor(ai) { return voiceSession && voiceSession.ai === ai ? voiceSession : null; }
+  function voiceCurrent(s) { return !!s && voiceSession === s && !!sheet && sheet.kind === "add" && sheet.ai === s.ai; }
+  function voiceTime(sec) { sec = Math.max(0, Math.min(60, Math.floor(sec))); return "0:" + (sec < 10 ? "0" : "") + sec; }
+  function resizeAiText() {
+    var el = document.getElementById("neAiText");
+    if (!el || el.tagName !== "TEXTAREA") return;
+    el.style.height = "44px";
+    var h = el.scrollHeight + 2;
+    el.style.height = Math.max(44, Math.min(132, h)) + "px";
+    el.style.overflowY = h > 132 ? "auto" : "hidden";
+  }
+  function voiceButton(ai, locked) {
+    var s = voiceFor(ai), rec = s && s.state === "recording";
+    var label = rec ? "Arrêter l’enregistrement et transcrire" : "Dicter la description du plat";
+    var disabled = ai.busy || ai.photoLoading || (s && !rec);
+    return '<button type="button" class="ne-ai-camera ne-ai-mic' + (rec ? ' is-recording' : '') + '" data-ne-aimic aria-label="' + label + '" title="' + label + '" aria-pressed="' + (rec ? "true" : "false") + '"' + (disabled ? " disabled" : "") + '>' + (rec ? VOICE_STOP : VOICE_MIC) + '</button>';
+  }
+  function voicePanel(ai) {
+    var s = voiceFor(ai);
+    var cancel = '<button type="button" class="ne-voice-cancel" data-ne-aivoicecancel aria-label="Annuler la dictée" title="Annuler la dictée"><span>' + VOICE_CLOSE + '</span></button>';
+    if (s && s.state === "recording") {
+      var secs = (Date.now() - s.started) / 1000;
+      return '<div class="ne-voice is-recording"><div class="ne-voice-row"><span class="ne-voice-dot" aria-hidden="true"></span><b>Enregistrement</b>' +
+        '<span class="ne-voice-timer" role="timer" aria-label="Durée de l’enregistrement"><b id="neVoiceTime">' + voiceTime(secs) + '</b> / 0:60</span>' + cancel + '</div>' +
+        '<div class="ne-voice-bottom"><span class="ne-voice-level" id="neVoiceLevel" role="img" aria-label="Niveau sonore du micro"><i></i><i></i><i></i><i></i><i></i><i></i></span>' +
+        '<span id="neVoiceHint">' + (secs >= 50 ? "Arrêt automatique imminent" : "Touche encore pour terminer") + '</span></div></div>';
+    }
+    if (s && s.state === "requesting") {
+      return '<div class="ne-voice is-single"><div class="ne-voice-row" role="status"><span class="ne-spin" aria-hidden="true"></span><b class="ne-voice-grow">Autorisation du micro…</b>' + cancel + '</div></div>';
+    }
+    if (s) {
+      return '<div class="ne-voice' + (s.auto ? '' : ' is-single') + '"><div class="ne-voice-row"><span class="ne-spin" aria-hidden="true"></span><b class="ne-voice-grow" role="status">Transcription…</b>' + cancel + '</div>' +
+        (s.auto ? '<div class="ne-voice-bottom"><span>Limite de 60 s atteinte.</span></div>' : '') + '</div>';
+    }
+    if (ai.voiceError) return '<div class="ne-voice-error" role="alert">' + esc(ai.voiceError) + '</div>';
+    if (ai.voiceDone && !ai.busy && !(ai.items && ai.items.length) && !ai.result) return '<div class="ne-ai-photo-hint" role="status">Texte transcrit. Corrige-le si besoin, puis touche Estimer.</div>';
+    return "";
+  }
+  function refreshVoice() {
+    if (!sheet || sheet.kind !== "add") return;
+    var card = document.querySelector("#neSheetBack .ne-ai");
+    if (!card) return;
+    saveAiManualDraft();
+    if (sheet.ai.result) readAiFields();
+    var field = document.getElementById("neAiText");
+    if (field) sheet.ai.text = field.value;
+    var active = document.activeElement;
+    var activeId = active && active.id;
+    var activeAttr = null;
+    ["data-ne-aimic", "data-ne-aivoicecancel", "data-ne-aiphoto", "data-ne-ai", "data-ne-aigrams", "data-ne-aif", "data-ne-cf"].some(function (a) {
+      if (active && active.hasAttribute && active.hasAttribute(a)) { activeAttr = a; return true; }
+      return false;
+    });
+    var activeVal = activeAttr ? active.getAttribute(activeAttr) : "";
+    var start = null, end = null, fieldScroll = field ? field.scrollTop : 0;
+    if (active && card.contains(active)) { try { start = active.selectionStart; end = active.selectionEnd; } catch (e) {} }
+    var body = card.closest(".ne-body"), scroll = body ? body.scrollTop : 0;
+    card.outerHTML = aiCard(false);
+    resizeAiText();
+    var next = document.querySelector("#neSheetBack .ne-ai");
+    var f = null;
+    if (active && card.contains(active) && next) {
+      if (activeId) f = document.getElementById(activeId);
+      else if (activeAttr) {
+        Array.prototype.some.call(next.querySelectorAll("[" + activeAttr + "]"), function (el) {
+          if (el.getAttribute(activeAttr) === activeVal) { f = el; return true; }
+          return false;
+        });
+      }
+    }
+    if (f && !f.disabled) {
+      try { f.focus({ preventScroll: true }); } catch (e) { f.focus(); }
+      try { if (start != null) f.setSelectionRange(start, end == null ? start : end); } catch (e) {}
+      if (f.id === "neAiText") f.scrollTop = fieldScroll;
+    }
+    if (body) body.scrollTop = scroll;
+    if (voiceSession) updateVoiceMeter(voiceSession);
+  }
+  function voiceRelease(s) {
+    clearTimeout(s.limitTimer); clearInterval(s.timer);
+    s.limitTimer = null; s.timer = null;
+    if (s.frame) { cancelAnimationFrame(s.frame); s.frame = null; }
+    if (s.stream) {
+      s.stream.getTracks().forEach(function (tr) { tr.onended = null; try { tr.stop(); } catch (e) {} });
+      s.stream = null;
+    }
+    try { if (s.source) s.source.disconnect(); } catch (e) {}
+    s.source = null; s.analyser = null;
+    if (s.ctx) { try { var p = s.ctx.close(); if (p && p.catch) p.catch(function () {}); } catch (e) {} s.ctx = null; }
+  }
+  function cancelVoice(silent) {
+    var s = voiceSession;
+    if (!s) return;
+    voiceSession = null;
+    if (s.recorder) {
+      s.recorder.ondataavailable = null; s.recorder.onstop = null; s.recorder.onerror = null;
+      try { if (s.recorder.state !== "inactive") s.recorder.stop(); } catch (e) {}
+    }
+    clearTimeout(s.timeout);
+    if (s.ctl) { try { s.ctl.abort(); } catch (e) {} }
+    voiceRelease(s);
+    s.chunks = [];
+    if (!silent && sheet && sheet.ai === s.ai) refreshVoice();
+  }
+  function voiceFail(s, message) {
+    if (!voiceCurrent(s)) { if (voiceSession === s) cancelVoice(true); return; }
+    cancelVoice(true);
+    s.ai.voiceError = message;
+    s.ai.voiceDone = false;
+    refreshVoice();
+  }
+  function voiceMime() {
+    var MR = window.MediaRecorder;
+    var ios = /iPad|iPhone|iPod/i.test(navigator.userAgent || "") || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    var types = ios ? ["audio/mp4", "audio/webm;codecs=opus", "audio/webm"] : ["audio/webm;codecs=opus", "audio/webm", "audio/mp4"];
+    if (MR && MR.isTypeSupported) {
+      for (var i = 0; i < types.length; i++) {
+        try { if (MR.isTypeSupported(types[i])) return types[i]; } catch (e) {}
+      }
+    }
+    return "";
+  }
+  function updateVoiceMeter(s) {
+    if (!s || s.state !== "recording") return;
+    var level = document.getElementById("neVoiceLevel");
+    if (!level) return;
+    var weights = [.55, .8, 1, .7, .9, .6];
+    Array.prototype.forEach.call(level.children, function (bar, i) {
+      bar.style.height = Math.round(4 + 18 * Math.min(1, (s.level || 0) * weights[i] * 1.25)) + "px";
+    });
+  }
+  function tickVoice(s) {
+    if (!voiceCurrent(s) || s.state !== "recording") return;
+    var elapsed = Date.now() - s.started;
+    if (elapsed >= VOICE_MAX_MS) { stopVoice(true); return; }
+    var t = document.getElementById("neVoiceTime");
+    if (t) t.textContent = voiceTime(elapsed / 1000);
+    var h = document.getElementById("neVoiceHint");
+    if (h && elapsed >= 50000) h.textContent = "Arrêt automatique imminent";
+  }
+  function startVoice() {
+    if (!sheet || !sheet.ai || sheet.ai.busy || sheet.ai.photoLoading || voiceSession) return;
+    var ai = sheet.ai;
+    ai.voiceError = ""; ai.voiceDone = false;
+    var s = { ai: ai, state: "requesting", chunks: [], level: 0 };
+    voiceSession = s;
+    if (window.isSecureContext === false || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) {
+      voiceFail(s, "L’enregistrement audio n’est pas disponible dans ce navigateur. Tu peux écrire ta description dans le champ.");
+      return;
+    }
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (AC) {
+      try {
+        s.ctx = new AC();
+        if (s.ctx.state === "suspended" && s.ctx.resume) { var resumed = s.ctx.resume(); if (resumed && resumed.catch) resumed.catch(function () {}); }
+      } catch (e) { s.ctx = null; }
+    }
+    refreshVoice();
+    var request;
+    try {
+      request = navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    } catch (e) { request = Promise.reject(e); }
+    Promise.resolve(request).then(function (stream) {
+      if (!voiceCurrent(s)) { stream.getTracks().forEach(function (tr) { tr.stop(); }); return; }
+      s.stream = stream;
+      try {
+        var mime = voiceMime();
+        var opts = mime ? { mimeType: mime, audioBitsPerSecond: 64000 } : { audioBitsPerSecond: 64000 };
+        try { s.recorder = new window.MediaRecorder(stream, opts); }
+        catch (e) { s.recorder = mime ? new window.MediaRecorder(stream, { mimeType: mime }) : new window.MediaRecorder(stream); }
+        s.mime = s.recorder.mimeType || mime || "";
+        s.recorder.ondataavailable = function (ev) { if (voiceSession === s && ev.data && ev.data.size) s.chunks.push(ev.data); };
+        s.recorder.onerror = function () { voiceFail(s, "L’enregistrement a été interrompu. Réessaie ou écris ta description."); };
+        s.recorder.onstop = function () { finishVoice(s); };
+        s.recorder.start();
+      } catch (e) {
+        voiceFail(s, "Impossible de démarrer l’enregistrement. Réessaie ou écris ta description.");
+        return;
+      }
+      s.state = "recording";
+      s.started = Date.now();
+      s.limitTimer = setTimeout(function () { if (voiceCurrent(s)) stopVoice(true); }, VOICE_MAX_MS);
+      s.timer = setInterval(function () { tickVoice(s); }, 200);
+      stream.getAudioTracks().forEach(function (tr) {
+        tr.onended = function () { if (voiceCurrent(s) && s.state === "recording") stopVoice(false); };
+      });
+      if (s.ctx) {
+        try {
+          s.source = s.ctx.createMediaStreamSource(stream);
+          s.analyser = s.ctx.createAnalyser();
+          s.analyser.fftSize = 512;
+          s.source.connect(s.analyser);
+          var data = new Uint8Array(s.analyser.fftSize), last = 0;
+          var draw = function (now) {
+            if (!voiceCurrent(s) || s.state !== "recording" || !s.analyser) return;
+            if (now - last >= 60) {
+              last = now;
+              s.analyser.getByteTimeDomainData(data);
+              var sum = 0;
+              for (var i = 0; i < data.length; i++) { var v = (data[i] - 128) / 128; sum += v * v; }
+              s.level = Math.min(1, Math.sqrt(sum / data.length) * 5);
+              updateVoiceMeter(s);
+            }
+            s.frame = requestAnimationFrame(draw);
+          };
+          s.frame = requestAnimationFrame(draw);
+        } catch (e) { /* L’enregistrement reste possible sans indicateur de niveau. */ }
+      }
+      refreshVoice();
+    }).catch(function (err) {
+      if (!voiceCurrent(s)) return;
+      var name = err && err.name;
+      var msg;
+      if (name === "NotAllowedError" || name === "PermissionDeniedError" || name === "SecurityError") {
+        msg = "Accès au micro refusé. Autorise le micro dans les réglages de ton navigateur, ou écris ta description.";
+      } else if (name === "NotFoundError" || name === "DevicesNotFoundError") {
+        msg = "Aucun micro détecté. Tu peux écrire ta description dans le champ.";
+      } else {
+        msg = "Impossible d’accéder au micro. Réessaie ou écris ta description.";
+      }
+      voiceFail(s, msg);
+    });
+  }
+  function stopVoice(auto) {
+    var s = voiceSession;
+    if (!voiceCurrent(s) || s.state !== "recording") return;
+    s.state = "transcribing";
+    s.auto = !!auto;
+    clearTimeout(s.limitTimer); clearInterval(s.timer);
+    s.timeout = setTimeout(function () {
+      voiceFail(s, "La transcription prend trop de temps. Réessaie ou écris ta description.");
+    }, 30000);
+    try {
+      if (s.recorder.state === "inactive") finishVoice(s);
+      else s.recorder.stop();
+    } catch (e) {
+      voiceFail(s, "Impossible de terminer l’enregistrement. Réessaie ou écris ta description.");
+      return;
+    }
+    refreshVoice();
+  }
+  function finishVoice(s) {
+    if (!voiceCurrent(s) || s.finished) return;
+    s.finished = true;
+    var type = (s.recorder && s.recorder.mimeType) || (s.chunks[0] && s.chunks[0].type) || s.mime || "audio/webm";
+    voiceRelease(s);
+    if (s.state === "recording") {
+      s.state = "transcribing";
+      s.timeout = setTimeout(function () { voiceFail(s, "La transcription prend trop de temps. Réessaie ou écris ta description."); }, 30000);
+    }
+    var blob = new Blob(s.chunks, { type: type });
+    s.chunks = [];
+    if (!blob.size) {
+      voiceFail(s, "Aucun son enregistré. Touche le micro pour réessayer, ou écris ta description.");
+      return;
+    }
+    var reader = new FileReader();
+    reader.onerror = function () { voiceFail(s, "Impossible de lire l’enregistrement. Réessaie ou écris ta description."); };
+    reader.onload = function () {
+      if (!voiceCurrent(s)) return;
+      var audio = reader.result;
+      if (typeof audio !== "string" || !audio) {
+        voiceFail(s, "Impossible de lire l’enregistrement. Réessaie ou écris ta description.");
+        return;
+      }
+      s.ctl = window.AbortController ? new AbortController() : null;
+      var opts = { method: "POST", cache: "no-store", headers: authHeaders(token(), true), body: JSON.stringify({ audio: audio }) };
+      if (s.ctl) opts.signal = s.ctl.signal;
+      fetch(API_BASE + "/api/nutrition/transcribe", opts).then(readJson).then(function (res) {
+        if (!voiceCurrent(s)) return;
+        var d = res.d;
+        if (!res.ok || d.ok !== true || typeof d.text !== "string") {
+          var msg = "La transcription a échoué. Réessaie ou écris ta description.";
+          if (res.status === 401 || res.status === 403) msg = "L’envoi de la dictée a été refusé par le serveur. Tu peux écrire ta description dans le champ.";
+          if (res.status === 413) msg = "L’enregistrement est trop volumineux. Fais une dictée plus courte, ou écris ta description.";
+          voiceFail(s, msg);
+          return;
+        }
+        var added = d.text.replace(/\s+/g, " ").trim();
+        if (!added) {
+          voiceFail(s, "Aucune parole reconnue. Touche le micro pour réessayer, ou écris ta description.");
+          return;
+        }
+        var field = document.getElementById("neAiText");
+        var previous = field ? field.value : String(s.ai.text || "");
+        var base = previous.replace(/\s+$/, "");
+        var separator = /[,;:.!?…]$/.test(base) ? " " : ", ";
+        s.ai.text = previous.trim() ? base + separator + added : added;
+        if (field) field.value = s.ai.text;
+        clearTimeout(s.timeout);
+        voiceSession = null;
+        s.ai.voiceError = "";
+        s.ai.voiceDone = true;
+        refreshVoice();
+        field = document.getElementById("neAiText");
+        if (field) {
+          try { field.focus({ preventScroll: true }); } catch (e) { field.focus(); }
+          try { field.setSelectionRange(field.value.length, field.value.length); } catch (e) {}
+          field.scrollTop = field.scrollHeight;
+          resizeAiText();
+        }
+      }).catch(function () {
+        if (voiceCurrent(s)) voiceFail(s, "La transcription a échoué. Vérifie ta connexion et réessaie, ou écris ta description.");
+      });
+    };
+    try { reader.readAsDataURL(blob); }
+    catch (e) { voiceFail(s, "Impossible de lire l’enregistrement. Réessaie ou écris ta description."); }
+  }
+  function toggleVoice() {
+    if (!sheet || !sheet.ai) return;
+    var s = voiceFor(sheet.ai);
+    if (s) { if (s.state === "recording") stopVoice(false); return; }
+    startVoice();
+  }
+  window.addEventListener("pagehide", function () { cancelVoice(true); });
+  document.addEventListener("visibilitychange", function () {
+    if (document.visibilityState === "hidden" && voiceSession && voiceSession.state === "recording") stopVoice(false);
+  });
+  window.addEventListener("resize", resizeAiText);
+
   function estimateAI() {
     if (!sheet || !sheet.ai) return;
-    if (sheet.ai.busy) return; // pas de double envoi pendant l’attente
+    if (sheet.ai.busy || voiceFor(sheet.ai)) return; // pas de double envoi pendant l’attente
     var input = document.getElementById("neAiText");
     var text = input ? input.value.trim() : sheet.ai.text;
     sheet.ai.text = text;
@@ -1993,6 +2328,7 @@
     var seq = aiSeq;
     var payload = { text: text, description: text, meal: sheet.slot, date: sheet.date || currentDate() };
     if (sheet.ai.image) payload.image = sheet.ai.image;
+    sheet.ai.voiceError = ""; sheet.ai.voiceDone = false;
     sheet.ai.fallback = false;
     sheet.ai.busy = true; sheet.ai.error = ""; sheet.ai.manual = false; sheet.ai.result = null; sheet.ai.items = null; sheet.ai.note = "";
     renderAdd();
@@ -2427,6 +2763,8 @@
         openWeight({ food: fr, slot: sheet.slot, date: currentDate(), mode: "add", returnTo: snapshot });
         return;
       }
+      if (t.closest("[data-ne-aimic]")) { toggleVoice(); return; }
+      if (t.closest("[data-ne-aivoicecancel]")) { cancelVoice(false); return; }
       if (t.closest("[data-ne-aiphoto]")) { pickAiPhoto(); return; }
       if (t.closest("[data-ne-aiphotoremove]")) { removeAiPhoto(); return; }
       if (t.closest("[data-ne-ai]")) { estimateAI(); return; }
@@ -2502,7 +2840,7 @@
       }
       return;
     }
-    if (t.id === "neAiText" && sheet.kind === "add") { sheet.ai.text = t.value; return; }
+    if (t.id === "neAiText" && sheet.kind === "add") { sheet.ai.text = t.value; resizeAiText(); return; }
     if (t.id === "neTplName" && inTemplate()) { sheet.tpl.name = t.value; sheet.tpl.dirty = true; return; }
     if (t.matches && t.matches("[data-ne-tqty]") && inTemplate()) { setTplAmount(Number(t.getAttribute("data-ne-tqty")), num(t.value), false); return; }
     if (t.matches && t.matches("[data-ne-aigrams]") && sheet.kind === "add") { t.style.width = aiQtyWidth(t.value); setAiGrams(Number(t.getAttribute("data-ne-aigrams")), num(t.value), false); return; }
