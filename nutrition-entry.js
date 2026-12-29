@@ -1,4 +1,5 @@
-/* ===== v1.4.29 — Estimation IA par photo =====
+/* ===== v1.4.30 — Dictée vocale dans l’estimation IA =====
+===== v1.4.29 — Estimation IA par photo =====
 ===== v1.4.28 — Pictogrammes et hiérarchie des cartes de repas =====
 ===== v1.4.27 — Résultats USDA dans la recherche et estimation IA directe =====
 ===== v1.4.26 — Table Ciqual 2025 (3 479 aliments) à la place de Ciqual 2020 =====
