@@ -1,4 +1,4 @@
-/* ===== v1.4.23 — Catalogue, favoris et repas types synchronisés immédiatement avec VFC Botty, avec reprise hors connexion =====
+/* ===== v1.4.24 — Catalogue, favoris et repas types synchronisés immédiatement avec VFC Botty, avec reprise hors connexion =====
 ===== v1.4.21 — Module nutrition : feuille iOS commune (modale, crans moyen/plein écran, poignée, fond bloqué),
    onglets Favoris / Repas types / IA, recherche unifiée, repas types éditables (favoris multi-créneaux), poids IA conservé
 ===== v1.4.20 — Estimation IA asynchrone via Garmin Botty (202 → pending → done)
@@ -63,6 +63,7 @@
     if (Array.isArray(extra.templates)) { base.templates = clone(extra.templates); base.templatesMigrated = true; }
     if (extra.templatesUpdatedAt) base.templatesUpdatedAt = extra.templatesUpdatedAt;
     if (extra.updatedAt) base.updatedAt = extra.updatedAt;
+    if (extra.authority) base.authority = extra.authority;
     return base;
   }
   /* ---------------- catalogue serveur : conversion, fusion et reprise ---------------- */
@@ -74,6 +75,7 @@
   var SLOT_TO_API = { breakfast: "breakfast", lunch: "lunch", day: "daySnacks", dinner: "dinner", evening: "eveningSnacks" };
   var catBase = null, catPending = false, catChain = Promise.resolve(), catQueued = null, catRetry = null, catRevision = 0;
   var catBaseKnown = false;
+  var remoteAuthoritySeen = null;
 
   function stable(v) {
     if (Array.isArray(v)) return "[" + v.map(stable).join(",") + "]";
@@ -261,6 +263,7 @@
     catalog.presets = clone(st.presets || {});
     catalog.deletedTemplates = clone(st.deletedTemplates || []);
     if (st.authority) catalog.authority = st.authority;
+    else if (remoteAuthoritySeen) catalog.authority = remoteAuthoritySeen;
     ensureFavMaps(catalog);
     syncFavoriteMealsFromTemplates(false);
     saveLocalCatalog();
@@ -300,6 +303,7 @@
       var legacyChanged = !!catalog.legacyCatalogChanges;
       var authorityAdopted = false;
       var remoteAuthority = remote.authority || null;
+      if (remoteAuthority) remoteAuthoritySeen = remoteAuthority;
       var seenAuthority = null;
       try { seenAuthority = localStorage.getItem(LS_CAT_AUTHORITY); } catch (e) {}
       if (remote.blank) merged = local;
@@ -319,6 +323,8 @@
         } else merged = mergeState3(catBase, local, remote, true, catPending || forceWrite);
       }
       if (!merged.foods.length && remote.foods.length) merged.foods = clone(remote.foods);
+      if (!merged.authority && remoteAuthority) merged.authority = remoteAuthority;
+      if (!merged.authority && local.authority) merged.authority = local.authority;
 
       // Safety: an empty list caused by missing data must not erase existing data.
       var needsWrite = forceWrite || catPending || remote.blank || !sameCat(encodeCatalog(merged), encodeCatalog(remote));
@@ -395,7 +401,7 @@
   }
   function initCatalog() {
     if (catalogReady) return catalogReady;
-    catalogReady = fetch("./nutrition-catalog.json?v=1.4.23", { cache: "no-cache" }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; })
+    catalogReady = fetch("./nutrition-catalog.json?v=1.4.24", { cache: "no-cache" }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; })
       .then(function (seed) {
         var local = loadLocalCatalog();
         seedCatalog = seed ? clone(seed) : null;
