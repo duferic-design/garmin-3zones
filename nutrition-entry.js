@@ -1,4 +1,5 @@
-/* ===== v1.4.26 — Table Ciqual 2025 (3 479 aliments) à la place de Ciqual 2020 =====
+/* ===== v1.4.27 — Résultats USDA dans la recherche et estimation IA directe =====
+===== v1.4.26 — Table Ciqual 2025 (3 479 aliments) à la place de Ciqual 2020 =====
 ===== v1.4.25 — Repas types filtrés par repas et ajout rapide ⚡ synchronisé =====
 ===== v1.4.24 — Catalogue, favoris et repas types synchronisés immédiatement avec VFC Botty, avec reprise hors connexion =====
 ===== v1.4.21 — Module nutrition : feuille iOS commune (modale, crans moyen/plein écran, poignée, fond bloqué),
@@ -136,7 +137,7 @@
       unit: weight ? (f.unit === "ml" ? "ml" : "g") : "unit",
       per100: apiMacro(f.per, weight ? 100 / basis : 1 / basis),
       defaultQty: num(f.defaultAmount) > 0 ? num(f.defaultAmount) : (weight ? 100 : 1),
-      source: f.source === "ciqual" ? "ciqual" : f.source === "off" ? "off" : f.source === "ia" || f.source === "ai" ? "ai" : f.source === "garmin" ? "garmin" : "custom"
+      source: f.source === "ciqual" ? "ciqual" : f.source === "usda" ? "usda" : f.source === "off" ? "off" : f.source === "ia" || f.source === "ai" ? "ai" : f.source === "garmin" ? "garmin" : "custom"
     };
     if (!weight) out.perUnit = apiMacro(f.per, 1 / basis);
     if (f.brand) out.brand = String(f.brand);
@@ -1290,7 +1291,7 @@
     var amount = food.defaultAmount != null ? food.defaultAmount : (food.kind === "weight" ? 100 : 1);
     var m = computeMacros(food, amount);
     var fav = isFavFood(slot, food.id);
-    var badge = opts.badge ? '<span class="ne-badge ' + (opts.badge === "Ciqual" ? "cq" : opts.badge === "Perso" ? "perso" : "off") + '">' + esc(opts.badge) + "</span>" : "";
+    var badge = opts.badge ? '<span class="ne-badge ' + (opts.badge === "Ciqual" || opts.badge === "USDA" ? "cq" : opts.badge === "Perso" ? "perso" : "off") + '">' + esc(opts.badge) + "</span>" : "";
     var star = opts.noStar ? "" : '<button type="button" class="ne-star sm' + (fav ? " on" : "") + '" data-ne-favfood="' + esc(food.id) + '" aria-label="' + (fav ? "Retirer des favoris" : "Épingler aux favoris") + '">' + starSvg(fav, 16) + "</button>";
     var line2 = opts.badge
       ? esc(opts.badge === "Ciqual" || opts.per100 !== false ? baseLabel(food) : baseLabel(food)) + " · P " + frNum(food.per.protein, 0) + " · G " + frNum(food.per.carbs, 0) + " · L " + frNum(food.per.fat, 0) + (opts.brand ? " · " + esc(opts.brand) : "")
@@ -1408,11 +1409,11 @@
     var html = "";
     var perso = q ? catalog.foods.filter(function (f) { return norm(f.name).indexOf(q) >= 0 || (f.aliases || []).some(function (al) { return norm(al).indexOf(q) >= 0; }); }) : [];
     var ext = sheet.barcodeResult ? [sheet.barcodeResult] : (sheet.results || []);
-    var cq = [], off = [], seen = {};
+    var cq = [], off = [], usda = [], seen = {};
     perso.forEach(function (f) { seen[norm(f.name)] = true; });
     ext.forEach(function (f) {
       if (f.source === "perso") { if (!seen[norm(f.name)]) { perso.push(f); seen[norm(f.name)] = true; } return; }
-      if (f.source === "ciqual") cq.push(f); else off.push(f);
+      if (f.source === "ciqual") cq.push(f); else if (f.source === "usda") usda.push(f); else off.push(f);
     });
     if (sheet.barcodeResult) html += '<div class="ne-sec"><span>Code-barres</span></div>';
     if (perso.length) {
@@ -1427,9 +1428,13 @@
       if (!sheet.barcodeResult) html += '<div class="ne-sec"><span>Open Food Facts</span><small>' + off.length + "</small></div>";
       html += off.map(function (f) { return foodRow(f, sheet.slot, { badge: "Open Food Facts", brand: f.brand }); }).join("");
     }
-    if (sheet.searching) html += '<div class="ne-empty ne-searching"><span class="ne-spin" aria-hidden="true"></span> Recherche Ciqual &amp; Open Food Facts…</div>';
+    if (usda.length) {
+      if (!sheet.barcodeResult) html += '<div class="ne-sec"><span>USDA</span><small>' + usda.length + "</small></div>";
+      html += usda.map(function (f) { return foodRow(f, sheet.slot, { badge: "USDA", brand: f.brand }); }).join("");
+    }
+    if (sheet.searching) html += '<div class="ne-empty ne-searching"><span class="ne-spin" aria-hidden="true"></span> Recherche Ciqual, Open Food Facts &amp; USDA…</div>';
     if (sheet.searchError) html += '<div class="ne-note warn">' + esc(sheet.searchError) + "</div>";
-    if (!sheet.searching && !perso.length && !cq.length && !off.length && !sheet.searchError) html += '<div class="ne-empty">Aucun résultat. Essaie un autre mot, scanne un code-barres ou utilise ✨ IA.</div>';
+    if (!sheet.searching && !perso.length && !cq.length && !off.length && !usda.length && !sheet.searchError) html += '<div class="ne-empty">Aucun résultat. Essaie un autre mot, scanne un code-barres ou utilise ✨ IA.</div>';
     if (forTemplate) html += '<div class="ne-cap center">Touche + pour ajouter l’aliment au repas type</div>';
     return html;
   }
@@ -1598,7 +1603,7 @@
   function normalizeApiResult(r) {
     if (!r || !r.name) return null;
     var src = String(r.source || r.badge || "").toLowerCase();
-    src = src.indexOf("ciqual") >= 0 ? "ciqual" : src.indexOf("perso") >= 0 || src.indexOf("catalog") >= 0 ? "perso" : "off";
+    src = src.indexOf("usda") >= 0 ? "usda" : src.indexOf("ciqual") >= 0 ? "ciqual" : src.indexOf("perso") >= 0 || src.indexOf("catalog") >= 0 ? "perso" : "off";
     var per = r.per100 || r.per || r;
     var unit = r.unit === "ml" ? "ml" : "g";
     return { id: (src + "_" + (r.id || r.code || slug(r.name))), name: r.name, brand: r.brand || "", source: src, kind: "weight", unit: unit, perAmount: 100, per: { calories: num(per.calories != null ? per.calories : per.kcal) || 0, protein: num(per.protein) || 0, carbs: num(per.carbs) || 0, fat: num(per.fat) || 0 }, defaultAmount: 100, defaultQty: "100 " + unit, typical: {}, historyAmounts: [100], aliases: [] };
@@ -1771,7 +1776,7 @@
     if (items) {
       if (!items.length) return false;
       sheet.ai.items = items.map(function (it) { return normalizeAiItem(it, text); });
-      var note = d.note || (d.result && d.result.note) || (d.estimate && d.estimate.note) || "";
+      var note = d.note || (typeof d.notes === "string" ? d.notes : Array.isArray(d.notes) ? d.notes.join(" ") : "") || (d.result && d.result.note) || (d.estimate && d.estimate.note) || "";
       sheet.ai.note = note ? String(note) : "";
       sheet.ai.result = null; sheet.ai.busy = false; sheet.ai.manual = false; sheet.ai.error = "";
       if (sheet.kind === "add") renderAdd();
@@ -1814,7 +1819,7 @@
       .then(function (res) {
         if (seq !== aiSeq) return;
         var d = res.d;
-        if (res.status === 202 || d.status === "pending" || d.status === "queued" || d.status === "running") {
+        if ((res.status === 202 && d.status !== "done") || d.status === "pending" || d.status === "queued" || d.status === "running") {
           var id = d.requestId || d.id;
           if (!id) { aiFail(AI_ERR_GENERIC); return; }
           aiTimer = setTimeout(function () { pollAi(String(id), seq, 1, Date.now()); }, AI_POLL_MS);
@@ -1929,7 +1934,7 @@
       '<button type="button" class="ne-x" data-ne-wclose aria-label="Fermer">×</button></div></div>' +
       '<div class="ne-wname">' + esc(shortName(food)) + "</div>" +
       (shortName(food) !== food.name ? '<div class="ne-wsub">' + esc(food.name.replace(shortName(food), "").replace(/^\s+/, "")) + "</div>" : "") +
-      '<div class="ne-wsub">' + sub + esc(baseLabel(food)) + (food.source === "ciqual" ? ' · <span class="ne-badge cq">Ciqual</span>' : food.source === "off" ? ' · <span class="ne-badge off">Open Food Facts</span>' : "") + "</div>" +
+      '<div class="ne-wsub">' + sub + esc(baseLabel(food)) + (food.source === "ciqual" ? ' · <span class="ne-badge cq">Ciqual</span>' : food.source === "off" ? ' · <span class="ne-badge off">Open Food Facts</span>' : food.source === "usda" ? ' · <span class="ne-badge cq">USDA</span>' : "") + "</div>" +
       '<div class="ne-fav-hint">' + (fav ? "<span>★ Favori " + esc(s.fav) + "</span> · épinglé aux favoris du " + esc(s.add) : "☆ Touche l’étoile pour l’épingler aux favoris du " + esc(s.add)) + "</div>" +
       '<div class="ne-wrow"><button type="button" class="ne-wbtn" data-ne-step="-1" aria-label="Moins"><b>−</b><small>' + esc(stepLabel(food)) + '</small></button>' +
       '<label class="ne-wbox"><input type="text" inputmode="decimal" id="neAmount" value="' + esc(fmtAmount(sheet.amount)) + '" aria-label="Quantité"><span>' + esc(food.kind === "weight" ? (food.unit || "g") : food.kind === "portion" ? "portion" + (sheet.amount > 1 ? "s" : "") : plural(food.unit || "unité", sheet.amount)) + "</span></label>" +
