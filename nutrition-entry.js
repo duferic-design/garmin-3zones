@@ -1,4 +1,6 @@
-/* ===== v1.4.20 — Estimation IA asynchrone via Garmin Botty (202 → pending → done)
+/* ===== v1.4.21 — Module nutrition : feuille iOS commune (modale, crans moyen/plein écran, poignée, fond bloqué),
+   onglets Favoris / Repas types / IA, recherche unifiée, repas types éditables (favoris multi-créneaux), poids IA conservé
+===== v1.4.20 — Estimation IA asynchrone via Garmin Botty (202 → pending → done)
    ===== v1.4.19 — Saisie nutrition manuelle v2 (PWA, onglet Nutrition uniquement) =====
    + par repas · ★ repas favori du créneau · favoris par repas · Ciqual / Open Food Facts · code-barres · estimation IA
    · réglage du poids avec macros en direct. Les repas sont écrits dans VFC Botty (POST /api/nutrition, calories brûlées conservées). */
@@ -14,7 +16,7 @@
     { key: "dinner", label: "Dîner", add: "Dîner", pill: "Dîner", fav: "Dîner", color: "#7C3AED" },
     { key: "evening", label: "Encas soir", add: "Encas soir", pill: "Soir", fav: "Soir", color: "#0D9488" }
   ];
-  var catalog = null, catalogReady = null, ciqual = null, ciqualReady = null;
+  var catalog = null, catalogReady = null, ciqual = null, ciqualReady = null, seedCatalog = null;
   var sheet = null; // état de la feuille ouverte
   var scanStream = null, scanTimer = null;
 
@@ -57,16 +59,20 @@
     if (extra.mealFavorites) SLOTS.forEach(function (s) { if (Array.isArray(extra.mealFavorites[s.key])) base.mealFavorites[s.key] = extra.mealFavorites[s.key].slice(); });
     if (extra.favoriteMeals) SLOTS.forEach(function (s) { if (Array.isArray(extra.favoriteMeals[s.key])) base.favoriteMeals[s.key] = clone(extra.favoriteMeals[s.key]); });
     if (extra.presets) Object.keys(extra.presets).forEach(function (k) { base.presets[k] = extra.presets[k]; });
+    if (Array.isArray(extra.templates)) { base.templates = clone(extra.templates); base.templatesMigrated = true; }
+    if (extra.templatesUpdatedAt) base.templatesUpdatedAt = extra.templatesUpdatedAt;
     if (extra.updatedAt) base.updatedAt = extra.updatedAt;
     return base;
   }
   function initCatalog() {
     if (catalogReady) return catalogReady;
-    catalogReady = fetch("./nutrition-catalog.json?v=1.4.20", { cache: "no-cache" }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; })
+    catalogReady = fetch("./nutrition-catalog.json?v=1.4.21", { cache: "no-cache" }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; })
       .then(function (seed) {
         var local = loadLocalCatalog();
+        seedCatalog = seed ? clone(seed) : null;
         catalog = ensureFavMaps(seed ? clone(seed) : { foods: [], presets: {} });
         if (local) mergeCatalog(catalog, local);
+        migrateTemplates();
         var t = token();
         if (!t) return catalog;
         return fetch(API_BASE + "/api/nutrition/catalog", { cache: "no-store", headers: { "Authorization": "Bearer " + t } })
@@ -74,24 +80,64 @@
           .then(function (remote) {
             if (remote) {
               var rc = remote.catalog && Array.isArray(remote.catalog.foods) ? remote.catalog : remote;
-              if (rc && Array.isArray(rc.foods)) { mergeCatalog(catalog, rc); saveLocalCatalog(); }
+              if (rc && Array.isArray(rc.foods)) {
+                var remoteBlank = !rc.foods.length && !rc.updatedAt && !Array.isArray(rc.templates);
+                if (!remoteBlank) mergeCatalog(catalog, rc);
+                else if (Array.isArray(rc.templates)) { catalog.templates = clone(rc.templates); catalog.templatesMigrated = true; }
+                migrateTemplates();
+                saveLocalCatalog();
+              }
             }
             return catalog;
           }).catch(function () { return catalog; });
       });
     return catalogReady;
   }
-  var putTimer = null;
+  var putTimer = null, putChain = Promise.resolve();
+  function catalogBodyFor(remote) {
+    // Base = catalogue serveur relu juste avant l'écriture ; on n'y modifie que les champs modèles / favoris
+    // (et on ajoute les aliments connus localement mais absents du serveur). Aucun aliment serveur n'est retiré.
+    var body;
+    var rc = remote && (remote.catalog && Array.isArray(remote.catalog.foods) ? remote.catalog : remote);
+    if (rc && Array.isArray(rc.foods) && rc.foods.length) {
+      body = clone(rc);
+      var ids = {};
+      body.foods.forEach(function (f) { if (f && f.id) ids[f.id] = true; });
+      catalog.foods.forEach(function (f) { if (f && f.id && !ids[f.id]) body.foods.push(clone(f)); });
+    } else {
+      body = clone(catalog);
+      if (rc && typeof rc === "object") Object.keys(rc).forEach(function (k) { if (body[k] === undefined) body[k] = rc[k]; });
+    }
+    delete body.ok;
+    body.mealFavorites = clone(catalog.mealFavorites || {});
+    body.favoriteMeals = clone(catalog.favoriteMeals || {});
+    body.templates = clone(catalog.templates || []);
+    body.templatesMigrated = true;
+    if (catalog.presets) body.presets = clone(catalog.presets);
+    body.updatedAt = catalog.updatedAt;
+    return body;
+  }
+  function pushCatalog() {
+    var t = token();
+    if (!t) return Promise.resolve(false);
+    putChain = putChain.then(function () {
+      return fetch(API_BASE + "/api/nutrition/catalog", { cache: "no-store", headers: { "Authorization": "Bearer " + t } })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .catch(function () { return null; })
+        .then(function (remote) {
+          var body = catalogBodyFor(remote);
+          return fetch(API_BASE + "/api/nutrition/catalog", { method: "PUT", cache: "no-store", headers: { "Authorization": "Bearer " + t, "Content-Type": "application/json" }, body: JSON.stringify(body) })
+            .then(function (r) { return r.ok; }, function () { return false; });
+        });
+    }, function () { return false; });
+    return putChain;
+  }
   function persistCatalog() {
     catalog.updatedAt = new Date().toISOString();
     saveLocalCatalog();
-    var t = token();
-    if (!t) return;
+    if (!token()) return;
     clearTimeout(putTimer);
-    putTimer = setTimeout(function () {
-      fetch(API_BASE + "/api/nutrition/catalog", { method: "PUT", cache: "no-store", headers: { "Authorization": "Bearer " + t, "Content-Type": "application/json" }, body: JSON.stringify(catalog) })
-        .then(function () {}, function () {});
-    }, 400);
+    putTimer = setTimeout(pushCatalog, 400);
   }
   function foodById(id) { if (!catalog) return null; for (var i = 0; i < catalog.foods.length; i++) if (catalog.foods[i].id === id) return catalog.foods[i]; return null; }
   function foodByName(name) {
@@ -282,6 +328,284 @@
     return commit(date);
   }
 
+  /* ---------------- v1.4.21 : repas types éditables ---------------- */
+  var SLOT_CHIP = { breakfast: "P'tit déj", lunch: "Déjeuner", day: "En-cas journée", dinner: "Dîner", evening: "En-cas soir" };
+  function aliasSlot(k) { return k === "daySnacks" ? "day" : k === "eveningSnacks" ? "evening" : k; }
+  function migrateTemplates() {
+    if (!catalog) return;
+    if (catalog.templatesMigrated && Array.isArray(catalog.templates)) { syncFavoriteMealsFromTemplates(false); return; }
+    if (Array.isArray(catalog.templates) && catalog.templates.length) { catalog.templatesMigrated = true; syncFavoriteMealsFromTemplates(false); return; }
+    var map = {}, order = [];
+    function add(fm, slot) {
+      if (!fm || !(fm.name || fm.label)) return;
+      var id = fm.id || (fm.preset ? "preset_" + fm.preset : "tpl_" + slug(fm.name));
+      var key = fm.preset ? "preset:" + fm.preset : "id:" + id;
+      // même repas présent dans plusieurs créneaux (ex. Poulet · Pâtes · Légumes au déjeuner et au dîner) → un seul modèle
+      if (!map[key]) {
+        var same = order.filter(function (k) { return norm(map[k].name) === norm(fm.name || fm.label); })[0];
+        if (same) key = same;
+      }
+      if (!map[key]) { map[key] = { id: id, name: fm.name || fm.label, items: clone(fm.items || []), slots: [], preset: fm.preset || undefined }; order.push(key); }
+      if (slot && map[key].slots.indexOf(slot) < 0) map[key].slots.push(slot);
+    }
+    [seedCatalog && seedCatalog.favoriteMeals, catalog.favoriteMeals].forEach(function (fm) {
+      if (!fm) return;
+      Object.keys(fm).forEach(function (k) { var slot = aliasSlot(k); if (!SLOTS.some(function (x) { return x.key === slot; })) return; (fm[k] || []).forEach(function (m) { add(m, slot); }); });
+    });
+    var presets = Object.assign({}, (seedCatalog && seedCatalog.presets) || {}, catalog.presets || {});
+    Object.keys(presets).forEach(function (k) {
+      var p = presets[k]; if (!p) return;
+      var found = order.some(function (key) { return map[key].preset === k; });
+      if (!found) add({ id: "preset_" + k, preset: k, name: p.label, items: p.items }, k === "pti_dej" ? "breakfast" : k === "encas_soir" ? "evening" : null);
+    });
+    catalog.templates = order.map(function (k) { return map[k]; });
+    catalog.templatesMigrated = true;
+    syncFavoriteMealsFromTemplates(false);
+  }
+  function templates() { if (!catalog) return []; if (!Array.isArray(catalog.templates)) migrateTemplates(); return catalog.templates || []; }
+  function templateById(id) {
+    var list = templates();
+    for (var i = 0; i < list.length; i++) if (list[i].id === id) return list[i];
+    // anciens identifiants de presets
+    if (id && id.indexOf("preset_") === 0) { var pk = id.slice(7); for (var j = 0; j < list.length; j++) if (list[j].preset === pk) return list[j]; }
+    return null;
+  }
+  function syncFavoriteMealsFromTemplates(touch) {
+    if (!Array.isArray(catalog.templates)) return;
+    var fm = {};
+    SLOTS.forEach(function (sl) { fm[sl.key] = []; });
+    catalog.templates.forEach(function (t) {
+      (t.slots || []).forEach(function (slot) {
+        slot = aliasSlot(slot);
+        if (!fm[slot]) return;
+        var o = { id: t.id, name: t.name, items: clone(t.items || []), totals: totalsOf(t.items || []) };
+        if (t.preset) o.preset = t.preset;
+        fm[slot].push(o);
+      });
+    });
+    catalog.favoriteMeals = fm;
+    if (touch) catalog.templatesUpdatedAt = new Date().toISOString();
+  }
+  function syncPresetsFromTemplates() {
+    (catalog.templates || []).forEach(function (t) {
+      if (t.preset && catalog.presets && catalog.presets[t.preset]) {
+        catalog.presets[t.preset].items = clone(t.items || []);
+        catalog.presets[t.preset].totals = totalsOf(t.items || []);
+      }
+    });
+  }
+
+  /* éléments éditables d'un repas type : quantité + valeurs de référence pour recalculer en direct */
+  function draftFromLogged(it) {
+    var q = parseQty(it.qty);
+    var amount = q.amount != null && q.amount > 0 ? q.amount : 1;
+    var unit = q.unit || "";
+    if (/x\s*100/i.test(it.qty || "")) unit = "g";
+    if (!unit && q.amount == null) unit = "";
+    return { name: it.name, food: it.food || null, amount: amount, unit: unit, baseAmount: amount, qty: it.qty || "",
+      base: { calories: num(it.calories) || 0, protein: num(it.protein) || 0, carbs: num(it.carbs) || 0, fat: num(it.fat) || 0 } };
+  }
+  function draftFromFood(food, amount) {
+    if (amount == null) amount = food.defaultAmount != null ? food.defaultAmount : (food.kind === "weight" ? 100 : 1);
+    var m = computeMacros(food, amount);
+    var unit = food.kind === "weight" ? (food.unit || "g") : food.kind === "portion" ? "portion" : (food.unit || "unité");
+    return { name: food.name, food: food.id || null, amount: amount, unit: unit, baseAmount: amount, qty: qtyLabel(food, amount), base: { calories: m.calories || 0, protein: m.protein || 0, carbs: m.carbs || 0, fat: m.fat || 0 }, foodObj: food.source && food.source !== "perso" ? clone(food) : null };
+  }
+  function draftFromAi(it) {
+    var m = aiItemMacros(it);
+    var g = num(it.grams);
+    if (g == null || !(g > 0)) g = 100;
+    return { name: it.name, food: null, amount: g, unit: "g", baseAmount: g, qty: fmtAmount(g) + " g", base: { calories: m.calories, protein: m.protein, carbs: m.carbs, fat: m.fat } };
+  }
+  function draftMacros(d) {
+    var f = d.baseAmount > 0 ? d.amount / d.baseAmount : 1;
+    function c(k) { var v = (num(d.base[k]) || 0) * f; return Math.round(v * 10) / 10; }
+    return { calories: c("calories"), protein: c("protein"), carbs: c("carbs"), fat: c("fat") };
+  }
+  function draftUnitLabel(d) {
+    if (!d.unit) return "";
+    if (d.unit === "portion") return d.amount > 1 ? "portions" : "portion";
+    if (d.unit === "g" || d.unit === "ml") return d.unit;
+    return plural(d.unit, d.amount);
+  }
+  function draftToLogged(d) {
+    var m = draftMacros(d);
+    var qty;
+    if (d.qty && Math.abs(d.amount - d.baseAmount) < 1e-6) qty = d.qty;
+    else if (d.unit === "g" || d.unit === "ml") qty = fmtAmount(d.amount) + " " + d.unit;
+    else if (d.unit === "portion") qty = d.amount === 1 ? "1 portion" : fmtAmount(d.amount) + " portions";
+    else if (d.unit) qty = fmtAmount(d.amount) + " " + plural(d.unit, d.amount);
+    else qty = fmtAmount(d.amount);
+    var o = { name: d.name, qty: qty, calories: Math.round(m.calories), protein: Math.round(m.protein), carbs: Math.round(m.carbs), fat: Math.round(m.fat) };
+    if (d.food) o.food = d.food;
+    return o;
+  }
+  function draftStep(d) { return d.unit === "g" || d.unit === "ml" ? 10 : d.unit === "portion" ? 0.5 : 1; }
+  function draftTotals(items) {
+    var t = { calories: 0, protein: 0, carbs: 0, fat: 0 };
+    (items || []).forEach(function (d) { var m = draftMacros(d); ["calories", "protein", "carbs", "fat"].forEach(function (k) { t[k] += m[k]; }); });
+    return t;
+  }
+
+  function openTemplate(id) {
+    var t = templateById(id);
+    if (!t || !sheet) return;
+    sheet.view = "template";
+    sheet.tpl = { id: t.id, isNew: false, name: t.name, slots: (t.slots || []).map(aliasSlot), items: (t.items || []).map(draftFromLogged), confirmDelete: false, tool: "search", dirty: false };
+    sheet.q = ""; sheet.results = null; sheet.barcodeResult = null; sheet.searchError = "";
+    sheet.ai = { text: "", result: null, busy: false, error: "" };
+    renderAdd();
+    var b = document.querySelector("#neSheetBack .ne-body"); if (b) b.scrollTop = 0;
+  }
+  function openNewTemplate() {
+    if (!sheet) return;
+    sheet.view = "new";
+    sheet.tpl = { id: null, isNew: true, name: "", slots: [sheet.slot], items: [], confirmDelete: false, tool: "search", dirty: false };
+    sheet.q = ""; sheet.results = null; sheet.barcodeResult = null; sheet.searchError = "";
+    sheet.ai = { text: "", result: null, busy: false, error: "" };
+    renderAdd();
+  }
+  function leaveTemplateView() {
+    if (!sheet) return;
+    stopAiPoll();
+    sheet.view = "main";
+    sheet.tpl = null;
+    sheet.q = ""; sheet.results = null; sheet.barcodeResult = null; sheet.searchError = "";
+    sheet.ai = { text: "", result: null, busy: false, error: "" };
+    renderAdd();
+  }
+  function inTemplate() { return !!(sheet && sheet.kind === "add" && sheet.tpl && (sheet.view === "template" || sheet.view === "new")); }
+  function templateAddDraft(d) {
+    if (!inTemplate()) return;
+    sheet.tpl.items.push(d);
+    sheet.tpl.dirty = true;
+  }
+  function readTemplateName() {
+    var inp = document.getElementById("neTplName");
+    if (inp && sheet && sheet.tpl) sheet.tpl.name = inp.value;
+  }
+
+  function tplItemHtml(d, i) {
+    var m = draftMacros(d);
+    return '<div class="ne-titem" data-ne-titem="' + i + '"><div class="ne-titem-row">' +
+      '<div class="ne-titem-main"><div class="ne-titem-name">' + esc(shortName({ id: d.food || "", name: d.name })) + '</div>' +
+      '<div class="ne-titem-macros"><b class="k" data-ne-tk="' + i + '">' + frNum(m.calories, 0) + ' kcal</b><span class="p" data-ne-tp="' + i + '">P ' + frNum(m.protein, 1) + '</span><span class="g" data-ne-tg="' + i + '">G ' + frNum(m.carbs, 1) + '</span><span class="l" data-ne-tl="' + i + '">L ' + frNum(m.fat, 1) + '</span></div></div>' +
+      '<div class="ne-tqty"><button type="button" data-ne-tstep="-1" data-i="' + i + '" aria-label="Diminuer">−</button>' +
+      '<label><input type="text" inputmode="decimal" data-ne-tqty="' + i + '" value="' + esc(fmtAmount(d.amount)) + '" aria-label="Quantité de ' + esc(d.name) + '"><span>' + esc(draftUnitLabel(d)) + '</span></label>' +
+      '<button type="button" data-ne-tstep="1" data-i="' + i + '" aria-label="Augmenter">+</button></div>' +
+      '<button type="button" class="ne-tx" data-ne-tremove="' + i + '" aria-label="Retirer ' + esc(d.name) + '">×</button></div>' +
+      '<button type="button" class="ne-tswipe-del" data-ne-tremove="' + i + '" tabindex="-1">Retirer</button></div>';
+  }
+  function tplTotalsHtml() {
+    var t = draftTotals(sheet.tpl.items);
+    var n = sheet.tpl.items.length;
+    return '<span>' + n + " aliment" + (n > 1 ? "s" : "") + '</span><span>Total : <b>' + frNum(t.calories, 0) + ' kcal</b> · P ' + frNum(t.protein, 0) + ' · G ' + frNum(t.carbs, 0) + ' · L ' + frNum(t.fat, 0) + "</span>";
+  }
+  function refreshTplItem(i) {
+    if (!inTemplate()) return;
+    var d = sheet.tpl.items[i]; if (!d) return;
+    var m = draftMacros(d);
+    var set = function (a, txt) { var el = document.querySelector('#neSheetBack [data-ne-t' + a + '="' + i + '"]'); if (el) el.textContent = txt; };
+    set("k", frNum(m.calories, 0) + " kcal"); set("p", "P " + frNum(m.protein, 1)); set("g", "G " + frNum(m.carbs, 1)); set("l", "L " + frNum(m.fat, 1));
+    var tot = document.getElementById("neTplTotal"); if (tot) tot.innerHTML = tplTotalsHtml();
+  }
+  function setTplAmount(i, amount, syncInput) {
+    if (!inTemplate()) return;
+    var d = sheet.tpl.items[i];
+    if (!d || amount == null || !(amount > 0)) return;
+    d.amount = Math.round(amount * 10) / 10;
+    sheet.tpl.dirty = true;
+    if (syncInput) { var inp = document.querySelector('#neSheetBack [data-ne-tqty="' + i + '"]'); if (inp) inp.value = fmtAmount(d.amount); }
+    refreshTplItem(i);
+  }
+  function slotChipsHtml() {
+    return '<div class="ne-slots" role="group" aria-label="Favori pour">' + SLOTS.map(function (sl) {
+      var on = sheet.tpl.slots.indexOf(sl.key) >= 0;
+      return '<button type="button" class="ne-slotchip' + (on ? " on" : "") + '" data-ne-tslot="' + sl.key + '" aria-pressed="' + (on ? "true" : "false") + '">' + (on ? "★ " : "☆ ") + esc(SLOT_CHIP[sl.key]) + "</button>";
+    }).join("") + "</div>";
+  }
+  function templateHtml() {
+    var tp = sheet.tpl, s = slotOf(sheet.slot);
+    var html = '<div class="ne-top ne-tpltop"><button type="button" class="ne-backbtn" data-ne-tplback aria-label="Retour">‹</button>' +
+      '<h3>' + (tp.isNew ? "Nouveau repas type" : "Repas type") + '</h3><button type="button" class="ne-x" data-ne-close aria-label="Fermer">×</button></div>' +
+      '<div class="ne-body ne-tplbody">';
+    html += '<label class="ne-tplname"><span>Nom</span><input type="text" id="neTplName" value="' + esc(tp.name) + '" placeholder="Ex. Galettes de riz · Compote" autocomplete="off"></label>';
+    html += '<div class="ne-sec"><span>Favori pour</span><small>plusieurs créneaux possibles</small></div>' + slotChipsHtml();
+    html += '<div class="ne-sec"><span>Aliments</span><small>glisse vers la gauche pour retirer</small></div>';
+    html += '<div class="ne-tlist" id="neTplList">' + (tp.items.length ? tp.items.map(tplItemHtml).join("") : '<div class="ne-empty">Aucun aliment. Ajoute-en avec la recherche ou l’IA ci-dessous.</div>') + "</div>";
+    html += '<div class="ne-ttotal" id="neTplTotal">' + tplTotalsHtml() + "</div>";
+    html += '<div class="ne-sec"><span>Ajouter des aliments</span></div>';
+    html += '<div class="ne-search"><span class="ne-mag" aria-hidden="true">⌕</span><input type="search" id="neSearch" placeholder="Rechercher un aliment…" value="' + esc(sheet.q) + '" autocomplete="off" enterkeyhint="search">' +
+      '<button type="button" class="ne-barcode" data-ne-barcode aria-label="Scanner un code-barres">' + BARCODE_SVG + "</button></div>";
+    var q = norm(sheet.q);
+    if (q || sheet.barcodeResult || sheet.searching) {
+      html += unifiedResultsHtml(true);
+    } else {
+      html += '<div class="ne-tabs ne-tpltools" role="tablist"><button type="button" role="tab" class="ne-tab' + (tp.tool !== "ia" ? " on" : "") + '" data-ne-tpltool="search">★ Favoris ' + esc(s.fav) + '</button>' +
+        '<button type="button" role="tab" class="ne-tab ia' + (tp.tool === "ia" ? " on" : "") + '" data-ne-tpltool="ia">✨ IA</button></div>';
+      if (tp.tool === "ia") html += aiCard(false);
+      else {
+        var favIds = catalog.mealFavorites[sheet.slot] || [];
+        var favFoods = favIds.map(foodById).filter(Boolean);
+        html += favFoods.length ? favFoods.map(function (f) { return foodRow(f, sheet.slot, { shortName: shortName(f) }); }).join("") : '<div class="ne-empty">Aucun aliment favori pour ce créneau. Utilise la recherche.</div>';
+        html += '<div class="ne-sec"><span>Tous tes aliments habituels</span><small>' + catalog.foods.length + " aliments</small></div>";
+        html += catalog.foods.slice().sort(function (a, b) { return a.name.localeCompare(b.name, "fr"); }).map(function (f) { return foodRow(f, sheet.slot, { shortName: shortName(f) }); }).join("");
+      }
+    }
+    html += "</div>";
+    html += '<div class="ne-foot ne-tplfoot">';
+    if (tp.confirmDelete) {
+      html += '<div class="ne-confirm"><span>Supprimer « ' + esc(tp.name || "ce repas type") + ' » ?</span><div><button type="button" class="ne-cta ghost" data-ne-tpldelcancel>Annuler</button><button type="button" class="ne-cta danger solid" data-ne-tpldelok>Supprimer</button></div></div>';
+    } else {
+      html += '<button type="button" class="ne-cta" data-ne-tpladd' + (tp.items.length ? "" : " disabled") + ">Ajouter au " + esc(s.add) + "</button>" +
+        '<div class="ne-foot-row"><button type="button" class="ne-cta secondary" data-ne-tplsave>Enregistrer le modèle</button>' +
+        (tp.isNew ? "" : '<button type="button" class="ne-cta danger" data-ne-tpldel>Supprimer</button>') + "</div>" +
+        '<div class="ne-cap center">« Ajouter » ne modifie pas le modèle · « Enregistrer le modèle » sauvegarde nom, aliments et favoris</div>';
+    }
+    html += "</div>";
+    return html;
+  }
+  function saveTemplate() {
+    if (!inTemplate()) return;
+    readTemplateName();
+    var tp = sheet.tpl;
+    var name = String(tp.name || "").trim();
+    if (!name) { toast("Donne un nom au repas type."); var inp = document.getElementById("neTplName"); if (inp) inp.focus(); return; }
+    var items = tp.items.map(draftToLogged);
+    var list = templates();
+    var t = tp.id ? templateById(tp.id) : null;
+    if (!t) {
+      t = { id: "tpl_" + slug(name) + "_" + Date.now().toString(36), name: name, items: items, slots: [] };
+      list.push(t);
+      tp.id = t.id;
+    }
+    t.name = name; t.items = items; t.slots = tp.slots.slice();
+    tp.isNew = false; sheet.view = "template"; tp.dirty = false;
+    syncFavoriteMealsFromTemplates(true);
+    syncPresetsFromTemplates();
+    persistCatalog();
+    toast("Modèle enregistré ✓", 2200);
+    renderAdd();
+  }
+  function deleteTemplate() {
+    if (!inTemplate()) return;
+    var id = sheet.tpl.id;
+    catalog.templates = templates().filter(function (t) { return t.id !== id; });
+    syncFavoriteMealsFromTemplates(true);
+    persistCatalog();
+    toast("Repas type supprimé", 2000);
+    leaveTemplateView();
+    rerender();
+  }
+  function addTemplateToMeal() {
+    if (!inTemplate()) return;
+    if (!sheet.tpl.items.length) return;
+    var items = sheet.tpl.items.map(draftToLogged);
+    var slot = sheet.slot, date = sheet.date || currentDate();
+    closeSheet();
+    addItems(date, slot, items);
+  }
+
   /* ---------------- favoris ---------------- */
   function mealSignature(items) {
     return items.map(function (it) { return norm(it.name) + "@" + norm(it.qty); }).sort().join("|");
@@ -385,24 +709,186 @@
     });
   }
 
-  /* ---------------- feuilles ---------------- */
+  /* ---------------- feuilles ----------------
+     v1.4.21 — composant de feuille commun à TOUT le module nutrition (ajout, recherche, IA, code-barres,
+     poids d'un aliment, repas favori, personnalisation, détail / édition / création de repas type).
+     Modale : fond bloqué (body position:fixed + scroll mémorisé), fond assombri qui absorbe les touchers.
+     Crans iOS : moyen (~60 %) à l'ouverture, plein écran (100dvh, zones sûres) en tirant la poignée / l'en-tête vers le haut ;
+     tirer vers le bas : plein → moyen, moyen → retour (sous-vue) ou fermeture. */
+  var lockState = null;
+  var detent = "medium";
+  var drag = null;
+  function lockBody() {
+    if (lockState) return;
+    var y = window.scrollY || window.pageYOffset || 0;
+    lockState = { y: y };
+    var st = document.body.style;
+    st.position = "fixed"; st.top = (-y) + "px"; st.left = "0"; st.right = "0"; st.width = "100%";
+    document.body.classList.add("ne-locked");
+    document.documentElement.classList.add("ne-locked");
+  }
+  function unlockBody() {
+    if (!lockState) return;
+    var y = lockState.y; lockState = null;
+    var st = document.body.style;
+    st.position = ""; st.top = ""; st.left = ""; st.right = ""; st.width = "";
+    document.body.classList.remove("ne-locked");
+    document.documentElement.classList.remove("ne-locked");
+    window.scrollTo(0, y);
+  }
+  function sheetEl() { return document.querySelector("#neSheetBack .ne-sheet"); }
+  function applyDetent(d, animate) {
+    detent = d === "full" ? "full" : "medium";
+    var el = sheetEl(); if (!el) return;
+    el.style.transition = animate === false ? "none" : "";
+    el.style.height = "";
+    el.classList.toggle("ne-full", detent === "full");
+    el.classList.toggle("ne-medium", detent !== "full");
+    el.setAttribute("data-detent", detent);
+  }
+  function subViewBack() {
+    // retour d'une sous-vue vers l'écran précédent ; false si on est à la racine
+    if (!sheet) return false;
+    if (sheet.kind === "scan") { stopScan(); sheet = sheet.returnTo || null; if (sheet) renderCurrent(); else closeSheet(); return true; }
+    if (sheet.kind === "weight" && sheet.returnTo) { sheet = sheet.returnTo; renderCurrent(); return true; }
+    if (sheet.kind === "add" && sheet.view && sheet.view !== "main") { leaveTemplateView(); return true; }
+    if (sheet.kind === "customize" && sheet.returnTo) { sheet = sheet.returnTo; renderCurrent(); return true; }
+    return false;
+  }
+  function renderCurrent() {
+    if (!sheet) return;
+    if (sheet.kind === "add") renderAdd();
+    else if (sheet.kind === "weight") renderWeight();
+    else if (sheet.kind === "customize") renderCustomize();
+    else if (sheet.kind === "scan") renderScan();
+    else if (sheet.html) openBack(sheet.html, sheet.cls);
+  }
   function closeSheet() {
     stopScan();
-    stopAiPoll(); // v1.4.20 : fermer la feuille annule l’attente Garmin Botty
+    stopAiPoll(); // v1.4.20 : fermer la feuille annule l'attente Garmin Botty
     var el = document.getElementById("neSheetBack");
     if (el) el.remove();
     sheet = null;
+    detent = "medium";
+    unlockBody();
+  }
+  function structureSheet(sh) {
+    // poignée + en-tête collant + contenu défilant (+ pied fixe éventuel)
+    var grab = document.createElement("div");
+    grab.className = "ne-grabzone";
+    grab.setAttribute("data-ne-drag", "1");
+    grab.innerHTML = '<div class="ne-grabber" aria-hidden="true"></div>';
+    var sticky = document.createElement("div");
+    sticky.className = "ne-sticky";
+    sticky.setAttribute("data-ne-drag", "1");
+    sh.insertBefore(grab, sh.firstChild);
+    sh.insertBefore(sticky, grab.nextSibling);
+    var kids = Array.prototype.slice.call(sh.children);
+    var body = null, foot = null;
+    kids.forEach(function (k) { if (k.classList.contains("ne-body")) body = k; if (k.classList.contains("ne-foot")) foot = k; });
+    if (body) {
+      kids.forEach(function (k) {
+        if (k === grab || k === sticky || k === body || k === foot) return;
+        if (k.compareDocumentPosition(body) & Node.DOCUMENT_POSITION_FOLLOWING) sticky.appendChild(k);
+      });
+    } else {
+      var top = sh.querySelector(":scope > .ne-top");
+      if (top) sticky.appendChild(top);
+      body = document.createElement("div");
+      body.className = "ne-body";
+      Array.prototype.slice.call(sh.children).forEach(function (k) { if (k !== grab && k !== sticky && k !== foot) body.appendChild(k); });
+      sh.insertBefore(body, foot || null);
+    }
+    if (!sticky.children.length) sticky.classList.add("empty");
   }
   function openBack(html, cls) {
     var old = document.getElementById("neSheetBack");
+    var prevBody = old && old.querySelector(".ne-body");
+    var prevScroll = prevBody ? prevBody.scrollTop : 0;
+    var prevKey = old ? old.getAttribute("data-view") : null;
     if (old) old.remove();
+    if (!old) detent = "medium";
+    lockBody();
     var back = document.createElement("div");
     back.id = "neSheetBack";
     back.className = "sheet-back ne-back";
-    back.innerHTML = '<div class="sheet ne-sheet ' + (cls || "") + '" role="dialog" aria-modal="true">' + html + "</div>";
-    back.addEventListener("click", function (e) { if (e.target === back) closeSheet(); });
+    var viewKey = sheet ? (sheet.kind + ":" + (sheet.view || "") + ":" + (sheet.tab || "") + ":" + (sheet.mode || "")) : "";
+    back.setAttribute("data-view", viewKey);
+    back.innerHTML = '<div class="sheet ne-sheet ' + (cls || "") + " " + (detent === "full" ? "ne-full" : "ne-medium") + '" role="dialog" aria-modal="true" data-detent="' + detent + '">' + html + "</div>";
+    var sh = back.firstChild;
+    structureSheet(sh);
+    back.addEventListener("click", function (e) { if (e.target === back) { if (!subViewBack()) closeSheet(); } });
+    ["touchmove", "wheel"].forEach(function (evt) {
+      back.addEventListener(evt, function (e) { if (e.target === back || !sh.contains(e.target)) e.preventDefault(); }, { passive: false });
+    });
     document.body.appendChild(back);
+    var body = sh.querySelector(".ne-body");
+    if (body && prevKey === viewKey) body.scrollTop = prevScroll;
+    bindDrag(sh);
     return back;
+  }
+  var dragBound = false;
+  function bindDrag(sh) {
+    if (dragBound) return;
+    dragBound = true;
+    document.addEventListener("pointerdown", function (ev) {
+      sh = sheetEl();
+      if (!sh || !(ev.target instanceof Element) || !sh.contains(ev.target)) { drag = null; return; }
+      if (!(ev.target instanceof Element)) return;
+      var onHandle = !!ev.target.closest("[data-ne-drag]");
+      var body = ev.target.closest(".ne-body");
+      if (!onHandle && !body) return;
+      if (onHandle && ev.target.closest("input, textarea, select, button, a")) onHandle = false;
+      if (!onHandle && !body) return;
+      drag = { id: ev.pointerId, y: ev.clientY, t: Date.now(), onHandle: onHandle, body: body, active: false, h0: sh.getBoundingClientRect().height, dy: 0 };
+    });
+    document.addEventListener("pointermove", function (ev) {
+      sh = sheetEl();
+      if (!sh) return;
+      if (!drag || ev.pointerId !== drag.id) return;
+      var dy = ev.clientY - drag.y;
+      if (!drag.active) {
+        if (Math.abs(dy) < 8) return;
+        if (!drag.onHandle) {
+          // depuis le contenu : seulement si on est en haut du défilement et qu'on tire vers le bas
+          if (!(dy > 0 && drag.body && drag.body.scrollTop <= 0)) { if (dy < 0 && detent === "medium" && drag.body && drag.body.scrollTop <= 0 && Math.abs(dy) > 24) { /* tirer vers le haut depuis le contenu en haut : agrandir */ } else { drag = null; return; } }
+        }
+        drag.active = true;
+        sh.style.transition = "none";
+        try { sh.setPointerCapture(ev.pointerId); } catch (e) {}
+      }
+      if (ev.cancelable) ev.preventDefault();
+      drag.dy = dy;
+      var vh = window.innerHeight;
+      var h = Math.max(120, Math.min(vh, drag.h0 - dy));
+      sh.style.height = h + "px";
+      if (detent !== "full" && h > vh * 0.9) sh.classList.add("ne-near-full"); else sh.classList.remove("ne-near-full");
+    }, { passive: false });
+    function end(ev) {
+      if (!drag || (ev && ev.pointerId !== drag.id)) return;
+      var d = drag; drag = null;
+      sh = sheetEl();
+      if (!d.active || !sh) return;
+      var dt = Math.max(1, Date.now() - d.t);
+      var v = d.dy / dt; // px/ms, positif = vers le bas
+      var dy = d.dy;
+      sh.style.transition = "";
+      sh.classList.remove("ne-near-full");
+      if (dy < 0) {
+        if (detent === "medium" && (dy < -50 || v < -0.5)) applyDetent("full", true);
+        else applyDetent(detent, true);
+      } else {
+        var far = dy > 70 || v > 0.5;
+        if (!far) { applyDetent(detent, true); return; }
+        if (detent === "full") { applyDetent("medium", true); return; }
+        if (subViewBack()) { applyDetent("medium", true); return; }
+        sh.style.transition = "transform .22s ease";
+        sh.style.transform = "translateY(105%)";
+        setTimeout(closeSheet, 200);
+      }
+    }
+    document.addEventListener("pointerup", end);
+    document.addEventListener("pointercancel", end);
   }
   function mealPills(active) {
     return '<div class="ne-pills" role="tablist" aria-label="Repas">' + SLOTS.map(function (s) {
@@ -411,7 +897,7 @@
   }
 
   function openAdd(slot, tab) {
-    sheet = { kind: "add", slot: slot, tab: tab || "fav", q: "", results: null, searching: false, ai: { text: "", result: null, busy: false, error: "" }, custom: null };
+    sheet = { kind: "add", view: "main", slot: slot, tab: tab || "fav", q: "", results: null, searching: false, ai: { text: "", result: null, busy: false, error: "" }, custom: null, date: currentDate() };
     renderAdd();
   }
   function foodRow(food, slot, opts) {
@@ -501,7 +987,7 @@
         '<div class="ne-ai-macros">' + aiMacroLine(i, m) + "</div></div>";
     });
     html += '<div class="ne-ai-total" id="neAiTotal">' + aiTotalsHtml() + "</div>" +
-      '<button type="button" class="ne-cta" data-ne-aiitemsadd>Ajouter au ' + esc(slotOf(sheet.slot).add) + "</button></div>";
+      '<button type="button" class="ne-cta" data-ne-aiitemsadd>' + (inTemplate() ? "Ajouter au repas type" : "Ajouter au " + esc(slotOf(sheet.slot).add)) + "</button></div>";
     return html;
   }
   function refreshAiItem(i) {
@@ -532,74 +1018,104 @@
       '<label class="l"><span>Lipides</span><input type="text" inputmode="decimal" data-ne-cf="fat" value="' + esc(c.fat) + '"><em>g</em></label>' +
       '</div><button type="button" class="ne-cta" data-ne-customadd>Ajouter au ' + esc(slotOf(sheet.slot).add) + "</button></div>";
   }
+  function unifiedResultsHtml(forTemplate) {
+    var q = norm(sheet.q);
+    var html = "";
+    var perso = q ? catalog.foods.filter(function (f) { return norm(f.name).indexOf(q) >= 0 || (f.aliases || []).some(function (al) { return norm(al).indexOf(q) >= 0; }); }) : [];
+    var ext = sheet.barcodeResult ? [sheet.barcodeResult] : (sheet.results || []);
+    var cq = [], off = [], seen = {};
+    perso.forEach(function (f) { seen[norm(f.name)] = true; });
+    ext.forEach(function (f) {
+      if (f.source === "perso") { if (!seen[norm(f.name)]) { perso.push(f); seen[norm(f.name)] = true; } return; }
+      if (f.source === "ciqual") cq.push(f); else off.push(f);
+    });
+    if (sheet.barcodeResult) html += '<div class="ne-sec"><span>Code-barres</span></div>';
+    if (perso.length) {
+      if (!sheet.barcodeResult) html += '<div class="ne-sec"><span>Tes aliments</span><small>' + perso.length + "</small></div>";
+      html += perso.map(function (f) { return foodRow(f, sheet.slot, { shortName: shortName(f), badge: "Perso" }); }).join("");
+    }
+    if (cq.length) {
+      if (!sheet.barcodeResult) html += '<div class="ne-sec"><span>Ciqual</span><small>' + cq.length + "</small></div>";
+      html += cq.map(function (f) { return foodRow(f, sheet.slot, { badge: "Ciqual", brand: f.brand }); }).join("");
+    }
+    if (off.length) {
+      if (!sheet.barcodeResult) html += '<div class="ne-sec"><span>Open Food Facts</span><small>' + off.length + "</small></div>";
+      html += off.map(function (f) { return foodRow(f, sheet.slot, { badge: "Open Food Facts", brand: f.brand }); }).join("");
+    }
+    if (sheet.searching) html += '<div class="ne-empty ne-searching"><span class="ne-spin" aria-hidden="true"></span> Recherche Ciqual &amp; Open Food Facts…</div>';
+    if (sheet.searchError) html += '<div class="ne-note warn">' + esc(sheet.searchError) + "</div>";
+    if (!sheet.searching && !perso.length && !cq.length && !off.length && !sheet.searchError) html += '<div class="ne-empty">Aucun résultat. Essaie un autre mot, scanne un code-barres ou utilise ✨ IA.</div>';
+    if (forTemplate) html += '<div class="ne-cap center">Touche + pour ajouter l’aliment au repas type</div>';
+    return html;
+  }
   function renderAdd() {
     if (!sheet || sheet.kind !== "add") return;
     var s = slotOf(sheet.slot);
-    var prevScroll = 0;
-    var oldBody = document.querySelector("#neSheetBack .ne-body");
-    if (oldBody) prevScroll = oldBody.scrollTop;
     var active = document.activeElement;
     var focusId = active && active.id ? active.id : null;
+    var focusAttr = null, focusVal = null;
+    if (active && active.getAttribute && active.hasAttribute("data-ne-tqty")) { focusAttr = active.getAttribute("data-ne-tqty"); focusVal = "data-ne-tqty"; }
+    if (active && active.getAttribute && active.hasAttribute("data-ne-aigrams")) { focusAttr = active.getAttribute("data-ne-aigrams"); focusVal = "data-ne-aigrams"; }
     var selStart = null;
     try { selStart = active && active.selectionStart; } catch (e) {}
-    var tabs = [["fav", "★ Favoris " + s.fav], ["types", "Repas types"], ["ext", "Ciqual / OFF"], ["ia", "✨ IA"]];
-    var html = '<div class="ne-top"><h3>Ajouter au ' + esc(s.add) + '</h3><button type="button" class="ne-x" data-ne-close aria-label="Fermer">×</button></div>' +
-      mealPills(sheet.slot) + '<div class="ne-cap center">Les favoris affichés suivent le repas sélectionné</div>' +
-      '<div class="ne-search"><span class="ne-mag" aria-hidden="true">⌕</span><input type="search" id="neSearch" placeholder="Rechercher (Perso, Ciqual, OFF)…" value="' + esc(sheet.q) + '" autocomplete="off" enterkeyhint="search">' +
-      '<button type="button" class="ne-barcode" data-ne-barcode aria-label="Scanner un code-barres">' + BARCODE_SVG + "</button></div>" +
-      '<div class="ne-tabs" role="tablist">' + tabs.map(function (t) { return '<button type="button" role="tab" class="ne-tab' + (sheet.tab === t[0] ? " on" : "") + (t[0] === "ia" ? " ia" : "") + '" data-ne-tab="' + t[0] + '">' + esc(t[1]) + "</button>"; }).join("") + "</div>" +
-      '<div class="ne-body">';
-    var q = norm(sheet.q);
-    if (sheet.tab === "fav" && !q) {
-      var meals = catalog.favoriteMeals[sheet.slot] || [];
-      html += '<div class="ne-sec"><span>Repas favoris · ' + esc(s.add) + "</span><small>1 tap</small></div>";
-      html += meals.length ? meals.map(function (fm) { return mealCard(fm, sheet.slot); }).join("") : '<div class="ne-empty">Aucun repas favori pour ce créneau. Touche ☆ sur un repas rempli pour l’enregistrer.</div>';
-      var favIds = catalog.mealFavorites[sheet.slot] || [];
-      html += '<div class="ne-sec"><span>Aliments favoris · ' + esc(s.add) + "</span><small>★ épingle au " + esc(s.fav) + "</small></div>";
-      var favFoods = favIds.map(foodById).filter(Boolean);
-      html += favFoods.length ? favFoods.map(function (f) { return foodRow(f, sheet.slot, { shortName: shortName(f) }); }).join("") : '<div class="ne-empty">Aucun aliment favori. Touche ☆ sur un aliment pour l’épingler ici.</div>';
-    } else if (sheet.tab === "types" && !q) {
-      var all = [];
-      SLOTS.forEach(function (sl) { (catalog.favoriteMeals[sl.key] || []).forEach(function (fm) { if (!all.some(function (x) { return x.id === fm.id; })) all.push(fm); }); });
-      Object.keys(catalog.presets || {}).forEach(function (k) {
-        var p = catalog.presets[k];
-        if (!all.some(function (x) { return x.preset === k; })) all.push({ id: "preset_" + k, preset: k, name: p.label, items: p.items, totals: p.totals });
-      });
-      html += '<div class="ne-sec"><span>Repas types</span><small>1 tap</small></div>';
-      html += all.map(function (fm) { return mealCard(fm, sheet.slot); }).join("");
-      html += '<div class="ne-sec"><span>Tous tes aliments habituels</span><small>' + catalog.foods.length + " aliments</small></div>";
-      html += catalog.foods.slice().sort(function (a, b) { return a.name.localeCompare(b.name, "fr"); }).map(function (f) { return foodRow(f, sheet.slot, { shortName: shortName(f) }); }).join("");
-    } else if (sheet.tab === "ia" && !q) {
-      html += aiCard(false);
+    if (sheet.view === "template" || sheet.view === "new") {
+      readTemplateName();
+      openBack(templateHtml(), "ne-tpl");
     } else {
-      // recherche (perso + Ciqual / OFF) ou onglet Ciqual / OFF
-      var perso = catalog.foods.filter(function (f) { return !q || norm(f.name).indexOf(q) >= 0 || (f.aliases || []).some(function (a) { return norm(a).indexOf(q) >= 0; }); });
-      if (q && perso.length) {
-        html += '<div class="ne-sec"><span>Tes aliments habituels</span><small>' + perso.length + "</small></div>";
-        html += perso.map(function (f) { return foodRow(f, sheet.slot, { shortName: shortName(f) }); }).join("");
+      var tabs = [["fav", "★ Favoris " + s.fav], ["types", "Repas types"], ["ia", "✨ IA"]];
+      if (sheet.tab === "ext") sheet.tab = "fav";
+      var html = '<div class="ne-top"><h3>Ajouter au ' + esc(s.add) + '</h3><button type="button" class="ne-x" data-ne-close aria-label="Fermer">×</button></div>' +
+        mealPills(sheet.slot) + '<div class="ne-cap center">Les favoris affichés suivent le repas sélectionné</div>' +
+        '<div class="ne-search"><span class="ne-mag" aria-hidden="true">⌕</span><input type="search" id="neSearch" placeholder="Rechercher un aliment…" value="' + esc(sheet.q) + '" autocomplete="off" enterkeyhint="search">' +
+        '<button type="button" class="ne-barcode" data-ne-barcode aria-label="Scanner un code-barres">' + BARCODE_SVG + "</button></div>";
+      var q = norm(sheet.q);
+      var searching = !!(q || sheet.barcodeResult);
+      if (!searching) html += '<div class="ne-tabs" role="tablist">' + tabs.map(function (t) { return '<button type="button" role="tab" class="ne-tab' + (sheet.tab === t[0] ? " on" : "") + (t[0] === "ia" ? " ia" : "") + '" data-ne-tab="' + t[0] + '">' + esc(t[1]) + "</button>"; }).join("") + "</div>";
+      html += '<div class="ne-body">';
+      if (searching) {
+        html += unifiedResultsHtml(false);
+      } else if (sheet.tab === "types") {
+        var all = templates();
+        html += '<button type="button" class="ne-newtpl" data-ne-newtpl>＋ Nouveau repas type</button>';
+        html += '<div class="ne-sec"><span>Repas types</span><small>touche un repas pour l’ouvrir</small></div>';
+        html += all.length ? all.map(function (t) { return templateCard(t); }).join("") : '<div class="ne-empty">Aucun repas type. Crée-en un avec « ＋ Nouveau repas type ».</div>';
+        html += '<div class="ne-sec"><span>Tous tes aliments habituels</span><small>' + catalog.foods.length + " aliments</small></div>";
+        html += catalog.foods.slice().sort(function (a, b) { return a.name.localeCompare(b.name, "fr"); }).map(function (f) { return foodRow(f, sheet.slot, { shortName: shortName(f) }); }).join("");
+      } else if (sheet.tab === "ia") {
+        html += aiCard(false);
+      } else {
+        var meals = (catalog.favoriteMeals[sheet.slot] || []);
+        html += '<div class="ne-sec"><span>Repas favoris · ' + esc(s.add) + "</span><small>touche pour ouvrir</small></div>";
+        html += meals.length ? meals.map(function (fm) { var t = templateById(fm.id); return templateCard(t || fm); }).join("") : '<div class="ne-empty">Aucun repas favori pour ce créneau. Touche ☆ sur un repas rempli pour l’enregistrer, ou choisis les créneaux dans un repas type.</div>';
+        var favIds = catalog.mealFavorites[sheet.slot] || [];
+        html += '<div class="ne-sec"><span>Aliments favoris · ' + esc(s.add) + "</span><small>★ épingle au " + esc(s.fav) + "</small></div>";
+        var favFoods = favIds.map(foodById).filter(Boolean);
+        html += favFoods.length ? favFoods.map(function (f) { return foodRow(f, sheet.slot, { shortName: shortName(f) }); }).join("") : '<div class="ne-empty">Aucun aliment favori. Touche ☆ sur un aliment pour l’épingler ici.</div>';
       }
-      html += '<div class="ne-sec"><span>Résultats Ciqual &amp; Open Food Facts</span><small>' + (sheet.searching ? "recherche…" : "") + "</small></div>";
-      if (!q && !sheet.barcodeResult) html += '<div class="ne-empty">Tape un aliment (ex. « skyr ») ou scanne un code-barres.</div>';
-      var ext = sheet.barcodeResult ? [sheet.barcodeResult] : (sheet.results || []);
-      if (sheet.searchError) html += '<div class="ne-note warn">' + esc(sheet.searchError) + "</div>";
-      html += ext.map(function (f) { return foodRow(f, sheet.slot, { badge: f.source === "ciqual" ? "Ciqual" : f.source === "perso" ? "Perso" : "Open Food Facts", brand: f.brand, noStar: false }); }).join("");
-      if (q && !sheet.searching && !ext.length && !sheet.searchError) html += '<div class="ne-empty">Aucun résultat Ciqual / Open Food Facts.</div>';
-      html += aiCard(true);
+      html += "</div>";
+      openBack(html);
     }
-    html += "</div>";
-    openBack(html);
-    var body = document.querySelector("#neSheetBack .ne-body");
-    if (body) body.scrollTop = prevScroll;
-    if (focusId) {
-      var f = document.getElementById(focusId);
-      if (f) { f.focus(); try { if (selStart != null) f.setSelectionRange(selStart, selStart); } catch (e) {} }
-    }
+    var f = null;
+    if (focusId) f = document.getElementById(focusId);
+    else if (focusVal) f = document.querySelector('#neSheetBack [' + focusVal + '="' + focusAttr + '"]');
+    if (f) { try { f.focus({ preventScroll: true }); } catch (e) { f.focus(); } try { if (selStart != null) f.setSelectionRange(selStart, selStart); } catch (e) {} }
+  }
+  function templateCard(t) {
+    var items = t.items || [];
+    var tot = totalsOf(items);
+    var names = items.map(function (it) { return (it.qty ? it.qty + " " : "") + it.name; }).join(" · ");
+    var slots = (t.slots || []).map(function (k) { return SLOT_CHIP[aliasSlot(k)] || k; });
+    return '<div class="ne-row ne-mealrow" data-ne-tplopen="' + esc(t.id) + '" role="button" tabindex="0"><span class="ne-star sm' + (slots.length ? " on" : "") + '" aria-hidden="true">' + starSvg(slots.length > 0, 16) + "</span>" +
+      '<div class="ne-row-main"><div class="ne-row-name">' + esc(t.name) + '</div><div class="ne-row-sub">' + esc(names) + "</div>" +
+      (slots.length ? '<div class="ne-row-slots">★ ' + esc(slots.join(" · ")) + "</div>" : "") + "</div>" +
+      '<b class="ne-meal-kcal">' + frNum(tot.calories, 0) + " kcal</b>" +
+      '<button type="button" class="ne-plus sm" data-ne-addmeal="' + esc(t.id) + '" aria-label="Ajouter ' + esc(t.name) + '">+</button></div>';
   }
 
   /* ---------------- recherche externe ---------------- */
   function loadCiqual() {
     if (ciqualReady) return ciqualReady;
-    ciqualReady = fetch("./nutrition-ciqual.json?v=1.4.20", { cache: "force-cache" }).then(function (r) { return r.ok ? r.json() : []; }).then(function (d) { ciqual = Array.isArray(d) ? d : []; return ciqual; }).catch(function () { ciqual = []; return ciqual; });
+    ciqualReady = fetch("./nutrition-ciqual.json?v=1.4.21", { cache: "force-cache" }).then(function (r) { return r.ok ? r.json() : []; }).then(function (d) { ciqual = Array.isArray(d) ? d : []; return ciqual; }).catch(function () { ciqual = []; return ciqual; });
     return ciqualReady;
   }
   function ciqualSearch(q) {
@@ -681,7 +1197,9 @@
   function lookupBarcode(code) {
     code = String(code || "").replace(/\D/g, "");
     if (code.length < 6) { toast("Code-barres invalide."); return; }
-    sheet.searching = true; sheet.searchError = ""; sheet.results = []; sheet.barcodeResult = null; sheet.tab = "ext";
+    if (sheet && sheet.kind === "scan") sheet = sheet.returnTo || sheet;
+    if (!sheet || sheet.kind !== "add") return;
+    sheet.searching = true; sheet.searchError = ""; sheet.results = []; sheet.barcodeResult = null; sheet.q = ""; sheet.barcodeMode = true;
     renderAdd();
     apiSearch("barcode=" + encodeURIComponent(code)).then(function (apiRes) {
       if (apiRes && apiRes.length) return apiRes[0];
@@ -723,19 +1241,29 @@
     if (scanStream) { try { scanStream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {} scanStream = null; }
     var m = document.getElementById("neScan");
     if (m) m.remove();
+    var v = document.getElementById("neVideo");
+    if (v && v.srcObject) { try { v.srcObject.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {} v.srcObject = null; }
+  }
+  function scanHtml() {
+    var supported = "BarcodeDetector" in window && navigator.mediaDevices && navigator.mediaDevices.getUserMedia;
+    return '<div class="ne-top"><button type="button" class="ne-backbtn" data-ne-scanclose aria-label="Retour">‹</button><h3>Code-barres</h3><button type="button" class="ne-x" data-ne-close aria-label="Fermer">×</button></div>' +
+      '<div class="ne-body ne-scanbody">' +
+      (supported ? '<video id="neVideo" playsinline muted></video><div class="ne-cap center" id="neScanHint">Place le code-barres dans le cadre.</div>' : '<div class="ne-note">Le scan caméra n’est pas disponible sur ce navigateur. Saisis le code-barres (EAN) à la main.</div>') +
+      '<div class="ne-ai-input"><input type="text" id="neEan" inputmode="numeric" pattern="[0-9]*" placeholder="Ex. 3017620422003" aria-label="Code-barres EAN"><button type="button" class="ne-ai-go" data-ne-ean>Chercher</button></div></div>';
+  }
+  function renderScan() {
+    if (!sheet || sheet.kind !== "scan") return;
+    openBack(scanHtml(), "ne-scan-sheet");
   }
   function openBarcode() {
     stopScan();
     var supported = "BarcodeDetector" in window && navigator.mediaDevices && navigator.mediaDevices.getUserMedia;
-    var box = document.createElement("div");
-    box.id = "neScan";
-    box.className = "ne-scan";
-    box.innerHTML = '<div class="ne-scan-card"><div class="ne-top"><h3>Code-barres</h3><button type="button" class="ne-x" data-ne-scanclose aria-label="Fermer">×</button></div>' +
-      (supported ? '<video id="neVideo" playsinline muted></video><div class="ne-cap center" id="neScanHint">Place le code-barres dans le cadre.</div>' : '<div class="ne-note">Le scan caméra n’est pas disponible sur ce navigateur. Saisis le code-barres (EAN) à la main.</div>') +
-      '<div class="ne-ai-input"><input type="text" id="neEan" inputmode="numeric" pattern="[0-9]*" placeholder="Ex. 3017620422003" aria-label="Code-barres EAN"><button type="button" class="ne-ai-go" data-ne-ean>Chercher</button></div></div>';
-    document.body.appendChild(box);
+    var prev = sheet;
+    sheet = { kind: "scan", returnTo: prev, slot: prev && prev.slot };
+    renderScan();
     if (!supported) return;
     navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } }).then(function (stream) {
+      if (!sheet || sheet.kind !== "scan") { try { stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {} return; }
       scanStream = stream;
       var v = document.getElementById("neVideo");
       if (!v) { stopScan(); return; }
@@ -779,19 +1307,25 @@
     return null;
   }
   function normalizeAiItem(it, fallbackName) {
+    // v1.4.21 : le poids affiché est celui renvoyé (grams), 100 g seulement s'il manque.
+    // Base de calcul = per100g si fourni, sinon valeurs de l'aliment ÷ poids renvoyé.
     it = it && typeof it === "object" ? it : { name: String(it || "") };
     var grams = parseGrams(it);
-    var per = it.per100 || it.per100g || it.per_100g || null;
+    var per = it.per100g || it.per100 || it.per_100g || it.per100G || null;
     var kcal = num(it.calories != null ? it.calories : it.kcal);
-    var base, baseGrams;
-    if (kcal == null && per && typeof per === "object") {
-      baseGrams = 100;
+    var tot = { calories: kcal, protein: num(it.protein != null ? it.protein : it.proteines), carbs: num(it.carbs != null ? it.carbs : (it.glucides != null ? it.glucides : it.carbohydrates)), fat: num(it.fat != null ? it.fat : it.lipides) };
+    var base;
+    if (per && typeof per === "object" && (num(per.calories != null ? per.calories : per.kcal) != null)) {
       base = { calories: num(per.calories != null ? per.calories : per.kcal) || 0, protein: num(per.protein) || 0, carbs: num(per.carbs) || 0, fat: num(per.fat) || 0 };
-      if (grams == null) grams = 100;
+    } else if (grams != null && grams > 0) {
+      var f = 100 / grams;
+      base = { calories: (tot.calories || 0) * f, protein: (tot.protein || 0) * f, carbs: (tot.carbs || 0) * f, fat: (tot.fat || 0) * f };
     } else {
-      base = { calories: kcal || 0, protein: num(it.protein != null ? it.protein : it.proteines) || 0, carbs: num(it.carbs != null ? it.carbs : (it.glucides != null ? it.glucides : it.carbohydrates)) || 0, fat: num(it.fat != null ? it.fat : it.lipides) || 0 };
-      baseGrams = grams;
+      base = { calories: tot.calories || 0, protein: tot.protein || 0, carbs: tot.carbs || 0, fat: tot.fat || 0 };
     }
+    var baseGrams = (per && typeof per === "object") || (grams != null && grams > 0) ? 100 : null;
+    if (grams == null && baseGrams == null && tot.calories != null) { grams = null; }
+    if (grams == null) grams = 100;
     return { name: String(it.name || it.label || fallbackName || "Aliment"), grams: grams, baseGrams: baseGrams, base: base, qty: typeof (it.qty != null ? it.qty : it.quantity) === "string" ? (it.qty != null ? it.qty : it.quantity) : "", note: it.note ? String(it.note) : "" };
   }
   function aiItemsOf(d) {
@@ -895,6 +1429,14 @@
   function addAiItems() {
     var items = (sheet.ai && sheet.ai.items) || [];
     if (!items.length) return;
+    if (inTemplate()) {
+      items.forEach(function (it) { templateAddDraft(draftFromAi(it)); });
+      sheet.ai = { text: "", result: null, busy: false, error: "" };
+      sheet.tpl.tool = "search";
+      renderAdd();
+      toast(items.length + " aliment" + (items.length > 1 ? "s" : "") + " ajouté" + (items.length > 1 ? "s" : "") + " au repas type", 2000);
+      return;
+    }
     var out = items.map(function (it) {
       var m = aiItemMacros(it);
       return { name: it.name, qty: it.grams != null ? fmtAmount(it.grams) + " g" : (it.qty || ""), calories: Math.round(m.calories), protein: Math.round(m.protein), carbs: Math.round(m.carbs), fat: Math.round(m.fat) };
@@ -995,6 +1537,17 @@
   }
   function saveWeight() {
     var food = sheet.food, slot = sheet.slot, date = sheet.date;
+    if (sheet.mode !== "edit" && sheet.returnTo && sheet.returnTo.kind === "add" && sheet.returnTo.tpl && (sheet.returnTo.view === "template" || sheet.returnTo.view === "new")) {
+      var backTpl = sheet.returnTo;
+      if (food.source && food.source !== "perso") food = saveToCatalog(food);
+      backTpl.tpl.items.push(draftFromFood(food, sheet.amount));
+      backTpl.tpl.dirty = true;
+      backTpl.q = ""; backTpl.results = null; backTpl.barcodeResult = null; backTpl.searchError = "";
+      sheet = backTpl;
+      renderAdd();
+      toast("Ajouté au repas type : " + shortName(food), 1600);
+      return;
+    }
     var entry = makeEntry(food, sheet.amount, slot);
     if (food.source && food.source !== "perso" && sheet.mode !== "edit") saveToCatalog(food);
     if (sheet.mode === "edit") {
@@ -1092,6 +1645,8 @@
       '<button type="button" class="ne-cta" data-ne-addchecked' + (items.length ? "" : " disabled") + ">Ajouter au " + esc(s.add) + "</button>");
   }
   function findMeal(id) {
+    var tp = templateById(id);
+    if (tp) return { id: tp.id, name: tp.name, items: tp.items || [], totals: totalsOf(tp.items || []) };
     var found = null;
     SLOTS.forEach(function (sl) { (catalog.favoriteMeals[sl.key] || []).forEach(function (fm) { if (fm.id === id) found = fm; }); });
     if (!found && id.indexOf("preset_") === 0) { var p = catalog.presets[id.slice(7)]; if (p) found = { id: id, name: p.label, items: p.items, totals: p.totals }; }
@@ -1102,7 +1657,7 @@
   document.addEventListener("click", function (ev) {
     var t = ev.target;
     if (!(t instanceof Element)) return;
-    if (t.closest("[data-ne-scanclose]")) { stopScan(); return; }
+    if (t.closest("[data-ne-scanclose]")) { stopScan(); if (sheet && sheet.kind === "scan") { sheet = sheet.returnTo || null; if (sheet) renderCurrent(); else closeSheet(); } return; }
     if (t.closest("[data-ne-ean]")) { var e = document.getElementById("neEan"); stopScan(); if (e) lookupBarcode(e.value); return; }
     var el;
     if ((el = t.closest("[data-ne-add]"))) { ev.preventDefault(); var slot = el.getAttribute("data-ne-add"); initCatalog().then(function () { openAdd(slot); }); return; }
@@ -1130,10 +1685,43 @@
     if (t.closest("[data-ne-close]")) { closeSheet(); return; }
     if (t.closest("[data-ne-wclose]")) {
       var back = sheet.returnTo;
-      if (back) { var rb = back; sheet = rb; renderAdd(); } else closeSheet();
+      if (back) { sheet = back; renderCurrent(); } else closeSheet();
       return;
     }
     if (sheet.kind === "add") {
+      if (t.closest("[data-ne-tplback]")) { leaveTemplateView(); return; }
+      if (t.closest("[data-ne-newtpl]")) { openNewTemplate(); return; }
+      if ((el = t.closest("[data-ne-tplopen]"))) {
+        if (t.closest("[data-ne-addmeal]")) { /* + : ajout direct, traité plus bas */ }
+        else { openTemplate(el.getAttribute("data-ne-tplopen")); return; }
+      }
+      if (inTemplate()) {
+        if ((el = t.closest("[data-ne-tpltool]"))) { readTemplateName(); sheet.tpl.tool = el.getAttribute("data-ne-tpltool"); renderAdd(); return; }
+        if ((el = t.closest("[data-ne-tslot]"))) {
+          readTemplateName();
+          var sk = el.getAttribute("data-ne-tslot");
+          var si = sheet.tpl.slots.indexOf(sk);
+          if (si >= 0) sheet.tpl.slots.splice(si, 1); else sheet.tpl.slots.push(sk);
+          sheet.tpl.dirty = true;
+          renderAdd(); return;
+        }
+        if ((el = t.closest("[data-ne-tremove]"))) {
+          readTemplateName();
+          sheet.tpl.items.splice(Number(el.getAttribute("data-ne-tremove")), 1);
+          sheet.tpl.dirty = true;
+          renderAdd(); return;
+        }
+        if ((el = t.closest("[data-ne-tstep]"))) {
+          var ti = Number(el.getAttribute("data-i")); var td = sheet.tpl.items[ti];
+          if (td) setTplAmount(ti, Math.max(draftStep(td) >= 1 ? 1 : 0.5, td.amount + draftStep(td) * Number(el.getAttribute("data-ne-tstep"))), true);
+          return;
+        }
+        if (t.closest("[data-ne-tplsave]")) { saveTemplate(); return; }
+        if (t.closest("[data-ne-tpladd]")) { addTemplateToMeal(); return; }
+        if (t.closest("[data-ne-tpldel]")) { readTemplateName(); sheet.tpl.confirmDelete = true; renderAdd(); return; }
+        if (t.closest("[data-ne-tpldelcancel]")) { sheet.tpl.confirmDelete = false; renderAdd(); return; }
+        if (t.closest("[data-ne-tpldelok]")) { deleteTemplate(); return; }
+      }
       if ((el = t.closest("[data-ne-slotpick]"))) { sheet.slot = el.getAttribute("data-ne-slotpick"); renderAdd(); return; }
       if ((el = t.closest("[data-ne-tab]"))) { sheet.tab = el.getAttribute("data-ne-tab"); renderAdd(); return; }
       if (t.closest("[data-ne-barcode]")) { openBarcode(); return; }
@@ -1150,6 +1738,16 @@
         ev.stopPropagation();
         var fq = resolveFood(el.getAttribute("data-ne-quickadd"));
         if (!fq) return;
+        if (inTemplate()) {
+          readTemplateName();
+          rememberExternal(fq);
+          if (fq.source && fq.source !== "perso") fq = saveToCatalog(fq);
+          templateAddDraft(draftFromFood(fq));
+          sheet.q = ""; sheet.results = null; sheet.barcodeResult = null; sheet.searchError = "";
+          renderAdd();
+          toast("Ajouté au repas type : " + shortName(fq), 1600);
+          return;
+        }
         var amount = fq.defaultAmount != null ? fq.defaultAmount : 100;
         var slot2 = sheet.slot;
         if (fq.source && fq.source !== "perso") fq = saveToCatalog(fq);
@@ -1170,6 +1768,7 @@
         var fr = resolveFood(el.getAttribute("data-ne-food"));
         if (!fr) return;
         rememberExternal(fr);
+        if (inTemplate()) readTemplateName();
         var snapshot = clone(sheet);
         openWeight({ food: fr, slot: sheet.slot, date: currentDate(), mode: "add", returnTo: snapshot });
         return;
@@ -1200,13 +1799,22 @@
         var name = inp ? inp.value.trim() : "";
         var items = mealItems(dayData(sheet.date), sheet.slot);
         if (!name) name = defaultMealName(items);
-        catalog.favoriteMeals[sheet.slot].push({ id: "fav_" + slug(name) + "_" + Date.now().toString(36), name: name, items: items.map(function (it) { var c = clone(it); delete c.time; return c; }), totals: totalsOf(items) });
+        var nid = "fav_" + slug(name) + "_" + Date.now().toString(36);
+        var nitems = items.map(function (it) { var c = clone(it); delete c.time; return c; });
+        catalog.favoriteMeals[sheet.slot].push({ id: nid, name: name, items: nitems, totals: totalsOf(items) });
+        templates().push({ id: nid, name: name, items: clone(nitems), slots: [sheet.slot] });
+        syncFavoriteMealsFromTemplates(true);
         persistCatalog(); closeSheet(); rerender(); toast("Repas favori enregistré ★", 2200); return;
       }
       if (t.closest("[data-ne-unstar]")) {
-        var list = catalog.favoriteMeals[sheet.slot];
-        var idx = list.indexOf(sheet.fav);
-        if (idx >= 0) list.splice(idx, 1);
+        var favId = sheet.fav && sheet.fav.id;
+        var tplU = favId ? templateById(favId) : null;
+        if (tplU) { tplU.slots = (tplU.slots || []).filter(function (k) { return aliasSlot(k) !== sheet.slot; }); syncFavoriteMealsFromTemplates(true); }
+        else {
+          var list = catalog.favoriteMeals[sheet.slot];
+          var idx = list.indexOf(sheet.fav);
+          if (idx >= 0) list.splice(idx, 1);
+        }
         persistCatalog(); closeSheet(); rerender(); toast("Repas retiré des favoris", 2000); return;
       }
     }
@@ -1243,18 +1851,18 @@
       clearTimeout(searchDebounce);
       var hadQuery = sheet.lastQ || "";
       sheet.lastQ = sheet.q;
+      sheet.barcodeMode = false;
       if (sheet.q.trim()) {
-        if (sheet.tab === "fav" || sheet.tab === "types" || sheet.tab === "ia") sheet.tabBeforeSearch = sheet.tabBeforeSearch || sheet.tab;
-        sheet.tab = "ext";
         searchDebounce = setTimeout(runSearch, 450);
       } else {
-        sheet.results = null; sheet.barcodeResult = null; sheet.searchError = "";
-        if (sheet.tabBeforeSearch) { sheet.tab = sheet.tabBeforeSearch; sheet.tabBeforeSearch = null; }
+        sheet.results = null; sheet.barcodeResult = null; sheet.searchError = ""; sheet.searching = false;
         renderAdd();
       }
       return;
     }
     if (t.id === "neAiText" && sheet.kind === "add") { sheet.ai.text = t.value; return; }
+    if (t.id === "neTplName" && inTemplate()) { sheet.tpl.name = t.value; sheet.tpl.dirty = true; return; }
+    if (t.matches && t.matches("[data-ne-tqty]") && inTemplate()) { setTplAmount(Number(t.getAttribute("data-ne-tqty")), num(t.value), false); return; }
     if (t.matches && t.matches("[data-ne-aigrams]") && sheet.kind === "add") { setAiGrams(Number(t.getAttribute("data-ne-aigrams")), num(t.value), false); return; }
     if (t.id === "neAmount" && sheet.kind === "weight") {
       var v = num(t.value);
@@ -1263,7 +1871,7 @@
     }
   });
   document.addEventListener("keydown", function (ev) {
-    if (ev.key === "Escape") { if (document.getElementById("neScan")) stopScan(); else if (sheet) closeSheet(); return; }
+    if (ev.key === "Escape") { if (sheet && sheet.kind === "scan") { stopScan(); sheet = sheet.returnTo || null; if (sheet) renderCurrent(); else closeSheet(); } else if (sheet) { if (!subViewBack()) closeSheet(); } return; }
     if (ev.key === "Enter" && ev.target && ev.target.id === "neEan") { var c = ev.target.value; stopScan(); lookupBarcode(c); return; }
     if (ev.key === "Enter" && ev.target && ev.target.id === "neAiText") { ev.preventDefault(); estimateAI(); return; }
     if ((ev.key === "Enter" || ev.key === " ") && ev.target instanceof Element && ev.target.matches("[data-ne-edit]")) { ev.preventDefault(); ev.target.click(); }
@@ -1273,7 +1881,7 @@
   (function () {
     var startX = 0, startY = 0, row = null, dx = 0;
     document.addEventListener("pointerdown", function (ev) {
-      var r = ev.target instanceof Element ? ev.target.closest(".ne-food") : null;
+      var r = ev.target instanceof Element ? ev.target.closest(".ne-food, .ne-titem") : null;
       row = r; startX = ev.clientX; startY = ev.clientY; dx = 0;
     }, { passive: true });
     document.addEventListener("pointermove", function (ev) {
