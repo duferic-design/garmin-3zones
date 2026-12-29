@@ -1,4 +1,5 @@
-/* ===== v1.4.21 — Module nutrition : feuille iOS commune (modale, crans moyen/plein écran, poignée, fond bloqué),
+/* ===== v1.4.22 — Catalogue, favoris et repas types synchronisés immédiatement avec VFC Botty, avec reprise hors connexion =====
+===== v1.4.21 — Module nutrition : feuille iOS commune (modale, crans moyen/plein écran, poignée, fond bloqué),
    onglets Favoris / Repas types / IA, recherche unifiée, repas types éditables (favoris multi-créneaux), poids IA conservé
 ===== v1.4.20 — Estimation IA asynchrone via Garmin Botty (202 → pending → done)
    ===== v1.4.19 — Saisie nutrition manuelle v2 (PWA, onglet Nutrition uniquement) =====
@@ -64,80 +65,344 @@
     if (extra.updatedAt) base.updatedAt = extra.updatedAt;
     return base;
   }
-  function initCatalog() {
-    if (catalogReady) return catalogReady;
-    catalogReady = fetch("./nutrition-catalog.json?v=1.4.21", { cache: "no-cache" }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; })
-      .then(function (seed) {
-        var local = loadLocalCatalog();
-        seedCatalog = seed ? clone(seed) : null;
-        catalog = ensureFavMaps(seed ? clone(seed) : { foods: [], presets: {} });
-        if (local) mergeCatalog(catalog, local);
-        migrateTemplates();
-        var t = token();
-        if (!t) return catalog;
-        return fetch(API_BASE + "/api/nutrition/catalog", { cache: "no-store", headers: { "Authorization": "Bearer " + t } })
-          .then(function (r) { return r.ok ? r.json() : null; })
-          .then(function (remote) {
-            if (remote) {
-              var rc = remote.catalog && Array.isArray(remote.catalog.foods) ? remote.catalog : remote;
-              if (rc && Array.isArray(rc.foods)) {
-                var remoteBlank = !rc.foods.length && !rc.updatedAt && !Array.isArray(rc.templates);
-                if (!remoteBlank) mergeCatalog(catalog, rc);
-                else if (Array.isArray(rc.templates)) { catalog.templates = clone(rc.templates); catalog.templatesMigrated = true; }
-                migrateTemplates();
-                saveLocalCatalog();
-              }
-            }
-            return catalog;
-          }).catch(function () { return catalog; });
-      });
-    return catalogReady;
+  /* ---------------- catalogue serveur : conversion, fusion et reprise ---------------- */
+  var LS_CAT_BASE = "vfc_botty_nutrition_catalog_base_v3";
+  var LS_CAT_PENDING = "vfc_botty_nutrition_catalog_pending_v3";
+  var META_FOOD = "__vfc_food_meta__:";
+  var META_CAT = "__vfc_catalog_meta__:";
+  var SLOT_TO_API = { breakfast: "breakfast", lunch: "lunch", day: "daySnacks", dinner: "dinner", evening: "eveningSnacks" };
+  var catBase = null, catPending = false, catChain = Promise.resolve(), catQueued = null, catRetry = null, catRevision = 0;
+  var catBaseKnown = false;
+
+  function stable(v) {
+    if (Array.isArray(v)) return "[" + v.map(stable).join(",") + "]";
+    if (v && typeof v === "object") return "{" + Object.keys(v).sort().filter(function (k) { return v[k] !== undefined; }).map(function (k) { return JSON.stringify(k) + ":" + stable(v[k]); }).join(",") + "}";
+    return JSON.stringify(v === undefined ? null : v);
   }
-  var putTimer = null, putChain = Promise.resolve();
-  function catalogBodyFor(remote) {
-    // Base = catalogue serveur relu juste avant l'écriture ; on n'y modifie que les champs modèles / favoris
-    // (et on ajoute les aliments connus localement mais absents du serveur). Aucun aliment serveur n'est retiré.
-    var body;
-    var rc = remote && (remote.catalog && Array.isArray(remote.catalog.foods) ? remote.catalog : remote);
-    if (rc && Array.isArray(rc.foods) && rc.foods.length) {
-      body = clone(rc);
-      var ids = {};
-      body.foods.forEach(function (f) { if (f && f.id) ids[f.id] = true; });
-      catalog.foods.forEach(function (f) { if (f && f.id && !ids[f.id]) body.foods.push(clone(f)); });
-    } else {
-      body = clone(catalog);
-      if (rc && typeof rc === "object") Object.keys(rc).forEach(function (k) { if (body[k] === undefined) body[k] = rc[k]; });
+  function sameCat(a, b) { return stable(a) === stable(b); }
+  function storeCat(k, v) { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, typeof v === "string" ? v : JSON.stringify(v)); } catch (e) {} }
+  function readCat(k) { try { var v = localStorage.getItem(k); return v ? JSON.parse(v) : null; } catch (e) { return null; } }
+  function setCatPending(on) { catPending = !!on; storeCat(LS_CAT_PENDING, on ? "1" : null); }
+  function apiMacro(m, factor) {
+    m = m || {}; var o = {};
+    ["calories", "protein", "carbs", "fat"].forEach(function (k) {
+      var n = num(m[k] != null ? m[k] : (k === "calories" ? m.kcal : null));
+      n = n == null || !isFinite(n) ? 0 : n * (factor == null ? 1 : factor);
+      o[k] = Math.max(0, Math.round(n * 1000000) / 1000000);
+    });
+    return o;
+  }
+  function foodToApi(f) {
+    var weight = f.kind === "weight" || (!f.kind && (f.unit === "g" || f.unit === "ml"));
+    var basis = num(f.perAmount) || (weight ? 100 : 1);
+    var out = {
+      id: String(f.id), name: String(f.name || f.id),
+      unit: weight ? (f.unit === "ml" ? "ml" : "g") : "unit",
+      per100: apiMacro(f.per, weight ? 100 / basis : 1 / basis),
+      defaultQty: num(f.defaultAmount) > 0 ? num(f.defaultAmount) : (weight ? 100 : 1),
+      source: f.source === "ciqual" ? "ciqual" : f.source === "off" ? "off" : f.source === "ia" || f.source === "ai" ? "ai" : f.source === "garmin" ? "garmin" : "custom"
+    };
+    if (!weight) out.perUnit = apiMacro(f.per, 1 / basis);
+    if (f.brand) out.brand = String(f.brand);
+    if (Array.isArray(f.historyAmounts)) out.historyWeights = f.historyAmounts.map(num).filter(function (n) { return n != null && isFinite(n); });
+    out.aliases = (Array.isArray(f.aliases) ? f.aliases : []).filter(function (a) { return typeof a === "string"; });
+    // Le serveur ne conserve que ses champs : les métadonnées PWA préservent les portions et les quantités calibrées.
+    var extra = clone(f); delete extra.aliases;
+    out.aliases.push(META_FOOD + JSON.stringify(extra));
+    return out;
+  }
+  function apiItem(it) {
+    var m = apiMacro(it);
+    return { name: String(it.name || "Aliment"), qty: it.qty == null ? "" : String(it.qty), calories: m.calories, protein: m.protein, carbs: m.carbs, fat: m.fat };
+  }
+  function catalogState(c) {
+    c = c || {};
+    var ts = Array.isArray(c.templates) ? c.templates : [];
+    return {
+      foods: clone(c.foods || []),
+      mealFavorites: clone(c.mealFavorites || {}),
+      templates: clone(ts),
+      presets: clone(c.presets || {}),
+      deletedTemplates: clone(c.deletedTemplates || [])
+    };
+  }
+  function encodeCatalog(c) {
+    var body = { foods: (c.foods || []).filter(function (f) { return f && f.id; }).map(foodToApi), mealFavorites: {}, favoriteMeals: {} };
+    SLOTS.forEach(function (s) {
+      var api = SLOT_TO_API[s.key];
+      body.mealFavorites[api] = ((c.mealFavorites || {})[s.key] || []).map(String);
+      body.favoriteMeals[api] = (c.templates || []).filter(function (t) { return (t.slots || []).map(aliasSlot).indexOf(s.key) >= 0; }).map(function (t) {
+        return { id: String(t.id), name: String(t.name || "Repas"), items: (t.items || []).map(apiItem) };
+      });
+    });
+    if (body.foods.length) {
+      body.foods[0].aliases.push(META_CAT + JSON.stringify({ version: 1, templates: c.templates || [], presets: c.presets || {}, deletedTemplates: c.deletedTemplates || [] }));
     }
-    delete body.ok;
-    body.mealFavorites = clone(catalog.mealFavorites || {});
-    body.favoriteMeals = clone(catalog.favoriteMeals || {});
-    body.templates = clone(catalog.templates || []);
+    // Si une future version du serveur accepte ces champs, elle reçoit aussi la forme directe.
+    body.templates = clone(c.templates || []);
     body.templatesMigrated = true;
-    if (catalog.presets) body.presets = clone(catalog.presets);
-    body.updatedAt = catalog.updatedAt;
     return body;
   }
-  function pushCatalog() {
+  function decodeCatalog(remote) {
+    var rc = remote && (remote.catalog && Array.isArray(remote.catalog.foods) ? remote.catalog : remote);
+    if (!rc || !Array.isArray(rc.foods)) throw new Error("catalogue serveur invalide");
+    var out = { foods: [], mealFavorites: {}, favoriteMeals: {}, templates: [], presets: {}, deletedTemplates: [] };
+    var meta = null;
+    rc.foods.forEach(function (f) {
+      if (!f || !f.id) return;
+      var food = null, aliases = [];
+      (f.aliases || []).forEach(function (a) {
+        if (typeof a === "string" && a.indexOf(META_FOOD) === 0) { try { food = JSON.parse(a.slice(META_FOOD.length)); } catch (e) {} }
+        else if (typeof a === "string" && a.indexOf(META_CAT) === 0) { try { meta = JSON.parse(a.slice(META_CAT.length)); } catch (e) {} }
+        else aliases.push(a);
+      });
+      if (food) food.aliases = aliases;
+      else if (f.per) food = clone(f);
+      else {
+        var weight = f.unit === "g" || f.unit === "ml";
+        var src = f.source === "custom" ? "perso" : f.source === "ai" ? "ia" : (f.source || "perso");
+        food = { id: f.id, name: f.name, aliases: aliases, source: src, kind: weight ? "weight" : "unit", unit: weight ? f.unit : "unité", perAmount: weight ? 100 : 1,
+          per: apiMacro(weight ? f.per100 : (f.perUnit || f.per100)), defaultAmount: f.defaultQty || (weight ? 100 : 1), defaultQty: null, typical: {}, historyAmounts: f.historyWeights || [] };
+        if (f.brand) food.brand = f.brand;
+      }
+      out.foods.push(food);
+    });
+    SLOTS.forEach(function (s) {
+      var api = SLOT_TO_API[s.key], mf = rc.mealFavorites || {}, fm = rc.favoriteMeals || {};
+      var a = Array.isArray(mf[api]) ? mf[api] : [], b = api !== s.key && Array.isArray(mf[s.key]) ? mf[s.key] : [];
+      out.mealFavorites[s.key] = a.concat(b.filter(function (x) { return a.indexOf(x) < 0; }));
+      out.favoriteMeals[s.key] = clone((Array.isArray(fm[api]) ? fm[api] : []).concat(api !== s.key && Array.isArray(fm[s.key]) ? fm[s.key] : []));
+    });
+    if (meta) {
+      out.templates = clone(meta.templates || []);
+      out.presets = clone(meta.presets || {});
+      out.deletedTemplates = clone(meta.deletedTemplates || []);
+    } else if (Array.isArray(rc.templates)) {
+      out.templates = clone(rc.templates);
+      out.presets = clone(rc.presets || {});
+    }
+    SLOTS.forEach(function (s) {
+      out.favoriteMeals[s.key].forEach(function (fm) {
+        var t = out.templates.filter(function (x) { return x.id === fm.id; })[0];
+        if (!t && out.deletedTemplates.indexOf(fm.id) < 0) {
+          t = { id: fm.id, name: fm.name, items: clone(fm.items || []), slots: [] };
+          out.templates.push(t);
+        }
+        if (t && !meta && !Array.isArray(rc.templates) && t.slots.indexOf(s.key) < 0) t.slots.push(s.key);
+      });
+    });
+    out.blank = !out.foods.length && !out.templates.length && !out.deletedTemplates.length && !SLOTS.some(function (s) { return out.mealFavorites[s.key].length; });
+    return out;
+  }
+  function dictOf(list) { var d = Object.create(null); (list || []).forEach(function (x) { if (x && x.id) d[x.id] = x; }); return d; }
+  function mergeList3(base, local, remote, hasBase, preferLocal) {
+    var b = dictOf(base), l = dictOf(local), r = dictOf(remote), out = [], seen = Object.create(null);
+    (remote || []).concat(local || []).forEach(function (x) {
+      if (!x || !x.id || seen[x.id]) return;
+      var k = x.id; seen[k] = true;
+      var chosen;
+      if (!hasBase) {
+        if (l[k] && r[k]) chosen = preferLocal ? l[k] : r[k];
+        else chosen = l[k] || r[k];
+      } else if (sameCat(l[k], b[k])) chosen = r[k];
+      else if (sameCat(r[k], b[k])) chosen = l[k];
+      else if (!l[k]) chosen = r[k]; // modification concurrente : conserver la donnée existante
+      else if (!r[k]) chosen = l[k];
+      else chosen = preferLocal ? l[k] : r[k];
+      if (chosen) out.push(clone(chosen));
+    });
+    return out;
+  }
+  function mergeState3(base, local, remote, hasBase, preferLocal) {
+    base = base || { foods: [], mealFavorites: {}, templates: [], presets: {}, deletedTemplates: [] };
+    var out = { foods: [], mealFavorites: {}, templates: [], presets: {}, deletedTemplates: [] };
+    // Les aliments ne sont jamais supprimés par une fusion.
+    out.foods = mergeList3(base.foods, local.foods, remote.foods, hasBase, preferLocal);
+    dictOf(remote.foods); 
+    var foodIds = dictOf(out.foods);
+    (local.foods || []).concat(remote.foods || []).forEach(function (f) { if (f && f.id && !foodIds[f.id]) { out.foods.push(clone(f)); foodIds[f.id] = f; } });
+
+    SLOTS.forEach(function (s) {
+      function asList(st) { return ((st.mealFavorites || {})[s.key] || []).map(function (id) { return { id: String(id) }; }); }
+      out.mealFavorites[s.key] = mergeList3(asList(base), asList(local), asList(remote), hasBase, preferLocal).map(function (x) { return x.id; });
+    });
+    out.templates = mergeList3(base.templates, local.templates, remote.templates, hasBase, preferLocal);
+    var deleted = (base.deletedTemplates || []).concat(local.deletedTemplates || [], remote.deletedTemplates || []);
+    out.deletedTemplates = deleted.filter(function (id, i) { return deleted.indexOf(id) === i; });
+
+    var lt = dictOf(local.templates), rt = dictOf(remote.templates), bt = dictOf(base.templates);
+    out.templates = out.templates.filter(function (t) {
+      if (out.deletedTemplates.indexOf(t.id) < 0) return true;
+      // Un modèle recréé après suppression est conservé.
+      return (lt[t.id] && !bt[t.id] && hasBase) || (rt[t.id] && !bt[t.id] && hasBase) ? true : false;
+    });
+    out.deletedTemplates = out.deletedTemplates.filter(function (id) { return !out.templates.some(function (t) { return t.id === id; }); });
+    ["presets"].forEach(function () {
+      var bp = base.presets || {}, lp = local.presets || {}, rp = remote.presets || {};
+      Object.keys(Object.assign({}, rp, lp)).forEach(function (k) {
+        var chosen;
+        if (!hasBase) chosen = rp[k] && lp[k] ? (preferLocal ? lp[k] : rp[k]) : (lp[k] || rp[k]);
+        else if (sameCat(lp[k], bp[k])) chosen = rp[k];
+        else if (sameCat(rp[k], bp[k])) chosen = lp[k];
+        else chosen = preferLocal ? (lp[k] || rp[k]) : (rp[k] || lp[k]);
+        if (chosen) out.presets[k] = clone(chosen);
+      });
+    });
+    return out;
+  }
+  function applyCatalogState(st) {
+    catalog.foods = clone(st.foods || []);
+    catalog.mealFavorites = clone(st.mealFavorites || {});
+    catalog.templates = clone(st.templates || []);
+    catalog.templatesMigrated = true;
+    catalog.presets = clone(st.presets || {});
+    catalog.deletedTemplates = clone(st.deletedTemplates || []);
+    ensureFavMaps(catalog);
+    syncFavoriteMealsFromTemplates(false);
+    saveLocalCatalog();
+  }
+  function rememberBase(st) {
+    catBase = catalogState(st); catBaseKnown = true;
+    storeCat(LS_CAT_BASE, catBase);
+  }
+  function scheduleCatalogRetry() {
+    if (catRetry || coachMode()) return;
+    catRetry = setTimeout(function () {
+      catRetry = null;
+      if (catalog && token()) refreshCatalog();
+      else if (catPending) scheduleCatalogRetry();
+    }, 15000);
+  }
+  function catalogRequest(method, body) {
     var t = token();
-    if (!t) return Promise.resolve(false);
-    putChain = putChain.then(function () {
-      return fetch(API_BASE + "/api/nutrition/catalog", { cache: "no-store", headers: { "Authorization": "Bearer " + t } })
-        .then(function (r) { return r.ok ? r.json() : null; })
-        .catch(function () { return null; })
-        .then(function (remote) {
-          var body = catalogBodyFor(remote);
-          return fetch(API_BASE + "/api/nutrition/catalog", { method: "PUT", cache: "no-store", headers: { "Authorization": "Bearer " + t, "Content-Type": "application/json" }, body: JSON.stringify(body) })
-            .then(function (r) { return r.ok; }, function () { return false; });
-        });
-    }, function () { return false; });
-    return putChain;
+    if (!t) return Promise.reject(new Error("jeton API absent"));
+    var ctl = window.AbortController ? new AbortController() : null;
+    var timer = ctl ? setTimeout(function () { ctl.abort(); }, 15000) : null;
+    var opts = { method: method, cache: "no-store", headers: { "Authorization": "Bearer " + t } };
+    if (ctl) opts.signal = ctl.signal;
+    if (body) { opts.headers["Content-Type"] = "application/json"; opts.body = JSON.stringify(body); }
+    return fetch(API_BASE + "/api/nutrition/catalog", opts).then(function (r) {
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      return r.json();
+    }).finally(function () { if (timer) clearTimeout(timer); });
+  }
+  async function syncCatalogOnce(forceWrite) {
+    if (!catalog || coachMode() || !token()) return false;
+    try {
+      var remote = decodeCatalog(await catalogRequest("GET"));
+      var local = catalogState(catalog);
+      var localEmpty = !local.foods.length && !local.templates.length;
+      var merged;
+      var legacyChanged = !!catalog.legacyCatalogChanges;
+      if (remote.blank) merged = local;
+      else if (localEmpty) merged = catalogState(remote);
+      else {
+        if (!catBaseKnown) {
+          if (seedCatalog && !legacyChanged) merged = mergeState3(catalogState(seedCatalog), local, remote, true, false);
+          else merged = mergeState3(null, local, remote, false, legacyChanged && catPending);
+        } else merged = mergeState3(catBase, local, remote, true, catPending || forceWrite);
+      }
+      if (!merged.foods.length && remote.foods.length) merged.foods = clone(remote.foods);
+
+      // Safety: an empty list caused by missing data must not erase existing data.
+      var needsWrite = forceWrite || catPending || remote.blank || !sameCat(encodeCatalog(merged), encodeCatalog(remote));
+      var beforeLocal = stable(local);
+      applyCatalogState(merged);
+      delete catalog.legacyCatalogChanges;
+      saveLocalCatalog();
+
+      if (needsWrite && merged.foods.length) {
+        var sent = clone(merged);
+        var rev = catRevision;
+        setCatPending(true);
+        await catalogRequest("PUT", encodeCatalog(sent));
+        // Réappliquer les modifications faites pendant l'envoi.
+        if (catRevision !== rev) {
+          var after = mergeState3(sent, catalogState(catalog), sent, true, true);
+          rememberBase(sent);
+          applyCatalogState(after);
+          setCatPending(true);
+        } else {
+          rememberBase(sent);
+          setCatPending(false);
+        }
+      } else {
+        rememberBase(remote.blank ? merged : remote);
+        setCatPending(false);
+      }
+      if (!sameCat(beforeLocal, stable(catalogState(catalog)))) {
+        try {
+          if (sheet && sheet.kind === "add" && sheet.view === "main" && !sheet.q) renderAdd();
+          else rerender();
+        } catch (e) {}
+      }
+      return true;
+    } catch (e) {
+      setCatPending(true);
+      scheduleCatalogRetry();
+      return false;
+    }
+  }
+  function enqueueCatalog(forceWrite) {
+    // Une seule synchronisation en attente suffit : elle enverra l'état le plus récent.
+    if (catQueued) { catQueued.force = catQueued.force || !!forceWrite; return catQueued.promise; }
+    var job = { force: !!forceWrite, promise: null };
+    job.promise = catChain.catch(function () { return false; }).then(function () {
+      if (catQueued === job) catQueued = null;
+      return syncCatalogOnce(job.force);
+    });
+    catQueued = job;
+    catChain = job.promise;
+    return job.promise;
+  }
+  function pushCatalog() { return enqueueCatalog(true); }
+  function refreshCatalog() {
+    if (!catalog) return initCatalog();
+    return enqueueCatalog(false);
   }
   function persistCatalog() {
     catalog.updatedAt = new Date().toISOString();
+    var currentIds = {};
+    (catalog.templates || []).forEach(function (t) { currentIds[t.id] = true; });
+    if (catBase && Array.isArray(catalog.templates)) {
+      catalog.deletedTemplates = (catalog.deletedTemplates || []).filter(function (id) { return !currentIds[id]; });
+      (catBase.templates || []).forEach(function (t) {
+        if (!currentIds[t.id] && catalog.deletedTemplates.indexOf(t.id) < 0) catalog.deletedTemplates.push(t.id);
+      });
+    }
     saveLocalCatalog();
-    if (!token()) return;
-    clearTimeout(putTimer);
-    putTimer = setTimeout(pushCatalog, 400);
+    catRevision++;
+    setCatPending(true);
+    if (!coachMode()) pushCatalog();
+  }
+  function initCatalog() {
+    if (catalogReady) return catalogReady;
+    catalogReady = fetch("./nutrition-catalog.json?v=1.4.22", { cache: "no-cache" }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; })
+      .then(function (seed) {
+        var local = loadLocalCatalog();
+        seedCatalog = seed ? clone(seed) : null;
+        if (seedCatalog) {
+          ensureFavMaps(seedCatalog);
+          catalog = clone(seedCatalog);
+          migrateTemplates();
+          seedCatalog = clone(catalog);
+        }
+        var localEmpty = !local || ((!local.foods || !local.foods.length) && (!local.templates || !local.templates.length));
+        catalog = ensureFavMaps(seed ? clone(seed) : { foods: [], presets: {} });
+        if (local && !localEmpty) mergeCatalog(catalog, local);
+        migrateTemplates();
+        var savedBase = readCat(LS_CAT_BASE);
+        if (savedBase && local && !localEmpty) { catBase = savedBase; catBaseKnown = true; }
+        catPending = !!readCat(LS_CAT_PENDING);
+        if (local && !localEmpty && !savedBase && local.updatedAt) {
+          // Sauvegardes faites par les versions précédentes, dont l'envoi au serveur a pu échouer.
+          catalog.legacyCatalogChanges = true;
+          setCatPending(true);
+        }
+        if (!token() || coachMode()) return catalog;
+        return enqueueCatalog(false).then(function () { return catalog; });
+      });
+    return catalogReady;
   }
   function foodById(id) { if (!catalog) return null; for (var i = 0; i < catalog.foods.length; i++) if (catalog.foods[i].id === id) return catalog.foods[i]; return null; }
   function foodByName(name) {
@@ -591,6 +856,8 @@
     if (!inTemplate()) return;
     var id = sheet.tpl.id;
     catalog.templates = templates().filter(function (t) { return t.id !== id; });
+    catalog.deletedTemplates = catalog.deletedTemplates || [];
+    if (id && catalog.deletedTemplates.indexOf(id) < 0) catalog.deletedTemplates.push(id);
     syncFavoriteMealsFromTemplates(true);
     persistCatalog();
     toast("Repas type supprimé", 2000);
@@ -1895,10 +2162,29 @@
     document.addEventListener("pointerup", function () { row = null; }, { passive: true });
   })();
 
+  function resumeCatalog() {
+    if (!coachMode() && document.visibilityState !== "hidden" && token()) refreshCatalog();
+  }
+  window.addEventListener("online", resumeCatalog);
+  window.addEventListener("pageshow", function (ev) { if (ev.persisted) resumeCatalog(); });
+  document.addEventListener("visibilitychange", resumeCatalog);
+  // Navigateur mobile : tirer vers le bas en haut de la page recharge aussi le catalogue.
+  var pullStart = null;
+  document.addEventListener("touchstart", function (ev) {
+    var pageTop = (window.scrollY || document.documentElement.scrollTop || 0) <= 0;
+    pullStart = pageTop && ev.touches.length === 1 && !(ev.target.closest && ev.target.closest("#neSheetBack")) ? { x: ev.touches[0].clientX, y: ev.touches[0].clientY } : null;
+  }, { passive: true });
+  document.addEventListener("touchend", function (ev) {
+    if (!pullStart || !ev.changedTouches.length) return;
+    var t = ev.changedTouches[0], dx = t.clientX - pullStart.x, dy = t.clientY - pullStart.y;
+    pullStart = null;
+    if (dy > 80 && Math.abs(dy) > Math.abs(dx) && (window.scrollY || document.documentElement.scrollTop || 0) <= 0) resumeCatalog();
+  }, { passive: true });
+
   function boot() {
     if (coachMode()) return;
     initCatalog().then(function () { applyLocalDays(); enhance(); });
   }
-  window.VFCNutritionEntry = { enhance: enhance, applyLocalDays: applyLocalDays, boot: boot, catalog: function () { return catalog; } };
+  window.VFCNutritionEntry = { enhance: enhance, applyLocalDays: applyLocalDays, boot: boot, refreshCatalog: refreshCatalog, catalog: function () { return catalog; } };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot); else boot();
 })();
