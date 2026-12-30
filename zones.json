@@ -1,10 +1,10 @@
 {
-  "date": "2026-12-29",
-  "z1Min": 119,
-  "z1Max": 142,
-  "z2Min": 143,
-  "z2Max": 166,
-  "z3Min": 167,
-  "readiness": 96,
-  "verdict": "Go"
+  "date": "2026-12-30",
+  "z1Min": 110,
+  "z1Max": 133,
+  "z2Min": 134,
+  "z2Max": 157,
+  "z3Min": 158,
+  "readiness": 28,
+  "verdict": "Récup"
 }
