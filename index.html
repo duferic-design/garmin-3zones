@@ -2199,7 +2199,8 @@ html[data-theme="dark"] .ne-tplmenu button.danger { color: #FCA5A5; }
     function recoveryCard(day) {
       var r = num(day.r), v = verdict(r), z = zones(day.sh);
       var delta = has(day.hrv) && has(day.m) ? "VFC " + signed(Math.round((day.hrv - day.m) * 10) / 10, "ms") : "VFC —";
-      var stress = day.formulaVersion ? "Formule v2 · stress diurne" : "Récupération";
+      var fv = String(day.formulaVersion || day.formula || "").toLowerCase();
+      var stress = !fv ? "Récupération" : (fv.indexOf("v3") === 0 ? "Formule v3 · stress diurne" : fv.indexOf("v2") === 0 ? "Formule v2 · stress diurne" : "Formule " + fv + " · stress diurne");
       var shift = z.sh === 0 ? "Décalage 0 bpm" : "Décalage " + (z.sh > 0 ? "+" : "−") + Math.abs(z.sh) + " bpm";
       /* r4 : la pastille d’état est hors du bloc de texte ; l’anneau est centré sur le bloc de texte seul */
       return '<section class="card recovery-card"><div class="rec-grid">' +
@@ -3189,7 +3190,7 @@ html[data-theme="dark"] .ne-tplmenu button.danger { color: #FCA5A5; }
         rows.map(function (row) {
           return '<div class="kv"><span>' + row[0] + ' <span class="faint">' + row[1] + '</span></span><b>' + (has(row[2]) ? fr(row[2], 0) + " %" : "—") + "</b></div>";
         }).join("") +
-        (day.guardApplied ? '<p class="muted">Garde-fou appliqué : le score est plafonné à VFC + 15.</p>' : '<p class="faint">Aucun garde-fou appliqué.</p>') +
+        (day.guardApplied ? '<p class="muted">Garde-fou appliqué : le score est plafonné à ' + (String(day.formulaVersion || day.formula || "").toLowerCase().indexOf("v3") === 0 ? ('VFC + ' + (has(day.guardMargin != null ? day.guardMargin : day.guard_margin) ? fr(day.guardMargin != null ? day.guardMargin : day.guard_margin, 0) : '10 à 25')) : 'VFC + 15') + '.</p>' : '<p class="faint">Aucun garde-fou appliqué.</p>') +
         "</div>";
     }
     function sessionSheet(session) {
