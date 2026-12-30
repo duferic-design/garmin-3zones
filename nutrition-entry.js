@@ -151,7 +151,13 @@
     out.aliases = (Array.isArray(f.aliases) ? f.aliases : []).filter(function (a) { return typeof a === "string"; });
     // Le serveur ne conserve que ses champs : les métadonnées PWA préservent les portions et les quantités calibrées.
     var extra = clone(f); delete extra.aliases;
-    out.aliases.push(META_FOOD + JSON.stringify(extra));
+    if (!(num(extra.servingGrams) > 0) && SERVING_DEFAULTS[extra.id]) {
+      extra.servingGrams = SERVING_DEFAULTS[extra.id].servingGrams;
+      extra.servingLabel = extra.servingLabel || SERVING_DEFAULTS[extra.id].servingLabel;
+    }
+    var sorted = {};
+    Object.keys(extra).sort().forEach(function (k) { sorted[k] = extra[k]; });
+    out.aliases.push(META_FOOD + JSON.stringify(sorted));
     return out;
   }
   function apiItem(it) {
@@ -203,8 +209,9 @@
         else aliases.push(a);
       });
       if (food) food.aliases = aliases;
-      else if (f.per) food = clone(f);
-      else {
+      if (food && num(f.servingGrams) > 0 && !(num(food.servingGrams) > 0)) { food.servingGrams = num(f.servingGrams); if (f.servingLabel) food.servingLabel = String(f.servingLabel); }
+      if (!food && f.per) food = clone(f);
+      else if (!food) {
         var weight = f.unit === "g" || f.unit === "ml";
         var src = f.source === "custom" ? "perso" : f.source === "ai" ? "ia" : (f.source || "perso");
         food = { id: f.id, name: f.name, aliases: aliases, source: src, kind: weight ? "weight" : "unit", unit: weight ? f.unit : "unité", perAmount: weight ? 100 : 1,
@@ -271,6 +278,12 @@
     dictOf(remote.foods); 
     var foodIds = dictOf(out.foods);
     (local.foods || []).concat(remote.foods || []).forEach(function (f) { if (f && f.id && !foodIds[f.id]) { out.foods.push(clone(f)); foodIds[f.id] = f; } });
+    // servingGrams / servingLabel : une copie sans ces champs ne les efface pas s'ils sont connus de l'autre côté.
+    out.foods.forEach(function (f) {
+      if (!f || !f.id || num(f.servingGrams) > 0) return;
+      var src = [local, remote, base].map(function (st) { return dictOf(st && st.foods)[f.id]; }).filter(function (x) { return x && num(x.servingGrams) > 0; })[0];
+      if (src) { f.servingGrams = num(src.servingGrams); if (src.servingLabel) f.servingLabel = src.servingLabel; }
+    });
 
     SLOTS.forEach(function (s) {
       function asList(st) { return ((st.mealFavorites || {})[s.key] || []).map(function (id) { return { id: String(id) }; }); }
@@ -388,7 +401,11 @@
       if (!original) return withoutMeta(f);
       try {
         var decoded = decodeCatalog({ foods: [withoutMeta(original)], mealFavorites: {}, favoriteMeals: {} }).foods[0];
-        if (decoded && sameCat(withoutMeta(foodToApi(decoded)), withoutMeta(f))) return withoutMeta(original);
+        if (decoded && sameCat(withoutMeta(foodToApi(decoded)), withoutMeta(f))) {
+          var kept = withoutMeta(original);
+          if (decoded.id === "chocolat_noir_excellence_90" && !(num(decoded.servingGrams) > 0)) return foodToApi(decoded);
+          return kept;
+        }
       } catch (e) {}
       return withoutMeta(f);
     });
@@ -735,10 +752,16 @@
   }
   function plural(unit, n) {
     if (!unit) return "";
-    if (n > 1 && !/(s|x)$/.test(unit)) return unit + "s";
-    return unit;
+    if (!(n > 1) || /(s|x|z)$/.test(unit)) return unit;
+    if (/(eau|eu|au)$/.test(unit)) return unit + "x";
+    if (/al$/.test(unit) && unit !== "bal") return unit.slice(0, -2) + "aux";
+    return unit + "s";
   }
-  function fmtAmount(a) { return frNum(a, Math.abs(a - Math.round(a)) < 1e-9 ? 0 : 1); }
+  function fmtAmount(a) {
+    if (Math.abs(a - Math.round(a)) < 1e-9) return frNum(a, 0);
+    if (Math.abs(a * 10 - Math.round(a * 10)) < 1e-6) return frNum(a, 1);
+    return frNum(a, 2);
+  }
   function qtyLabel(food, amount) {
     if (!food) return "";
     if (food.kind === "weight") {
@@ -765,6 +788,125 @@
     return frNum(per.calories, 0) + " kcal / " + (food.unit || "unité");
   }
   function stepOf(food) { return food.kind === "weight" ? 10 : (food.kind === "portion" ? 0.5 : 1); }
+  /* ---------------- v1.4.34 : portions à la pièce (servingGrams / servingLabel) ---------------- */
+  var SERVING_DEFAULTS = { chocolat_noir_excellence_90: { servingGrams: 10, servingLabel: "Carré" } };
+  var PIECE_WORDS = ["biscuit", "carre", "galette", "tranche", "pot", "barre", "sachet"];
+  function capFirst(s) { s = String(s || "").trim(); return s ? s.charAt(0).toUpperCase() + s.slice(1) : s; }
+  function pieceLabelOf(food) {
+    var l = food && food.servingLabel ? String(food.servingLabel).trim() : "";
+    if (!l && food && food.kind === "unit" && food.unit && food.unit !== "unité") l = String(food.unit);
+    return capFirst(l || "Pièce");
+  }
+  function servingOf(food) {
+    if (!food) return null;
+    var g = num(food.servingGrams), label = food.servingLabel;
+    if (!(g > 0) && SERVING_DEFAULTS[food.id]) { g = SERVING_DEFAULTS[food.id].servingGrams; label = label || SERVING_DEFAULTS[food.id].servingLabel; }
+    if (!(g > 0)) return null;
+    if (food.kind === "portion") return null;
+    return { grams: g, label: capFirst(label || (food.kind === "unit" && food.unit && food.unit !== "unité" ? food.unit : "Pièce")) };
+  }
+  function isPieceFood(food) { return !!food && food.kind === "unit"; }
+  function piecePromptNeeded(food) {
+    return isPieceFood(food) && !servingOf(food) && !food.servingPromptDone;
+  }
+  // Quantité affichée <-> quantité native de l'aliment
+  function altMode(food, mode) {
+    var sv = servingOf(food);
+    if (!sv) return false;
+    return isPieceFood(food) ? mode === "g" : mode === "piece";
+  }
+  function toDisplay(food, nativeAmount, mode) {
+    var sv = servingOf(food);
+    if (!sv || !altMode(food, mode)) return nativeAmount;
+    return isPieceFood(food) ? nativeAmount * sv.grams : nativeAmount / sv.grams;
+  }
+  function toNative(food, displayAmount, mode) {
+    var sv = servingOf(food);
+    if (!sv || !altMode(food, mode)) return displayAmount;
+    return isPieceFood(food) ? displayAmount / sv.grams : displayAmount * sv.grams;
+  }
+  function pieceDe(label) {
+    var w = String(label || "").toLowerCase();
+    var fem = /^(galette|tranche|barre|portion|unité|unite|pièce|piece|part|boule|cuillère|cuillere|tasse|boîte|boite)$/;
+    if (fem.test(w) || /(ette|tion|sion)$/.test(w)) return "d’une";
+    return "d’un";
+  }
+  function pieceWord(label, n) { return plural(String(label || "Pièce").toLowerCase(), n); }
+  function displayUnitText(food, mode, displayAmount) {
+    if (altMode(food, mode)) {
+      if (isPieceFood(food)) return food.unit === "ml" ? "ml" : "g";
+      return pieceWord(servingOf(food).label, displayAmount);
+    }
+    if (food.kind === "weight") return food.unit || "g";
+    if (food.kind === "portion") return "portion" + (displayAmount > 1 ? "s" : "");
+    if (servingOf(food)) return pieceWord(servingOf(food).label, displayAmount);
+    return plural(food.unit || "unité", displayAmount);
+  }
+  function displayQtyLabel(food, nativeAmount, mode) {
+    var d = toDisplay(food, nativeAmount, mode);
+    if (!servingOf(food)) return qtyLabel(food, nativeAmount);
+    return fmtAmount(Math.round(d * 10) / 10) + " " + displayUnitText(food, mode, d);
+  }
+  function displayStep(food, mode) {
+    if (altMode(food, mode)) return isPieceFood(food) ? 10 : 1;
+    return stepOf(food);
+  }
+  // Unité enregistrée d'une entrée : « 20 g » sur un aliment à la pièce, « 2 biscuits » sur un aliment au poids.
+  function loggedMode(food, qty) {
+    var sv = servingOf(food);
+    if (!sv || !qty) return null;
+    var q = parseQty(qty);
+    if (q.amount == null || !q.unit) return null;
+    var u = norm(q.unit);
+    if (isPieceFood(food)) return (u === "g" || u === "ml") ? "g" : "piece";
+    if (food.kind === "weight") {
+      if (u === "g" || u === "ml") return "g";
+      var lab = norm(sv.label);
+      if (u.replace(/s$/, "") === lab.replace(/s$/, "") || u === "piece" || u === "pieces") return "piece";
+    }
+    return null;
+  }
+  function loggedNativeAmount(food, qty) {
+    var q = parseQty(qty);
+    var mode = loggedMode(food, qty);
+    if (q.amount == null) return null;
+    if (mode && altMode(food, mode)) return toNative(food, q.amount, mode);
+    return q.amount;
+  }
+  function offServing(p) {
+    var sq = num(p && p.serving_quantity);
+    if (!(sq > 0)) return null;
+    var su = String(p.serving_quantity_unit || "").trim().toLowerCase();
+    if (su && su !== "g" && su !== "gr" && su !== "grammes") return null;
+    var size = norm(p.serving_size || "");
+    if (!size) return null;
+    var found = null;
+    PIECE_WORDS.forEach(function (w) { if (!found && new RegExp("(^| )" + w + "s?( |$)").test(size)) found = w; });
+    if (!found) return null;
+    var m = String(p.serving_size || "").replace(",", ".").match(/^\s*(\d+(?:\.\d+)?)\s*(?:x\s*)?/);
+    var count = m ? Number(m[1]) : 1;
+    if (!(count > 0)) count = 1;
+    var grams = sq / count;
+    if (!(grams > 0)) return null;
+    var label = { biscuit: "Biscuit", carre: "Carré", galette: "Galette", tranche: "Tranche", pot: "Pot", barre: "Barre", sachet: "Sachet" }[found];
+    return { servingGrams: Math.round(grams * 100) / 100, servingLabel: label };
+  }
+  function applyServingFields(food, src) {
+    if (!food || !src) return food;
+    var g = num(src.servingGrams);
+    if (g > 0) {
+      food.servingGrams = g;
+      if (src.servingLabel) food.servingLabel = capFirst(src.servingLabel);
+    }
+    return food;
+  }
+  function mealToPhrase(slot) {
+    return ({ breakfast: "au petit-déjeuner", lunch: "au déjeuner", day: "à l’encas journée", dinner: "au dîner", evening: "à l’encas du soir" })[slot] || ("au " + slotOf(slot).add.toLowerCase());
+  }
+  function favOfPhrase(slot) {
+    return ({ breakfast: "du petit-déjeuner", lunch: "du déjeuner", day: "de l’encas journée", dinner: "du dîner", evening: "de l’encas du soir" })[slot] || ("du " + slotOf(slot).add.toLowerCase());
+  }
+
   function stepLabel(food) { var s = stepOf(food); return fmtAmount(s) + (food.kind === "weight" ? " " + (food.unit || "g") : ""); }
 
   /* ---------------- jour / repas ---------------- */
@@ -854,6 +996,8 @@
     var all = localDays();
     if (all[date]) { delete all[date]; try { localStorage.setItem(LS_DAYS, JSON.stringify(all)); } catch (e) {} }
   }
+  var dayWriteChain = Promise.resolve();
+  var quietDayToast = false;
   function pushDay(date, n) {
     // Copie locale seulement en attendant / en cas d’échec de l’API ; une fois VFC Botty à jour, la copie locale est retirée
     // pour ne jamais masquer un repas enregistré ensuite côté serveur.
@@ -867,12 +1011,17 @@
       ["calories", "protein", "carbs", "fat"].forEach(function (k) { body[k] = 0; });
     }
     ["burned", "burnedResting", "burnedActive", "burnedUpdatedAt"].forEach(function (k) { if (n[k] !== undefined) body[k] = n[k]; });
-    return fetch(API_BASE + "/api/nutrition", { method: "POST", cache: "no-store", headers: { "Authorization": "Bearer " + t, "Content-Type": "application/json" }, body: JSON.stringify(body) })
+    // v1.4.34 : les écritures rapprochées partent l'une après l'autre, dans l'ordre.
+    var quiet = quietDayToast;
+    var send = function () { return fetch(API_BASE + "/api/nutrition", { method: "POST", cache: "no-store", headers: { "Authorization": "Bearer " + t, "Content-Type": "application/json" }, body: JSON.stringify(body) })
       .then(function (r) {
-        if (r.ok) { clearLocalDay(date); toast("Enregistré dans VFC Botty ✓", 2600); return true; }
+        if (r.ok) { clearLocalDay(date); if (!quiet) toast("Enregistré dans VFC Botty ✓", 2600); return true; }
         toast("Enregistré sur cet appareil — synchro VFC Botty refusée (HTTP " + r.status + ").", 4500); return false;
       })
-      .catch(function () { toast("Enregistré sur cet appareil — VFC Botty injoignable pour l’instant.", 4500); return false; });
+      .catch(function () { toast("Enregistré sur cet appareil — VFC Botty injoignable pour l’instant.", 4500); return false; }); };
+    var queued = dayWriteChain.then(send, send);
+    dayWriteChain = queued.catch(function () { return false; });
+    return queued;
   }
   function commit(date) {
     var n = dayData(date);
@@ -978,11 +1127,13 @@
     return { name: it.name, food: it.food || null, amount: amount, unit: unit, baseAmount: amount, qty: it.qty || "",
       base: { calories: num(it.calories) || 0, protein: num(it.protein) || 0, carbs: num(it.carbs) || 0, fat: num(it.fat) || 0 } };
   }
-  function draftFromFood(food, amount) {
+  function draftFromFood(food, amount, qtyMode) {
     if (amount == null) amount = food.defaultAmount != null ? food.defaultAmount : (food.kind === "weight" ? 100 : 1);
     var m = computeMacros(food, amount);
     var unit = food.kind === "weight" ? (food.unit || "g") : food.kind === "portion" ? "portion" : (food.unit || "unité");
-    return { name: food.name, food: food.id || null, amount: amount, unit: unit, baseAmount: amount, qty: qtyLabel(food, amount), base: { calories: m.calories || 0, protein: m.protein || 0, carbs: m.carbs || 0, fat: m.fat || 0 }, foodObj: food.source && food.source !== "perso" ? clone(food) : null };
+    var draft = { name: food.name, food: food.id || null, amount: amount, unit: unit, baseAmount: amount, qty: qtyLabel(food, amount), base: { calories: m.calories || 0, protein: m.protein || 0, carbs: m.carbs || 0, fat: m.fat || 0 }, foodObj: food.source && food.source !== "perso" ? clone(food) : null };
+    if (qtyMode && servingOf(food)) { draft.qtyMode = qtyMode; draft.qty = savedQtyLabel(food, amount, qtyMode); }
+    return draft;
   }
   function draftFromAi(it) {
     var m = aiItemMacros(it);
@@ -1004,7 +1155,9 @@
   function draftToLogged(d) {
     var m = draftMacros(d);
     var qty;
+    var qf = d.qtyMode && d.food ? (foodById(d.food) || d.foodObj) : null;
     if (d.qty && Math.abs(d.amount - d.baseAmount) < 1e-6) qty = d.qty;
+    else if (qf && servingOf(qf)) qty = savedQtyLabel(qf, d.amount, d.qtyMode);
     else if (d.unit === "g" || d.unit === "ml") qty = fmtAmount(d.amount) + " " + d.unit;
     else if (d.unit === "portion") qty = d.amount === 1 ? "1 portion" : fmtAmount(d.amount) + " portions";
     else if (d.unit) qty = fmtAmount(d.amount) + " " + plural(d.unit, d.amount);
@@ -1134,7 +1287,7 @@
     if (tp.confirmDelete) {
       html += '<div class="ne-confirm"><span>Supprimer « ' + esc(tp.name || "ce repas type") + ' » ?</span><div><button type="button" class="ne-cta ghost" data-ne-tpldelcancel>Annuler</button><button type="button" class="ne-cta danger solid" data-ne-tpldelok>Supprimer</button></div></div>';
     } else {
-      html += '<button type="button" class="ne-cta" data-ne-tpladd' + (tp.items.length ? "" : " disabled") + ">Ajouter au " + esc(s.add) + "</button>" +
+      html += '<button type="button" class="ne-cta" data-ne-tpladd' + (tp.items.length ? "" : " disabled") + ">Ajouter " + esc(mealToPhrase(sheet.slot)) + "</button>" +
         '<div class="ne-foot-row"><button type="button" class="ne-cta secondary" data-ne-tplsave>Enregistrer le modèle</button>' +
         (tp.isNew ? "" : '<button type="button" class="ne-cta danger" data-ne-tpldel>Supprimer</button>') + "</div>" +
         '<div class="ne-cap center">« Ajouter » ne modifie pas le modèle · « Enregistrer le modèle » sauvegarde nom, aliments et favoris</div>';
@@ -1318,7 +1471,7 @@
           var fav = matchingFavoriteMeal(slot.key, items);
           right.innerHTML =
             (items.length ? '<button type="button" class="ne-star' + (fav ? " on" : "") + '" data-ne-mealstar="' + slot.key + '" aria-pressed="' + (fav ? "true" : "false") + '" aria-label="' + (fav ? "Retirer ce repas des favoris" : "Enregistrer ce repas en favori") + '"><span class="ne-action-visual">' + starSvg(!!fav, 17) + '</span></button>' : '<span class="ne-star-placeholder" aria-hidden="true"></span>') +
-            '<button type="button" class="ne-plus" data-ne-add="' + slot.key + '" aria-label="Ajouter au ' + esc(slot.label) + '"><span class="ne-action-visual" aria-hidden="true">+</span></button>';
+            '<button type="button" class="ne-plus" data-ne-add="' + slot.key + '" aria-label="Ajouter ' + esc(mealToPhrase(slot.key)) + '"><span class="ne-action-visual" aria-hidden="true">+</span></button>';
         }
         head.innerHTML = "";
         head.appendChild(heading);
@@ -1490,6 +1643,7 @@
   }
   function openBack(html, cls) {
     var old = document.getElementById("neSheetBack");
+    var keptToast = old && old.querySelector("#neVisitToast");
     var prevBody = old && old.querySelector(".ne-body");
     var prevScroll = prevBody ? prevBody.scrollTop : 0;
     var prevKey = old ? old.getAttribute("data-view") : null;
@@ -1505,6 +1659,7 @@
     var sh = back.firstChild;
     structureSheet(sh);
     back.addEventListener("click", function (e) { if (e.target === back) { if (!subViewBack()) closeSheet(); } });
+    attachVisitBar(sh, keptToast);
     ["touchmove", "wheel"].forEach(function (evt) {
       back.addEventListener(evt, function (e) { if (e.target === back || !sh.contains(e.target)) e.preventDefault(); }, { passive: false });
     });
@@ -1583,6 +1738,112 @@
     return '<div class="ne-pills" role="tablist" aria-label="Repas">' + SLOTS.map(function (s) {
       return '<button type="button" role="tab" class="ne-pill' + (s.key === active ? " on" : "") + '" data-ne-slotpick="' + s.key + '" aria-selected="' + (s.key === active ? "true" : "false") + '">' + esc(s.pill) + "</button>";
     }).join("") + "</div>";
+  }
+
+  /* ---------------- v1.4.34 : ajout multiple sans fermer la feuille ---------------- */
+  var visitToastTimer = null;
+  function visitOf() {
+    if (!sheet) return null;
+    var host = sheet.kind === "add" ? sheet : (sheet.returnTo && sheet.returnTo.kind === "add" ? sheet.returnTo : null);
+    if (!host) return null;
+    if (!host.visit) host.visit = { adds: [], lastTap: {} };
+    return host.visit;
+  }
+  function tooSoon(key) {
+    var v = visitOf();
+    if (!v) return false;
+    var now = Date.now();
+    if (v.lastTap[key] && now - v.lastTap[key] < 800) return true;
+    v.lastTap[key] = now;
+    return false;
+  }
+  function recordVisitAdd(date, slot, items, name, key) {
+    var v = visitOf();
+    var copies = items.map(function (it) { var c = clone(it); delete c.food; return c; });
+    quietDayToast = true;
+    try { addItems(date, slot, items); } finally { quietDayToast = false; }
+    if (!v) return;
+    var arr = slotArray(dayData(date), slot);
+    var ids = arr.slice(arr.length - copies.length).map(function (it) { return it; });
+    var kcal = copies.reduce(function (a, it) { return a + (num(it.calories) || 0); }, 0);
+    v.adds.push({ date: date, slot: slot, items: ids, name: name, kcal: kcal, key: key || "" });
+    showVisitToast("Ajouté : " + name);
+  }
+  function showVisitToast(msg) {
+    var host = document.getElementById("neSheetBack");
+    if (!host) { toast(msg, 4000); return; }
+    var old = document.getElementById("neVisitToast");
+    if (old) old.remove();
+    var el = document.createElement("div");
+    el.id = "neVisitToast";
+    el.className = "ne-visit-toast";
+    el.setAttribute("role", "status");
+    el.innerHTML = '<span>' + esc(msg) + '</span><button type="button" data-ne-undoadd>Annuler</button>';
+    var sh0 = host.querySelector(".ne-sheet");
+    var bar0 = sh0.querySelector(".ne-visitbar");
+    if (bar0) sh0.insertBefore(el, bar0); else sh0.appendChild(el);
+    if (visitToastTimer) clearTimeout(visitToastTimer);
+    visitToastTimer = setTimeout(function () { var t = document.getElementById("neVisitToast"); if (t) t.remove(); }, 4000);
+  }
+  function undoVisitAdd() {
+    var v = visitOf();
+    if (!v || !v.adds.length) return;
+    var last = v.adds.pop();
+    var n = dayData(last.date);
+    var arr = slotArray(n, last.slot);
+    last.items.forEach(function (it) {
+      var i = arr.lastIndexOf(it);
+      if (i < 0) {
+        for (var j = arr.length - 1; j >= 0; j--) if (arr[j].name === it.name && arr[j].qty === it.qty && arr[j].calories === it.calories) { i = j; break; }
+      }
+      if (i >= 0) arr.splice(i, 1);
+    });
+    var b = bridge(); if (b && b.state) b.state.nutrition.days[last.date] = n;
+    quietDayToast = true;
+    try { commit(last.date); } finally { quietDayToast = false; }
+    var t = document.getElementById("neVisitToast"); if (t) t.remove();
+    if (sheet && sheet.kind === "add") renderAdd();
+  }
+  function visitBarHtml() {
+    var v = sheet && sheet.kind === "add" ? sheet.visit : null;
+    if (!v || !v.adds.length || (sheet.view && sheet.view !== "main")) return "";
+    var kcal = v.adds.reduce(function (a, x) { return a + (x.kcal || 0); }, 0);
+    var n = v.adds.length;
+    return '<div class="ne-foot ne-visitbar"><span>' + n + " ajout" + (n > 1 ? "s" : "") + " · " + frNum(kcal, 0) + ' kcal</span><button type="button" class="ne-visit-done" data-ne-close>Terminé</button></div>';
+  }
+  function visitAdded(key) {
+    var v = sheet && sheet.kind === "add" ? sheet.visit : null;
+    return !!(v && v.adds.some(function (a) { return a.key === key; }));
+  }
+  function markAddedRows(sh) {
+    if (!sheet || sheet.kind !== "add" || !sheet.visit) return;
+    (sh || document).querySelectorAll("[data-ne-food]").forEach(function (row) {
+      var on = visitAdded("food:" + row.getAttribute("data-ne-food"));
+      row.classList.toggle("ne-added", on);
+      var plus = row.querySelector("[data-ne-quickadd]");
+      if (plus && on) { plus.classList.add("ne-added-check"); plus.textContent = "✓"; }
+    });
+    (sh || document).querySelectorAll("[data-ne-addmeal]").forEach(function (btn) {
+      var on = visitAdded("meal:" + btn.getAttribute("data-ne-addmeal"));
+      var row = btn.closest(".ne-row");
+      if (row) row.classList.toggle("ne-added", on);
+      if (on) { btn.classList.add("ne-added-check"); btn.textContent = "✓"; }
+    });
+  }
+  function attachVisitBar(sh, keptToast) {
+    if (!sh) sh = document.querySelector("#neSheetBack .ne-sheet");
+    if (!sh) return;
+    var old = sh.querySelector(".ne-visitbar");
+    if (old) old.remove();
+    var html = visitBarHtml();
+    if (html) sh.insertAdjacentHTML("beforeend", html);
+    markAddedRows(sh);
+    var toastEl = keptToast || document.getElementById("neVisitToast");
+    if (toastEl) {
+      var bar = sh.querySelector(".ne-visitbar");
+      if (bar) sh.insertBefore(toastEl, bar);
+      else sh.appendChild(toastEl);
+    }
   }
 
   function openAdd(slot, tab) {
@@ -1664,8 +1925,8 @@
   }
   function aiMealTarget() {
     var targets = {
-      breakfast: "au Petit-déjeuner", lunch: "au Déjeuner", day: "à l’Encas journée",
-      dinner: "au Dîner", evening: "à l’Encas soir"
+      breakfast: "au petit-déjeuner", lunch: "au déjeuner", day: "à l’encas journée",
+      dinner: "au dîner", evening: "à l’encas du soir"
     };
     return targets[sheet.slot] || ("au " + slotOf(sheet.slot).add);
   }
@@ -1744,7 +2005,7 @@
     if (ai.note) html += '<div class="ne-ai-note">' + esc(ai.note) + "</div>";
     ai.items.forEach(function (it, i) {
       var m = aiItemMacros(it);
-      html += '<div class="ne-ai-item" data-ne-aiitem="' + i + '"><div class="ne-ai-item-name">' + esc(it.name) + (it.qty && it.grams == null ? ' <small>' + esc(it.qty) + "</small>" : "") + "</div>" +
+      html += '<div class="ne-ai-item" data-ne-aiitem="' + i + '"><div class="ne-ai-item-name" data-ne-aiopen="' + i + '" role="button" tabindex="0">' + esc(it.name) + (it.qty && it.grams == null ? ' <small>' + esc(it.qty) + "</small>" : "") + "</div>" +
         (it.note ? '<div class="ne-ai-item-note">' + esc(it.note) + "</div>" : "") +
         '<div class="ne-ai-grams"><button type="button" data-ne-aistep="-1" data-i="' + i + '" aria-label="Moins 10 g"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"/></svg></button>' +
         '<label><input type="text" inputmode="decimal" id="neAiG' + i + '" data-ne-aigrams="' + i + '" value="' + esc(it.grams != null ? fmtAmount(it.grams) : "") + '" placeholder="—" style="width:' + aiQtyWidth(it.grams != null ? fmtAmount(it.grams) : "") + '" aria-label="Poids en grammes de ' + esc(it.name) + '"><span>g</span></label>' +
@@ -1783,7 +2044,7 @@
       '<label class="p"><span>Protéines</span><input type="text" inputmode="decimal" data-ne-cf="protein" value="' + esc(c.protein) + '"><em>g</em></label>' +
       '<label class="g"><span>Glucides</span><input type="text" inputmode="decimal" data-ne-cf="carbs" value="' + esc(c.carbs) + '"><em>g</em></label>' +
       '<label class="l"><span>Lipides</span><input type="text" inputmode="decimal" data-ne-cf="fat" value="' + esc(c.fat) + '"><em>g</em></label>' +
-      '</div><button type="button" class="ne-cta" data-ne-customadd>Ajouter au ' + esc(slotOf(sheet.slot).add) + "</button></div>";
+      '</div><button type="button" class="ne-cta" data-ne-customadd>Ajouter ' + esc(mealToPhrase(sheet.slot)) + "</button></div>";
   }
   function unifiedResultsHtml(forTemplate) {
     var q = norm(sheet.q);
@@ -1835,9 +2096,9 @@
     } else {
       var tabs = [["fav", "★ Favoris " + s.fav], ["types", "Repas types"], ["ia", "✨ IA"]];
       if (sheet.tab === "ext") sheet.tab = "fav";
-      var html = '<div class="ne-top"><h3>Ajouter ' + esc(sheet.tab === "ia" ? aiMealTarget() : "au " + s.add) + '</h3><button type="button" class="ne-x" data-ne-close aria-label="Fermer">×</button></div>' +
+      var html = '<div class="ne-top"><h3>Ajouter ' + esc(aiMealTarget()) + '</h3><button type="button" class="ne-x" data-ne-close aria-label="Fermer">×</button></div>' +
         mealPills(sheet.slot) +
-        (sheet.tab === "ia" ? "" : '<div class="ne-cap center">' + (sheet.tab === "types" ? "Repas types et raccourcis du repas sélectionné" : "Les favoris affichés suivent le repas sélectionné") + '</div>') +
+        
         '<div class="ne-search">' + (sheet.tab === "ia" ? '<span class="ne-mag" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg></span>' : '<span class="ne-mag" aria-hidden="true">⌕</span>') + '<input type="search" id="neSearch" placeholder="Rechercher un aliment…" value="' + esc(sheet.q) + '" autocomplete="off" enterkeyhint="search">' +
         '<button type="button" class="ne-barcode" data-ne-barcode aria-label="Scanner un code-barres">' + BARCODE_SVG + "</button></div>";
       var q = norm(sheet.q);
@@ -1867,10 +2128,10 @@
         html += aiCard(false);
       } else {
         var meals = (catalog.favoriteMeals[sheet.slot] || []);
-        html += '<div class="ne-sec"><span>Repas favoris · ' + esc(s.add) + "</span><small>touche pour ouvrir</small></div>";
+        html += '<div class="ne-sec"><span>Repas favoris · ' + esc(s.add) + "</span></div>" + '<div class="ne-cap ne-quick-legend">L’éclair définit le raccourci du repas.</div>';
         html += meals.length ? meals.map(function (fm) { var t = templateById(fm.id); return templateCard(t || fm); }).join("") : '<div class="ne-empty">Aucun repas favori pour ce créneau. Touche ☆ sur un repas rempli pour l’enregistrer, ou choisis les créneaux dans un repas type.</div>';
         var favIds = catalog.mealFavorites[sheet.slot] || [];
-        html += '<div class="ne-sec"><span>Aliments favoris · ' + esc(s.add) + "</span><small>★ épingle au " + esc(s.fav) + "</small></div>";
+        html += '<div class="ne-sec"><span>Aliments favoris · ' + esc(s.add) + "</span></div>";
         var favFoods = favIds.map(foodById).filter(Boolean);
         html += favFoods.length ? favFoods.map(function (f) { return foodRow(f, sheet.slot, { shortName: shortName(f) }); }).join("") : '<div class="ne-empty">Aucun aliment favori. Touche ☆ sur un aliment pour l’épingler ici.</div>';
       }
@@ -2046,7 +2307,11 @@
     var brand = Array.isArray(p.brands) ? p.brands.join(", ") : (p.brands || "");
     brand = String(brand).replace(/^xx:/, "");
     var unit = (p.nutrition_data_per === "100ml" || /ml/i.test(p.serving_quantity_unit || "")) ? "ml" : "g";
-    return { id: "off_" + (p.code || slug(name)), name: name + (brand && norm(name).indexOf(norm(brand)) < 0 ? " (" + brand + ")" : ""), brand: "", source: "off", kind: "weight", unit: unit, perAmount: 100, per: { calories: kcal, protein: num(n["proteins_100g"]) || 0, carbs: num(n["carbohydrates_100g"]) || 0, fat: num(n["fat_100g"]) || 0 }, defaultAmount: 100, defaultQty: "100 " + unit, typical: {}, historyAmounts: [100], aliases: [], barcode: p.code || null };
+    var offFood = { id: "off_" + (p.code || slug(name)), name: name + (brand && norm(name).indexOf(norm(brand)) < 0 ? " (" + brand + ")" : ""), brand: "", source: "off", kind: "weight", unit: unit, perAmount: 100, per: { calories: kcal, protein: num(n["proteins_100g"]) || 0, carbs: num(n["carbohydrates_100g"]) || 0, fat: num(n["fat_100g"]) || 0 }, defaultAmount: 100, defaultQty: "100 " + unit, typical: {}, historyAmounts: [100], aliases: [], barcode: p.code || null };
+    var offSv = offServing(p);
+    if (offSv && unit !== "ml") applyServingFields(offFood, offSv);
+    applyServingFields(offFood, p);
+    return offFood;
   }
   function offSearch(q) {
     return fetch("https://search.openfoodfacts.org/search?q=" + encodeURIComponent(q) + "&page_size=8&langs=fr", { cache: "no-store" })
@@ -2069,7 +2334,11 @@
     src = src.indexOf("usda") >= 0 ? "usda" : src.indexOf("ciqual") >= 0 ? "ciqual" : src.indexOf("perso") >= 0 || src.indexOf("catalog") >= 0 ? "perso" : "off";
     var per = r.per100 || r.per || r;
     var unit = r.unit === "ml" ? "ml" : "g";
-    return { id: (src + "_" + (r.id || r.code || slug(r.name))), name: r.name, brand: r.brand || "", source: src, kind: "weight", unit: unit, perAmount: 100, per: { calories: num(per.calories != null ? per.calories : per.kcal) || 0, protein: num(per.protein) || 0, carbs: num(per.carbs) || 0, fat: num(per.fat) || 0 }, defaultAmount: 100, defaultQty: "100 " + unit, typical: {}, historyAmounts: [100], aliases: [] };
+    var apiFood = { id: (src + "_" + (r.id || r.code || slug(r.name))), name: r.name, brand: r.brand || "", source: src, kind: "weight", unit: unit, perAmount: 100, per: { calories: num(per.calories != null ? per.calories : per.kcal) || 0, protein: num(per.protein) || 0, carbs: num(per.carbs) || 0, fat: num(per.fat) || 0 }, defaultAmount: 100, defaultQty: "100 " + unit, typical: {}, historyAmounts: [100], aliases: [] };
+    applyServingFields(apiFood, r);
+    if (!(num(apiFood.servingGrams) > 0) && src !== "ciqual") { var apiOff = offServing(r); if (apiOff) applyServingFields(apiFood, apiOff); }
+    if (r.catalogId) apiFood.catalogId = r.catalogId;
+    return apiFood;
   }
   var searchSeq = 0, searchDebounce = null;
   function runSearch() {
@@ -2102,7 +2371,7 @@
     renderAdd();
     apiSearch("barcode=" + encodeURIComponent(code)).then(function (apiRes) {
       if (apiRes && apiRes.length) return apiRes[0];
-      return fetch("https://world.openfoodfacts.org/api/v2/product/" + encodeURIComponent(code) + ".json?fields=code,product_name,product_name_fr,brands,nutriments,nutrition_data_per", { cache: "no-store" })
+      return fetch("https://world.openfoodfacts.org/api/v2/product/" + encodeURIComponent(code) + ".json?fields=code,product_name,product_name_fr,brands,nutriments,nutrition_data_per,serving_size,serving_quantity,serving_quantity_unit", { cache: "no-store" })
         .then(function (r) { return r.json(); })
         .then(function (d) { return d && d.product ? offProduct(d.product) : null; });
     }).then(function (p) {
@@ -2127,7 +2396,15 @@
     return null;
   }
   function saveToCatalog(food) {
-    if (foodById(food.id) || foodByName(food.name)) return foodById(food.id) || foodByName(food.name);
+    var existingFood = foodById(food.id) || foodByName(food.name);
+    if (existingFood) {
+      if (num(food.servingGrams) > 0 && !(num(existingFood.servingGrams) > 0)) {
+        existingFood.servingGrams = num(food.servingGrams);
+        if (food.servingLabel) existingFood.servingLabel = food.servingLabel;
+        persistCatalog();
+      }
+      return existingFood;
+    }
     var c = clone(food);
     catalog.foods.push(c);
     persistCatalog();
@@ -2225,7 +2502,9 @@
     var baseGrams = (per && typeof per === "object") || (grams != null && grams > 0) ? 100 : null;
     if (grams == null && baseGrams == null && tot.calories != null) { grams = null; }
     if (grams == null) grams = 100;
-    return { name: aiFoodName(String(it.name || it.label || fallbackName || "Aliment")), grams: grams, baseGrams: baseGrams, base: base, qty: typeof (it.qty != null ? it.qty : it.quantity) === "string" ? (it.qty != null ? it.qty : it.quantity) : "", note: it.note ? String(it.note) : "" };
+    var aiOut = { name: aiFoodName(String(it.name || it.label || fallbackName || "Aliment")), grams: grams, baseGrams: baseGrams, base: base, qty: typeof (it.qty != null ? it.qty : it.quantity) === "string" ? (it.qty != null ? it.qty : it.quantity) : "", note: it.note ? String(it.note) : "" };
+    if (num(it.servingGrams) > 0) { aiOut.servingGrams = num(it.servingGrams); if (it.servingLabel) aiOut.servingLabel = capFirst(it.servingLabel); }
+    return aiOut;
   }
   function aiItemsOf(d) {
     if (Array.isArray(d.items)) return d.items;
@@ -2758,6 +3037,21 @@
     if (sheet && sheet.ai) { sheet.ai.busy = false; }
     if (sheet && sheet.kind === "add") renderAdd();
   }
+  function openAiDetail(i) {
+    var it = sheet.ai && sheet.ai.items && sheet.ai.items[i];
+    if (!it) return;
+    var g = num(it.grams);
+    if (g == null || !(g > 0)) g = 100;
+    var bg = num(it.baseGrams) > 0 ? num(it.baseGrams) : 100;
+    var b = it.base || {};
+    var food = { id: "ia_" + slug(it.name), name: it.name, aliases: [], source: "ia", kind: "weight", unit: "g", perAmount: bg,
+      per: { calories: num(b.calories) || 0, protein: num(b.protein) || 0, carbs: num(b.carbs) || 0, fat: num(b.fat) || 0 },
+      defaultAmount: g, defaultQty: null, typical: {}, historyAmounts: [] };
+    if (num(it.servingGrams) > 0) { food.servingGrams = num(it.servingGrams); if (it.servingLabel) food.servingLabel = capFirst(it.servingLabel); }
+    var snap = clone(sheet);
+    openWeight({ food: food, slot: sheet.slot, date: sheet.date || currentDate(), amount: g, mode: "add", returnTo: snap });
+    sheet.aiIndex = i;
+  }
   function addAiItems() {
     var items = (sheet.ai && sheet.ai.items) || [];
     if (!items.length) return;
@@ -2771,7 +3065,8 @@
     }
     var out = items.map(function (it) {
       var m = aiItemMacros(it);
-      return { name: it.name, qty: it.grams != null ? fmtAmount(it.grams) + " g" : (it.qty || ""), calories: Math.round(m.calories), protein: Math.round(m.protein), carbs: Math.round(m.carbs), fat: Math.round(m.fat) };
+      var qtyTxt = it.qty && !/\s*(g|ml)$/.test(String(it.qty)) ? it.qty : (it.grams != null ? fmtAmount(it.grams) + " g" : (it.qty || ""));
+      return { name: it.name, qty: qtyTxt, calories: Math.round(m.calories), protein: Math.round(m.protein), carbs: Math.round(m.carbs), fat: Math.round(m.fat) };
     });
     var slot = sheet.slot, date = sheet.date || currentDate();
     closeSheet();
@@ -2796,7 +3091,9 @@
     // opts: {food, slot, date, amount, mode: 'add'|'edit', index}
     var food = opts.food;
     var amount = opts.amount != null ? opts.amount : (food.defaultAmount != null ? food.defaultAmount : (food.kind === "weight" ? 100 : 1));
-    sheet = { kind: "weight", food: food, slot: opts.slot, date: opts.date || currentDate(), amount: amount, mode: opts.mode || "add", index: opts.index, returnTo: opts.returnTo || null };
+    var mode = servingOf(food) ? (isPieceFood(food) ? "piece" : "g") : null;
+    if (opts.qtyMode && servingOf(food)) mode = opts.qtyMode;
+    sheet = { kind: "weight", food: food, slot: opts.slot, date: opts.date || currentDate(), amount: amount, mode: opts.mode || "add", index: opts.index, returnTo: opts.returnTo || null, qtyMode: mode, askServing: piecePromptNeeded(food) };
     renderWeight();
   }
   function dayTotalsPreview() {
@@ -2812,67 +3109,149 @@
     var burned = num(n.burned);
     return { cur: cur, next: next, burned: burned, m: m };
   }
+  function baseLineHtml(food, mode) {
+    var sv = servingOf(food);
+    var badge = food.source === "ciqual" ? ' · <span class="ne-badge cq">Ciqual</span>' : food.source === "off" ? ' · <span class="ne-badge off">Open Food Facts</span>' : food.source === "usda" ? ' · <span class="ne-badge cq">USDA</span>' : "";
+    var txt;
+    if (sv && isPieceFood(food) && mode === "g") {
+      var per = food.per || {};
+      txt = "Base : " + frNum((num(per.calories) || 0) * 100 / sv.grams, 0) + " kcal / 100 g";
+    } else if (sv && !isPieceFood(food) && mode === "piece") {
+      var pw = computeMacros(food, sv.grams);
+      txt = "Base : " + frNum(pw.calories, 0) + " kcal / " + pieceWord(sv.label, 1);
+    } else if (sv && isPieceFood(food)) {
+      txt = "Base : " + frNum((food.per || {}).calories, 0) + " kcal / " + pieceWord(sv.label, 1);
+    } else {
+      txt = (food.kind === "weight" ? "Base historique : " : "Base : ") + baseLabel(food);
+    }
+    return esc(txt) + badge;
+  }
+  function legendText(food, mode) {
+    var sv = servingOf(food);
+    var def = food.defaultAmount;
+    if (sv) {
+      var eq = "1 " + pieceWord(sv.label, 1) + " = " + fmtAmount(sv.grams) + " g";
+      if (def == null) return eq;
+      return eq + " · Portion par défaut : " + displayQtyLabel(food, def, mode);
+    }
+    if (def == null) return "";
+    var diff = sheet.amount - def;
+    if (Math.abs(diff) < 1e-9) return "Portion par défaut : " + qtyLabel(food, def);
+    var unitTxt = food.kind === "weight" ? (food.unit || "g") : "";
+    return (diff > 0 ? "+" : "−") + fmtAmount(Math.abs(diff)) + (unitTxt ? " " + unitTxt : "") + " par rapport au défaut de " + qtyLabel(food, def);
+  }
+  function historyChips(food, mode) {
+    var hist = (food.historyAmounts || []).map(num).filter(function (h) { return h > 0; });
+    if (hist.indexOf(sheet.amount) < 0 && sheet.mode === "edit") hist.push(sheet.amount);
+    hist = hist.filter(function (h, i) { return hist.findIndex(function (x) { return Math.abs(x - h) < 1e-9; }) === i; }).sort(function (a, b) { return a - b; });
+    var def = food.defaultAmount;
+    if (hist.length <= 1 && (hist.length === 0 || def == null || Math.abs(hist[0] - def) < 1e-9)) return { html: "", count: hist.length };
+    return { count: hist.length, html: '<div class="ne-hist">' + hist.map(function (h) { return '<button type="button" class="' + (Math.abs(h - sheet.amount) < 1e-9 ? "on" : "") + '" data-ne-hist="' + h + '">' + esc(displayQtyLabel(food, h, mode)) + "</button>"; }).join("") + '</div><div class="ne-cap center">Poids déjà enregistrés dans ton historique</div>' };
+  }
+  function impactHtml(p) {
+    var total = Math.round(p.cur) === Math.round(p.next) ? frNum(p.cur, 0) + " kcal" : frNum(p.cur, 0) + " → " + frNum(p.next, 0) + " kcal";
+    var solde = "";
+    if (p.burned != null) {
+      var v = Math.round(p.next - p.burned);
+      solde = '<span class="ne-impact-solde">Solde <b>' + (v > 0 ? "+" : "") + frNum(v, 0) + " kcal</b></span>";
+    }
+    return '<span class="ne-impact-total">Total journée <b>' + total + "</b></span>" + solde;
+  }
+  function servingPromptHtml(food) {
+    if (!sheet.askServing) return "";
+    var label = pieceWord(pieceLabelOf(food), 1);
+    var ask = "Poids " + pieceDe(label) + " " + label;
+    return '<div class="ne-serving-ask"><label for="neServingG">' + esc(ask) + '</label><span class="ne-serving-in"><input type="text" inputmode="decimal" id="neServingG" placeholder="g" aria-label="' + esc(ask) + ' en grammes"><span>g</span></span>' +
+      '<button type="button" class="ne-serving-ok" data-ne-serving-save>Enregistrer</button><button type="button" class="ne-serving-skip" data-ne-serving-skip>Plus tard</button></div>';
+  }
   function renderWeight() {
     if (!sheet || sheet.kind !== "weight") return;
     var food = sheet.food, s = slotOf(sheet.slot);
+    var mode = sheet.qtyMode;
     var p = dayTotalsPreview();
     var m = p.m;
     var fav = isFavFood(sheet.slot, food.id);
-    var def = food.defaultAmount;
-    var unitTxt = food.kind === "weight" ? (food.unit || "g") : "";
-    var diff = def != null ? sheet.amount - def : 0;
-    var nudge = def == null ? "" : Math.abs(diff) < 1e-9 ? "Portion par défaut : " + qtyLabel(food, def) : (diff > 0 ? "+" : "−") + fmtAmount(Math.abs(diff)) + (unitTxt ? " " + unitTxt : "") + " par rapport au défaut de " + qtyLabel(food, def);
-    var hist = (food.historyAmounts || []).slice();
-    if (hist.indexOf(sheet.amount) < 0 && sheet.mode === "edit") { hist.push(sheet.amount); hist.sort(function (a, b) { return a - b; }); }
-    var sub = food.kind === "weight" ? "Base historique : " : "Base : ";
-    var html = '<div class="ne-top ne-wtop"><span class="ne-slot-chip">' + esc(s.add) + '</span><div class="ne-wactions">' +
+    var sv = servingOf(food);
+    var disp = toDisplay(food, sheet.amount, mode);
+    var chips = historyChips(food, mode);
+    var html = '<div class="ne-top ne-wtop ne-detailtop">' +
+      (sheet.returnTo ? '<button type="button" class="ne-backbtn" data-ne-wclose aria-label="Retour">‹</button>' : '<span class="ne-detail-spacer" aria-hidden="true"></span>') +
+      '<h3 class="ne-detail-title">Détail de l’aliment</h3><div class="ne-wactions">' +
       '<button type="button" class="ne-star lg' + (fav ? " on" : "") + '" data-ne-favfood="' + esc(food.id) + '" aria-pressed="' + (fav ? "true" : "false") + '" aria-label="' + (fav ? "Retirer des favoris" : "Épingler aux favoris") + '">' + starSvg(fav, 20) + "</button>" +
       '<button type="button" class="ne-x" data-ne-wclose aria-label="Fermer">×</button></div></div>' +
-      '<div class="ne-wname">' + esc(shortName(food)) + "</div>" +
-      (shortName(food) !== food.name ? '<div class="ne-wsub">' + esc(food.name.replace(shortName(food), "").replace(/^\s+/, "")) + "</div>" : "") +
-      '<div class="ne-wsub">' + sub + esc(baseLabel(food)) + (food.source === "ciqual" ? ' · <span class="ne-badge cq">Ciqual</span>' : food.source === "off" ? ' · <span class="ne-badge off">Open Food Facts</span>' : food.source === "usda" ? ' · <span class="ne-badge cq">USDA</span>' : "") + "</div>" +
-      '<div class="ne-fav-hint">' + (fav ? "<span>★ Favori " + esc(s.fav) + "</span> · épinglé aux favoris du " + esc(s.add) : "☆ Touche l’étoile pour l’épingler aux favoris du " + esc(s.add)) + "</div>" +
-      '<div class="ne-wrow"><button type="button" class="ne-wbtn" data-ne-step="-1" aria-label="Moins"><b>−</b><small>' + esc(stepLabel(food)) + '</small></button>' +
-      '<label class="ne-wbox"><input type="text" inputmode="decimal" id="neAmount" value="' + esc(fmtAmount(sheet.amount)) + '" aria-label="Quantité"><span>' + esc(food.kind === "weight" ? (food.unit || "g") : food.kind === "portion" ? "portion" + (sheet.amount > 1 ? "s" : "") : plural(food.unit || "unité", sheet.amount)) + "</span></label>" +
-      '<button type="button" class="ne-wbtn" data-ne-step="1" aria-label="Plus"><b>+</b><small>' + esc(stepLabel(food)) + "</small></button></div>" +
-      '<div class="ne-nudge" id="neNudge">' + esc(nudge) + "</div>" +
-      (hist.length ? '<div class="ne-hist">' + hist.map(function (h) { return '<button type="button" class="' + (Math.abs(h - sheet.amount) < 1e-9 ? "on" : "") + '" data-ne-hist="' + h + '">' + esc(qtyLabel(food, h)) + "</button>"; }).join("") + '</div><div class="ne-cap center">Poids déjà enregistrés dans ton historique</div>' : "") +
-      '<div class="ne-live"><div class="ne-big" id="neKcal">' + frNum(m.calories, 0) + "<small>kcal</small></div>" +
+      '<div class="ne-wname">' + esc(food.name) + "</div>" +
+      '<div class="ne-wsub" id="neBase">' + baseLineHtml(food, mode) + "</div>" +
+      '<div class="ne-fav-hint">' + (fav ? "<span>★ Favori " + esc(s.fav) + "</span> · épinglé aux favoris " + esc(favOfPhrase(sheet.slot)) : "☆ Touche l’étoile pour l’épingler aux favoris " + esc(favOfPhrase(sheet.slot))) + "</div>" +
+      '<div class="ne-qtycard"><div class="ne-qtytitle">Quantité</div>' +
+      (sv ? '<div class="ne-unitseg" role="group" aria-label="Unité"><button type="button" data-ne-unit="piece" class="' + (mode === "piece" ? "on" : "") + '" aria-pressed="' + (mode === "piece" ? "true" : "false") + '">' + esc(sv.label) + '</button><button type="button" data-ne-unit="g" class="' + (mode !== "piece" ? "on" : "") + '" aria-pressed="' + (mode !== "piece" ? "true" : "false") + '">Grammes</button></div>' : "") +
+      servingPromptHtml(food) +
+      '<div class="ne-wrow ne-stepper"><button type="button" class="ne-wbtn ne-round" data-ne-step="-1" aria-label="Moins">−</button>' +
+      '<label class="ne-wbox ne-qtyval"><input type="text" inputmode="decimal" id="neAmount" value="' + esc(fmtAmount(Math.round(disp * 10) / 10)) + '" aria-label="Quantité"><span id="neUnit">' + esc(displayUnitText(food, mode, disp)) + "</span></label>" +
+      '<button type="button" class="ne-wbtn ne-round" data-ne-step="1" aria-label="Plus">+</button></div>' +
+      '<div class="ne-nudge" id="neNudge">' + esc(legendText(food, mode)) + "</div>" +
+      chips.html + "</div>" +
+      '<div class="ne-live"><div class="ne-live-head"><span>Valeurs en direct</span><div class="ne-big" id="neKcal">' + frNum(m.calories, 0) + "<small>kcal</small></div></div>" +
       '<div class="ne-mpills"><div class="ne-mp p"><span>Protéines</span><b id="neP">' + frNum(m.protein, 0) + ' g</b></div><div class="ne-mp g"><span>Glucides</span><b id="neG">' + frNum(m.carbs, 0) + ' g</b></div><div class="ne-mp l"><span>Lipides</span><b id="neL">' + frNum(m.fat, 0) + " g</b></div></div>" +
-      '<div class="ne-impact" id="neImpact">Total journée : <b>' + frNum(p.cur, 0) + " → " + frNum(p.next, 0) + " kcal</b>" + (p.burned != null ? " · Solde <b>" + frNum(p.next - p.burned, 0) + " kcal</b>" : "") + "</div></div>" +
+      '<div class="ne-impact" id="neImpact">' + impactHtml(p) + "</div></div>" +
       (sheet.mode === "edit"
         ? '<div class="ne-edit-cta"><button type="button" class="ne-cta danger" data-ne-delete>Supprimer</button><button type="button" class="ne-cta" data-ne-save>Mettre à jour</button></div>'
-        : '<button type="button" class="ne-cta" data-ne-save>Ajouter au ' + esc(s.add) + "</button>");
+        : '<button type="button" class="ne-cta ne-cta-wide" data-ne-save>Ajouter ' + esc(mealToPhrase(sheet.slot)) + "</button>");
     openBack(html, "ne-weight");
   }
   function refreshWeightLive() {
     if (!sheet || sheet.kind !== "weight") return;
-    var food = sheet.food;
+    var food = sheet.food, mode = sheet.qtyMode;
     var p = dayTotalsPreview(), m = p.m;
     var set = function (id, txt) { var el = document.getElementById(id); if (el) el.textContent = txt; };
-    set("neKcal", frNum(m.calories, 0)); var k = document.getElementById("neKcal"); if (k) k.innerHTML = frNum(m.calories, 0) + "<small>kcal</small>";
+    var k = document.getElementById("neKcal"); if (k) k.innerHTML = frNum(m.calories, 0) + "<small>kcal</small>";
     set("neP", frNum(m.protein, 0) + " g"); set("neG", frNum(m.carbs, 0) + " g"); set("neL", frNum(m.fat, 0) + " g");
     var imp = document.getElementById("neImpact");
-    if (imp) imp.innerHTML = "Total journée : <b>" + frNum(p.cur, 0) + " → " + frNum(p.next, 0) + " kcal</b>" + (p.burned != null ? " · Solde <b>" + frNum(p.next - p.burned, 0) + " kcal</b>" : "");
-    var def = food.defaultAmount, unitTxt = food.kind === "weight" ? (food.unit || "g") : "";
-    var diff = def != null ? sheet.amount - def : 0;
-    set("neNudge", def == null ? "" : Math.abs(diff) < 1e-9 ? "Portion par défaut : " + qtyLabel(food, def) : (diff > 0 ? "+" : "−") + fmtAmount(Math.abs(diff)) + (unitTxt ? " " + unitTxt : "") + " par rapport au défaut de " + qtyLabel(food, def));
+    if (imp) imp.innerHTML = impactHtml(p);
+    set("neNudge", legendText(food, mode));
     document.querySelectorAll("#neSheetBack [data-ne-hist]").forEach(function (b) { b.classList.toggle("on", Math.abs(Number(b.getAttribute("data-ne-hist")) - sheet.amount) < 1e-9); });
-    var sp = document.querySelector("#neSheetBack .ne-wbox span");
-    if (sp && food.kind !== "weight") sp.textContent = food.kind === "portion" ? "portion" + (sheet.amount > 1 ? "s" : "") : plural(food.unit || "unité", sheet.amount);
+    var disp = toDisplay(food, sheet.amount, mode);
+    set("neUnit", displayUnitText(food, mode, disp));
   }
   function setAmount(a, updateInput) {
-    if (!(a > 0)) a = stepOf(sheet.food);
-    sheet.amount = Math.round(a * 10) / 10;
-    if (updateInput) { var inp = document.getElementById("neAmount"); if (inp) inp.value = fmtAmount(sheet.amount); }
+    if (!(a > 0)) a = toNative(sheet.food, displayStep(sheet.food, sheet.qtyMode), sheet.qtyMode);
+    sheet.amount = Math.round(a * 1000) / 1000;
+    if (updateInput) { var inp = document.getElementById("neAmount"); if (inp) inp.value = fmtAmount(Math.round(toDisplay(sheet.food, sheet.amount, sheet.qtyMode) * 10) / 10); }
     refreshWeightLive();
+  }
+  function savedQtyLabel(food, nativeAmount, mode) {
+    if (servingOf(food) && mode) return displayQtyLabel(food, nativeAmount, mode);
+    return qtyLabel(food, nativeAmount);
+  }
+  function makeEntryInMode(food, amount, slot, mode) {
+    var it = makeEntry(food, amount, slot);
+    it.qty = savedQtyLabel(food, amount, mode);
+    return it;
+  }
+  function rememberServing(food, grams, label) {
+    var target = foodById(food.id) || foodByName(food.name);
+    if (!target) target = saveToCatalog(food);
+    target.servingGrams = grams;
+    target.servingLabel = capFirst(label || pieceLabelOf(food));
+    target.servingPromptDone = true;
+    food.servingGrams = target.servingGrams; food.servingLabel = target.servingLabel; food.servingPromptDone = true;
+    persistCatalog();
+    return target;
+  }
+  function saveServingPrompt() {
+    var inp = document.getElementById("neServingG");
+    var g = inp ? num(inp.value) : null;
+    if (!(g > 0)) { toast("Indique le poids en grammes.", 2400); return; }
+    rememberServing(sheet.food, Math.round(g * 100) / 100, pieceLabelOf(sheet.food));
+    sheet.askServing = false;
+    sheet.qtyMode = "piece";
+    renderWeight();
   }
   function saveWeight() {
     var food = sheet.food, slot = sheet.slot, date = sheet.date;
     if (sheet.mode !== "edit" && sheet.returnTo && sheet.returnTo.kind === "add" && sheet.returnTo.tpl && (sheet.returnTo.view === "template" || sheet.returnTo.view === "new")) {
       var backTpl = sheet.returnTo;
       if (food.source && food.source !== "perso") food = saveToCatalog(food);
-      backTpl.tpl.items.push(draftFromFood(food, sheet.amount));
+      backTpl.tpl.items.push(draftFromFood(food, sheet.amount, sheet.qtyMode));
       backTpl.tpl.dirty = true;
       backTpl.q = ""; backTpl.results = null; backTpl.barcodeResult = null; backTpl.searchError = "";
       sheet = backTpl;
@@ -2880,7 +3259,7 @@
       toast("Ajouté au repas type : " + shortName(food), 1600);
       return;
     }
-    var entry = makeEntry(food, sheet.amount, slot);
+    var entry = makeEntryInMode(food, sheet.amount, slot, sheet.qtyMode);
     if (food.source && food.source !== "perso" && sheet.mode !== "edit") saveToCatalog(food);
     if (sheet.mode === "edit") {
       var n = dayData(date);
@@ -2891,6 +3270,22 @@
       var b = bridge(); if (b && b.state) b.state.nutrition.days[date] = n;
       closeSheet();
       commit(date);
+      return;
+    }
+    if (sheet.returnTo && sheet.returnTo.kind === "add") {
+      var backAdd = sheet.returnTo;
+      if (sheet.aiIndex != null && backAdd.ai && backAdd.ai.items && backAdd.ai.items[sheet.aiIndex]) {
+        var aiIt = backAdd.ai.items[sheet.aiIndex];
+        aiIt.grams = Math.round(sheet.amount * 10) / 10;
+        aiIt.qty = entry.qty;
+        if (num(food.servingGrams) > 0) { aiIt.servingGrams = num(food.servingGrams); if (food.servingLabel) aiIt.servingLabel = food.servingLabel; }
+        sheet = backAdd;
+        renderAdd();
+        return;
+      }
+      sheet = backAdd;
+      recordVisitAdd(date, slot, [entry], food.name, "food:" + food.id);
+      renderAdd();
       return;
     }
     closeSheet();
@@ -2920,7 +3315,9 @@
       food = { id: "logged_" + slug(it.name), name: it.name, aliases: [], source: "perso", kind: isWeight ? "weight" : (q.unit ? "unit" : "portion"), unit: isWeight ? (q.unit || "g") : (q.unit || "portion"), perAmount: amt, per: { calories: num(it.calories) || 0, protein: num(it.protein) || 0, carbs: num(it.carbs) || 0, fat: num(it.fat) || 0 }, defaultAmount: amt, defaultQty: it.qty || null, typical: { qty: it.qty, calories: it.calories, protein: it.protein, carbs: it.carbs, fat: it.fat }, historyAmounts: [amt] };
       if (!isWeight && q.unit) { food.perAmount = 1; food.per = { calories: (num(it.calories) || 0) / amt, protein: (num(it.protein) || 0) / amt, carbs: (num(it.carbs) || 0) / amt, fat: (num(it.fat) || 0) / amt }; }
     }
+    var qtyMode = loggedMode(food, it.qty);
     var amount = q.amount != null ? q.amount : (food.kind === "portion" ? 1 : food.defaultAmount);
+    if (qtyMode && altMode(food, qtyMode) && q.amount != null) amount = toNative(food, q.amount, qtyMode);
     if (food.kind === "unit" && q.amount == null) amount = 1;
     // si la quantité enregistrée diffère de la portion de référence, garder les valeurs enregistrées comme référence
     if (food.source === "perso" && foodByName(it.name)) {
@@ -2932,7 +3329,7 @@
         food.per = { calories: (num(it.calories) || 0) / factor, protein: (num(it.protein) || 0) / factor, carbs: (num(it.carbs) || 0) / factor, fat: (num(it.fat) || 0) / factor };
       }
     }
-    openWeight({ food: food, slot: slot, date: date, amount: amount, mode: "edit", index: index });
+    openWeight({ food: food, slot: slot, date: date, amount: amount, mode: "edit", index: index, qtyMode: qtyMode });
   }
 
   /* ---------------- repas favoris / presets ---------------- */
@@ -2951,8 +3348,8 @@
     }
     sheet = { kind: "mealstar", slot: slot, date: date };
     var t = totalsOf(items);
-    openBack('<div class="ne-top"><h3>Enregistrer en favori · ' + esc(s.add) + '</h3><button type="button" class="ne-x" data-ne-close aria-label="Fermer">×</button></div>' +
-      '<p class="ne-note">' + items.length + " aliment" + (items.length > 1 ? "s" : "") + " · " + frNum(t.calories, 0) + " kcal. Ce repas sera proposé en 1 tap dans ★ Favoris " + esc(s.fav) + ".</p>" +
+    openBack('<div class="ne-top ne-detailtop"><span class="ne-detail-spacer" aria-hidden="true"></span><h3 class="ne-detail-title">Enregistrer en favori</h3><button type="button" class="ne-x" data-ne-close aria-label="Fermer">×</button></div>' +
+      '<p class="ne-note">' + items.length + " aliment" + (items.length > 1 ? "s" : "") + " · " + frNum(t.calories, 0) + " kcal. Ce repas sera proposé en un geste dans ★ Favoris " + esc(s.fav) + ".</p>" +
       '<div class="ne-ai-input"><input type="text" id="neMealName" value="' + esc(defaultMealName(items)) + '" aria-label="Nom du repas favori"><button type="button" class="ne-ai-go" data-ne-savestar>Enregistrer</button></div>');
   }
   function defaultMealName(items) {
@@ -3007,6 +3404,7 @@
       return;
     }
     if (!sheet) return;
+    if (t.closest("[data-ne-undoadd]")) { undoVisitAdd(); return; }
     if (t.closest("[data-ne-close]")) { closeSheet(); return; }
     if (t.closest("[data-ne-wclose]")) {
       var back = sheet.returnTo;
@@ -3109,20 +3507,22 @@
           toast("Ajouté au repas type : " + shortName(fq), 1600);
           return;
         }
-        var amount = fq.defaultAmount != null ? fq.defaultAmount : 100;
+        if (tooSoon("food:" + fq.id)) return;
+        var amount = fq.defaultAmount != null ? fq.defaultAmount : (fq.kind === "weight" ? 100 : 1);
         var slot2 = sheet.slot;
         if (fq.source && fq.source !== "perso") fq = saveToCatalog(fq);
-        closeSheet();
-        addItems(currentDate(), slot2, [makeEntry(fq, amount, slot2)]);
+        recordVisitAdd(currentDate(), slot2, [makeEntry(fq, amount, slot2)], fq.name, "food:" + el.getAttribute("data-ne-quickadd"));
+        renderAdd();
         return;
       }
       if ((el = t.closest("[data-ne-addmeal]"))) {
         ev.stopPropagation();
         var fm = findMeal(el.getAttribute("data-ne-addmeal"));
         if (!fm) return;
+        if (tooSoon("meal:" + fm.id)) return;
         var slot3 = sheet.slot;
-        closeSheet();
-        addItems(currentDate(), slot3, fm.items || []);
+        recordVisitAdd(currentDate(), slot3, fm.items || [], fm.name, "meal:" + fm.id);
+        renderAdd();
         return;
       }
       if ((el = t.closest("[data-ne-food]"))) {
@@ -3141,12 +3541,22 @@
       if (t.closest("[data-ne-ai]")) { estimateAI(); return; }
       if (t.closest("[data-ne-aicancel]")) { cancelAI(); return; }
       if ((el = t.closest("[data-ne-aistep]"))) { var gi = Number(el.getAttribute("data-i")); var git = sheet.ai.items && sheet.ai.items[gi]; if (git) { var cur = num(git.grams) || 0; setAiGrams(gi, Math.max(1, cur + 10 * Number(el.getAttribute("data-ne-aistep"))), true); } return; }
+      if ((el = t.closest("[data-ne-aiopen]"))) { openAiDetail(Number(el.getAttribute("data-ne-aiopen"))); return; }
       if (t.closest("[data-ne-aiitemsadd]")) { addAiItems(); return; }
       if (t.closest("[data-ne-aiadd]")) { readAiFields(); addCustom(sheet.ai.result, "ia"); return; }
       if (t.closest("[data-ne-customadd]")) { readCustomFields(); addCustom(sheet.custom, "libre"); return; }
     }
     if (sheet.kind === "weight") {
-      if ((el = t.closest("[data-ne-step]"))) { setAmount(sheet.amount + Number(el.getAttribute("data-ne-step")) * stepOf(sheet.food), true); return; }
+      if ((el = t.closest("[data-ne-step]"))) {
+        var stepNative = toNative(sheet.food, displayStep(sheet.food, sheet.qtyMode), sheet.qtyMode);
+        setAmount(sheet.amount + Number(el.getAttribute("data-ne-step")) * stepNative, true); return;
+      }
+      if ((el = t.closest("[data-ne-unit]"))) {
+        sheet.qtyMode = el.getAttribute("data-ne-unit") === "g" ? "g" : "piece";
+        renderWeight(); return;
+      }
+      if (t.closest("[data-ne-serving-save]")) { saveServingPrompt(); return; }
+      if (t.closest("[data-ne-serving-skip]")) { sheet.askServing = false; renderWeight(); return; }
       if ((el = t.closest("[data-ne-hist]"))) { setAmount(Number(el.getAttribute("data-ne-hist")), true); return; }
       if ((el = t.closest("[data-ne-favfood]"))) {
         var fid2 = sheet.food.id;
@@ -3217,7 +3627,7 @@
     if (t.matches && t.matches("[data-ne-aigrams]") && sheet.kind === "add") { t.style.width = aiQtyWidth(t.value); setAiGrams(Number(t.getAttribute("data-ne-aigrams")), num(t.value), false); return; }
     if (t.id === "neAmount" && sheet.kind === "weight") {
       var v = num(t.value);
-      if (v != null && v > 0) { sheet.amount = v; refreshWeightLive(); }
+      if (v != null && v > 0) { sheet.amount = toNative(sheet.food, v, sheet.qtyMode); refreshWeightLive(); }
       return;
     }
   });

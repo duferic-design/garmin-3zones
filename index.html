@@ -15,7 +15,7 @@
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
   <link rel="manifest" href="manifest.webmanifest">
   <title>VFC Botty</title>
-  <!-- PWA v1.4.33 -->
+  <!-- PWA v1.4.34 -->
   <style>
     :root {
       color-scheme: dark;
@@ -1905,6 +1905,62 @@ html[data-theme="dark"] .ne-tplmenu button.danger { color: #FCA5A5; }
  html[data-theme="auto"] .ne-tplmenu button:not(.danger):not(.cancel) { color: #93C5FD; }
  html[data-theme="auto"] .ne-tplmenu button.danger { color: #FCA5A5; }
 }
+
+/* v1.4.34 — détail de l’aliment et ajout multiple */
+#neSheetBack .ne-detailtop { position: relative; min-height: 44px; }
+#neSheetBack .ne-detail-title { position: absolute; left: 50%; transform: translateX(-50%); max-width: calc(100% - 168px); text-align: center; font-size: 17px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
+#neSheetBack .ne-detail-spacer { width: 44px; height: 44px; flex: none; }
+#neSheetBack .ne-wtop .ne-wactions { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+#neSheetBack .ne-qtycard { margin-top: 14px; padding: 12px 12px 12px; border-radius: 18px; background: var(--bg-elev-2); border: 1px solid var(--border); }
+#neSheetBack .ne-qtytitle { text-align: center; font-size: 15px; font-weight: 700; margin-bottom: 10px; }
+#neSheetBack .ne-unitseg { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: 999px; background: var(--fill); margin-bottom: 12px; }
+#neSheetBack .ne-unitseg button { min-height: 40px; border: 0; border-radius: 999px; background: transparent; color: var(--text-2); font-weight: 700; font-size: 14px; }
+#neSheetBack .ne-unitseg button.on { background: var(--bg-elev); color: #1D4ED8; box-shadow: 0 1px 4px rgba(15,23,42,0.08); }
+html[data-theme="dark"] #neSheetBack .ne-unitseg button.on { color: #93C5FD; }
+#neSheetBack .ne-stepper { display: grid; grid-template-columns: 48px minmax(0, 1fr) 48px; align-items: center; gap: 8px; margin-top: 4px; width: 100%; }
+#neSheetBack .ne-round { width: 48px; height: 48px; border-radius: 50%; border: 1px solid var(--border); background: var(--bg-elev); color: #2563EB; font-size: 28px; font-weight: 500; display: inline-flex; align-items: center; justify-content: center; padding: 0; }
+#neSheetBack .ne-qtyval { min-width: 0; width: 100%; border: 0; background: transparent; padding: 0; display: flex; align-items: baseline; justify-content: center; gap: 6px; }
+#neSheetBack .ne-qtyval input { font-size: 32px; font-weight: 800; width: auto; min-width: 1.4ch; max-width: 6ch; field-sizing: content; text-align: right; }
+#neSheetBack .ne-qtyval span { font-size: 18px; font-weight: 700; color: var(--text); }
+#neSheetBack .ne-nudge { margin-top: 8px; }
+#neSheetBack .ne-live-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; text-align: left; }
+#neSheetBack .ne-live-head > span { font-size: 15px; font-weight: 750; }
+#neSheetBack .ne-live .ne-big { font-size: 28px; }
+#neSheetBack .ne-impact { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; text-align: left; }
+#neSheetBack .ne-impact-total, #neSheetBack .ne-impact-solde { white-space: nowrap; }
+#neSheetBack .ne-edit-cta { display: grid; grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.4fr); gap: 10px; margin-top: 14px; }
+#neSheetBack .ne-edit-cta .ne-cta { width: auto; margin: 0; }
+#neSheetBack .ne-cta-wide { width: 100%; margin-top: 14px; }
+#neSheetBack .ne-serving-ask { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 10px; }
+#neSheetBack .ne-serving-ask label { font-size: 13px; font-weight: 650; }
+#neSheetBack .ne-serving-in { display: inline-flex; align-items: baseline; gap: 4px; border: 1px solid var(--border); border-radius: 12px; padding: 6px 8px; }
+#neSheetBack .ne-serving-in input { width: 56px; border: 0; background: transparent; color: var(--text); text-align: right; font-weight: 700; }
+#neSheetBack .ne-serving-ok, #neSheetBack .ne-serving-skip { min-height: 36px; border-radius: 999px; border: 0; padding: 0 12px; font-weight: 700; }
+#neSheetBack .ne-serving-ok { background: #2563EB; color: #fff; }
+#neSheetBack .ne-serving-skip { background: var(--fill); color: var(--text-2); }
+#neSheetBack .ne-row.ne-added { background: rgba(37,99,235,0.08); border-radius: 16px; }
+#neSheetBack .ne-plus.ne-added-check { background: #2563EB; color: #fff; }
+#neSheetBack .ne-visitbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+#neSheetBack .ne-visitbar > span { font-weight: 700; font-size: 15px; }
+#neSheetBack .ne-visit-done { min-height: 40px; border: 0; border-radius: 999px; padding: 0 16px; font-weight: 750; color: #1D4ED8; background: rgba(37,99,235,0.12); }
+html[data-theme="dark"] #neSheetBack .ne-visit-done { color: #93C5FD; }
+#neSheetBack .ne-visit-toast { position: relative; flex: none; margin: 8px 0 0; z-index: 6; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; border-radius: 16px; background: var(--bg-elev); border: 1px solid var(--border); box-shadow: var(--shadow); font-weight: 650; }
+#neSheetBack .ne-visit-toast button { border: 0; background: transparent; color: #2563EB; font-weight: 750; min-height: 36px; }
+#neSheetBack .ne-quick-legend { margin: -2px 0 8px; }
+#neSheetBack .ne-sheet { position: relative; }
+
+/* v1.4.34 : la fiche aliment suit son contenu, titre d’ajout centré */
+#neSheetBack .ne-sheet.ne-weight.ne-medium { height: auto; max-height: 100dvh; }
+#neSheetBack[data-view^="add:main:"] .ne-top { position: relative; min-height: 44px; }
+#neSheetBack[data-view^="add:main:"] .ne-top h3 { position: absolute; left: 50%; transform: translateX(-50%); max-width: calc(100% - 96px); text-align: center; pointer-events: none; }
+
+#neSheetBack[data-view^="add:main:"] .ne-top .ne-x { margin-left: auto; }
+#neSheetBack[data-view^="add:"] .ne-sheet.ne-medium { height: 90vh; height: 90dvh; }
+#neSheetBack .ne-visit-toast { white-space: nowrap; }
+#neSheetBack .ne-visit-toast span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#neSheetBack .ne-visit-toast button { flex: none; }
+
+html[data-theme="dark"] #neSheetBack .ne-unitseg button.on { background: #3A4A68; color: #DBEAFE; box-shadow: inset 0 0 0 1px rgba(147,197,253,0.45); }
 </style>
 </head>
 <body>
@@ -5013,6 +5069,6 @@ html[data-theme="dark"] .ne-tplmenu button.danger { color: #FCA5A5; }
   })();
   </script>
   <script src="timers.js?v=1.4.18"></script>
-  <script src="nutrition-entry.js?v=1.4.33"></script>
+  <script src="nutrition-entry.js?v=1.4.34"></script>
 </body>
 </html>
