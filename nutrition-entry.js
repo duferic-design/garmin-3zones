@@ -1,4 +1,5 @@
-/* ===== v1.4.32 — Cartes repas pliables =====
+/* ===== v1.4.33 — Audit ergonomie =====
+===== v1.4.32 — Cartes repas pliables =====
 ===== v1.4.31 — Protection du catalogue contre les conflits de synchronisation =====
 ===== v1.4.30 — Dictée vocale dans l’estimation IA =====
 ===== v1.4.29 — Estimation IA par photo =====
@@ -19,7 +20,7 @@
   var LS_CATALOG = "vfc_botty_nutrition_catalog_v2";
   var LS_DAYS = "vfc_botty_nutrition_days_local_v2";
   var SLOTS = [
-    { key: "breakfast", label: "Petit-déjeuner", add: "Petit-déjeuner", pill: "Pti déj", fav: "Pti déj", color: "#F59E0B" },
+    { key: "breakfast", label: "Petit-déjeuner", add: "Petit-déjeuner", pill: "Petit-déj", fav: "Petit-déj", color: "#F59E0B" },
     { key: "lunch", label: "Déjeuner", add: "Déjeuner", pill: "Déjeuner", fav: "Déj", color: "#2563EB" },
     { key: "day", label: "Encas journée", add: "Encas journée", pill: "Encas", fav: "Encas", color: "#14B8A6" },
     { key: "dinner", label: "Dîner", add: "Dîner", pill: "Dîner", fav: "Dîner", color: "#7C3AED" },
@@ -901,7 +902,7 @@
   }
 
   /* ---------------- v1.4.21 : repas types éditables ---------------- */
-  var SLOT_CHIP = { breakfast: "P'tit déj", lunch: "Déjeuner", day: "En-cas journée", dinner: "Dîner", evening: "En-cas soir" };
+  var SLOT_CHIP = { breakfast: "Petit-déj", lunch: "Déjeuner", day: "En-cas journée", dinner: "Dîner", evening: "En-cas soir" };
   function aliasSlot(k) { return k === "daySnacks" ? "day" : k === "eveningSnacks" ? "evening" : k; }
   function migrateTemplates() {
     if (!catalog) return;
@@ -1103,10 +1104,10 @@
     var html = '<div class="ne-top ne-tpltop"><button type="button" class="ne-backbtn" data-ne-tplback aria-label="Retour">‹</button>' +
       '<h3>' + (tp.isNew ? "Nouveau repas type" : "Repas type") + '</h3><button type="button" class="ne-x" data-ne-close aria-label="Fermer">×</button></div>' +
       '<div class="ne-body ne-tplbody">';
-    html += '<label class="ne-tplname"><span>Nom</span><input type="text" id="neTplName" value="' + esc(tp.name) + '" placeholder="Ex. Galettes de riz · Compote" autocomplete="off"></label>';
+    html += '<label class="ne-tplname"><span>Nom</span><textarea id="neTplName" rows="1" placeholder="Ex. Galettes de riz · Compote" autocomplete="off">' + esc(tp.name) + '</textarea></label>';
     html += '<div class="ne-sec"><span>Favori pour</span><small>plusieurs créneaux possibles</small></div>' + slotChipsHtml();
     html += '<div class="ne-editor-quick">' + templateToggles(tp.slots.map(aliasSlot).indexOf(sheet.slot) >= 0, !!tp.quick, sheet.slot, 'data-ne-editorfav', 'data-ne-editorquick', tp.name || "ce repas") +
-      '<div><b>' + esc(s.label) + '</b><span>' + (tp.quick ? 'Ajout rapide activé' : 'Favori et ajout rapide') + ' · « Enregistrer le modèle » pour valider</span></div></div>';
+      '<div><b>' + esc(s.label) + '</b><span>' + (tp.quick ? 'Raccourci activé' : 'Raccourci quand le repas est vide') + ' · « Enregistrer le modèle » pour valider</span></div></div>';
     html += '<div class="ne-sec"><span>Aliments</span><small>glisse vers la gauche pour retirer</small></div>';
     html += '<div class="ne-tlist" id="neTplList">' + (tp.items.length ? tp.items.map(tplItemHtml).join("") : '<div class="ne-empty">Aucun aliment. Ajoute-en avec la recherche ou l’IA ci-dessous.</div>') + "</div>";
     html += '<div class="ne-ttotal" id="neTplTotal">' + tplTotalsHtml() + "</div>";
@@ -1663,8 +1664,8 @@
   }
   function aiMealTarget() {
     var targets = {
-      breakfast: "au petit-déjeuner", lunch: "au déjeuner", day: "à l’en-cas de la journée",
-      dinner: "au dîner", evening: "à l’en-cas du soir"
+      breakfast: "au Petit-déjeuner", lunch: "au Déjeuner", day: "à l’Encas journée",
+      dinner: "au Dîner", evening: "à l’Encas soir"
     };
     return targets[sheet.slot] || ("au " + slotOf(sheet.slot).add);
   }
@@ -1835,7 +1836,7 @@
       var tabs = [["fav", "★ Favoris " + s.fav], ["types", "Repas types"], ["ia", "✨ IA"]];
       if (sheet.tab === "ext") sheet.tab = "fav";
       var html = '<div class="ne-top"><h3>Ajouter ' + esc(sheet.tab === "ia" ? aiMealTarget() : "au " + s.add) + '</h3><button type="button" class="ne-x" data-ne-close aria-label="Fermer">×</button></div>' +
-        (sheet.tab === "ia" ? mealPills(sheet.slot).replace(/>Pti déj</, ">Petit-déj<") : mealPills(sheet.slot)) +
+        mealPills(sheet.slot) +
         (sheet.tab === "ia" ? "" : '<div class="ne-cap center">' + (sheet.tab === "types" ? "Repas types et raccourcis du repas sélectionné" : "Les favoris affichés suivent le repas sélectionné") + '</div>') +
         '<div class="ne-search">' + (sheet.tab === "ia" ? '<span class="ne-mag" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg></span>' : '<span class="ne-mag" aria-hidden="true">⌕</span>') + '<input type="search" id="neSearch" placeholder="Rechercher un aliment…" value="' + esc(sheet.q) + '" autocomplete="off" enterkeyhint="search">' +
         '<button type="button" class="ne-barcode" data-ne-barcode aria-label="Scanner un code-barres">' + BARCODE_SVG + "</button></div>";
@@ -1853,7 +1854,7 @@
           return !(t.slots || []).some(function (k) { return SLOTS.some(function (sl) { return sl.key === aliasSlot(k); }); });
         });
         html += '<button type="button" class="ne-newtpl" data-ne-newtpl>＋ Nouveau repas type</button>';
-        html += '<div class="ne-sec"><span>Repas types · ' + esc(s.add) + '</span><small class="ne-legend">' + starSvg(false, 12) + ' favori ' + boltSvg(false, 12) + ' ajout rapide</small></div>';
+        html += '<div class="ne-sec"><span>Repas types · ' + esc(s.add) + '</span><small class="ne-legend">' + starSvg(false, 12) + ' favori ' + boltSvg(false, 12) + ' Raccourci quand le repas est vide</small></div>';
         html += current.length ? current.map(function (t) { return templateCard(t); }).join("") :
           '<div class="ne-empty">Aucun repas type épinglé pour ' + esc(s.add) + '.</div>';
         if (unpinned.length) {
@@ -1885,7 +1886,7 @@
     var label = slotOf(slot).label;
     return '<div class="ne-tpl-toggles">' +
       '<button type="button" class="ne-star sm' + (isFav ? ' on' : '') + '" ' + starAttr + ' aria-pressed="' + (isFav ? 'true' : 'false') + '" aria-label="' + esc((isFav ? 'Retirer des favoris : ' : 'Épingler aux favoris : ') + name + ' · ' + label) + '" title="Favori · ' + esc(label) + '">' + starSvg(isFav, 16) + '</button>' +
-      '<button type="button" class="ne-star ne-bolt sm' + (isQuick ? ' on' : '') + '" ' + quickAttr + ' aria-pressed="' + (isQuick ? 'true' : 'false') + '" aria-label="' + esc((isQuick ? 'Retirer l’ajout rapide : ' : 'Définir comme ajout rapide : ') + name + ' · ' + label) + '" title="Ajout rapide · ' + esc(label) + '">' + boltSvg(isQuick, 16) + '</button>' +
+      '<button type="button" class="ne-star ne-bolt sm' + (isQuick ? ' on' : '') + '" ' + quickAttr + ' aria-pressed="' + (isQuick ? 'true' : 'false') + '" aria-label="' + esc((isQuick ? 'Retirer le raccourci : ' : 'Définir comme raccourci : ') + name + ' · ' + label) + '" title="Raccourci · ' + esc(label) + '">' + boltSvg(isQuick, 16) + '</button>' +
       '</div>';
   }
   function templateCard(t) {
@@ -1904,8 +1905,89 @@
       templateToggles(fav, quick, slot, 'data-ne-tplfav="' + esc(t.id) + '"', 'data-ne-tplquick="' + esc(t.id) + '"', t.name || "Repas") +
       '<div class="ne-row-slots">' + (slots.length ? esc(slots.join(" · ")) : 'Non épinglé') + '</div>' +
       '</div>' +
-      '<button type="button" class="ne-plus sm" data-ne-addmeal="' + esc(t.id) + '" aria-label="Ajouter ' + esc(t.name) + '">+</button></div>';
+      '<div class="ne-tplcard-btns">' +
+      (coachMode() ? '' : '<button type="button" class="ne-tpledit" data-ne-tpledit="' + esc(t.id) + '" aria-label="Modifier ' + esc(t.name) + '" title="Modifier"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button>') +
+      '<button type="button" class="ne-plus sm" data-ne-addmeal="' + esc(t.id) + '" aria-label="Ajouter ' + esc(t.name) + '">+</button></div></div>';
   }
+
+  /* ---------------- r4 : appui long sur un repas type — Modifier / Dupliquer / Supprimer ---------------- */
+  var tplPress = null, tplLongFired = false, tplMenuId = null;
+  function closeTplMenu() { var m = document.getElementById("neTplMenu"); if (m) m.remove(); tplMenuId = null; }
+  function openTplMenu(id, x, y) {
+    if (coachMode()) return;
+    var t = templateById(id); if (!t) return;
+    closeTplMenu();
+    tplMenuId = id;
+    var m = document.createElement("div");
+    m.id = "neTplMenu"; m.className = "ne-tplmenu-back";
+    m.innerHTML = '<div class="ne-tplmenu" role="menu" aria-label="' + esc(t.name) + '"><div class="ne-tplmenu-title">' + esc(t.name) + '</div>' +
+      '<button type="button" role="menuitem" data-ne-tplmenu="edit">Modifier</button>' +
+      '<button type="button" role="menuitem" data-ne-tplmenu="dup">Dupliquer</button>' +
+      '<button type="button" role="menuitem" class="danger" data-ne-tplmenu="del">Supprimer</button>' +
+      '<button type="button" role="menuitem" class="cancel" data-ne-tplmenu="cancel">Annuler</button></div>';
+    document.body.appendChild(m);
+  }
+  function duplicateTemplate(id) {
+    var t = templateById(id); if (!t || coachMode()) return;
+    var copy = clone(t);
+    copy.id = "tpl_copy_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+    copy.name = (t.name || "Repas type") + " (copie)";
+    delete copy.preset;
+    templates().push(copy);
+    syncFavoriteMealsFromTemplates(true);
+    persistCatalog();
+    toast("Repas type dupliqué ✓", 2200);
+    renderAdd();
+  }
+  function deleteTemplateById(id) {
+    if (!id || coachMode()) return;
+    catalog.templates = templates().filter(function (t) { return t.id !== id; });
+    catalog.deletedTemplates = catalog.deletedTemplates || [];
+    if (catalog.deletedTemplates.indexOf(id) < 0) catalog.deletedTemplates.push(id);
+    catalog.quickMeal = quickMap(catalog.quickMeal);
+    Object.keys(catalog.quickMeal).forEach(function (k) { if (catalog.quickMeal[k] === id) catalog.quickMeal[k] = null; });
+    syncFavoriteMealsFromTemplates(true);
+    persistCatalog();
+    toast("Repas type supprimé", 2000);
+    renderAdd();
+    rerender();
+  }
+  document.addEventListener("pointerdown", function (ev) {
+    var card = ev.target.closest && ev.target.closest("#neSheetBack .ne-tplcard[data-ne-tplopen]");
+    if (!card || coachMode()) return;
+    if (ev.target.closest("button")) return;
+    var id = card.getAttribute("data-ne-tplopen"), x0 = ev.clientX, y0 = ev.clientY;
+    tplLongFired = false;
+    clearTimeout(tplPress);
+    tplPress = setTimeout(function () { tplLongFired = true; openTplMenu(id, x0, y0); }, 520);
+  }, true);
+  ["pointerup", "pointercancel", "pointerleave"].forEach(function (n) { document.addEventListener(n, function () { clearTimeout(tplPress); }, true); });
+  document.addEventListener("pointermove", function (ev) {
+    if (tplPress && ev.movementX !== undefined && (Math.abs(ev.movementX) > 8 || Math.abs(ev.movementY) > 8)) clearTimeout(tplPress);
+  }, true);
+  document.addEventListener("contextmenu", function (ev) {
+    var card = ev.target.closest && ev.target.closest("#neSheetBack .ne-tplcard[data-ne-tplopen]");
+    if (!card || coachMode()) return;
+    ev.preventDefault(); clearTimeout(tplPress); tplLongFired = true;
+    openTplMenu(card.getAttribute("data-ne-tplopen"));
+  });
+  document.addEventListener("click", function (ev) {
+    var m = ev.target.closest && ev.target.closest("#neTplMenu");
+    if (m) {
+      ev.preventDefault(); ev.stopPropagation();
+      var b = ev.target.closest("[data-ne-tplmenu]");
+      var id = tplMenuId;
+      if (!b || b.getAttribute("data-ne-tplmenu") === "cancel" || ev.target === m) { closeTplMenu(); return; }
+      var act = b.getAttribute("data-ne-tplmenu");
+      closeTplMenu();
+      if (act === "edit") openTemplate(id);
+      else if (act === "dup") duplicateTemplate(id);
+      else if (act === "del") { if (window.confirm("Supprimer ce repas type ?")) deleteTemplateById(id); }
+      return;
+    }
+    if (tplLongFired) { tplLongFired = false; ev.preventDefault(); ev.stopPropagation(); }
+  }, true);
+
   function toggleTemplateChoice(id, kind) {
     var t = templateById(id);
     if (!t || !sheet) return;
@@ -2955,6 +3037,10 @@
         }
         ed.dirty = true;
         renderAdd(); return;
+      }
+      if ((el = t.closest("[data-ne-tpledit]"))) {
+        ev.preventDefault(); ev.stopPropagation();
+        openTemplate(el.getAttribute("data-ne-tpledit")); return;
       }
       if ((el = t.closest("[data-ne-tplopen]"))) {
         if (t.closest("[data-ne-addmeal]")) { /* + : ajout direct, traité plus bas */ }

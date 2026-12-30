@@ -15,7 +15,7 @@
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
   <link rel="manifest" href="manifest.webmanifest">
   <title>VFC Botty</title>
-  <!-- PWA v1.4.32 -->
+  <!-- PWA v1.4.33 -->
   <style>
     :root {
       color-scheme: dark;
@@ -1580,6 +1580,331 @@ html[data-theme="dark"] #app section.card.meal[data-ne-slot] .ne-fold-head butto
   #app section.card.meal[data-ne-slot] > .ne-meal-panel,
   .ne-meal-chevron { transition: none; }
 }
+    /* ===== v1.4.33 — audit ergonomie ===== */
+    /* Libellés proches de leurs valeurs : colonnes serrées au lieu de valeurs poussées au bord droit */
+    .legend-rows div { display: grid; grid-template-columns: 5.6em max-content; justify-content: start; align-items: baseline; column-gap: 12px; }
+    .legend-rows div.faint { display: block; }
+    .legend-rows div > span { white-space: nowrap; }
+    .legend-rows b { white-space: nowrap; }
+    .sheet .kv { display: grid; grid-template-columns: minmax(0, 12.5em) max-content; justify-content: start; column-gap: 16px; }
+    .zone-split > div { display: grid; grid-template-columns: minmax(0, 11.5em) max-content; justify-content: start; column-gap: 14px; align-items: baseline; }
+    .zone-split > div > :last-child { text-align: left; white-space: nowrap; }
+    /* Zones FC du jour : libellés sur une ligne, tuiles de même hauteur */
+    .zone-tile .eyebrow { white-space: nowrap; font-size: 10px; letter-spacing: 0.02em; }
+    /* Cibles tactiles ≥ 44 px */
+    .icon-btn { width: 44px; height: 44px; }
+    .theme, .sync-vfc, .gear, .today, .timers-pill { min-height: 44px; }
+    .gear { width: 44px; }
+    .seg button { min-height: 44px; }
+    .filters button { min-height: 44px; }
+    .close { min-height: 44px; }
+    .linkish { min-height: 44px; display: inline-flex; align-items: center; }
+    #neSheetBack .ne-pill, #neSheetBack .ne-tab { min-height: 44px; }
+    #neSheetBack .ne-x { width: 44px; height: 44px; }
+    #neSheetBack .ne-backbtn { min-width: 44px; min-height: 44px; }
+    #neSheetBack .ne-barcode { width: 44px; height: 44px; }
+    #neSheetBack .ne-star.sm, #neSheetBack .ne-plus.sm { position: relative; }
+    #neSheetBack .ne-star.sm::after, #neSheetBack .ne-plus.sm::after, #neSheetBack .ne-tqty button::after, #neSheetBack .ne-del::after { content: ""; position: absolute; inset: -7px; }
+    #neSheetBack .ne-tqty button, #neSheetBack .ne-del { position: relative; }
+    /* Séance : cartes KPI de même hauteur, valeurs jamais tronquées */
+    .kpis { align-items: stretch; }
+    .kpi { display: flex; flex-direction: column; justify-content: center; min-height: 62px; }
+    .kpi b { white-space: nowrap; overflow: visible; text-overflow: clip; font-variant-numeric: tabular-nums; }
+    .kpi span { white-space: nowrap; }
+    /* Crayon visible pour modifier un repas type */
+    .ne-tplcard > .ne-tplcard-btns { grid-column: 2; grid-row: 3; justify-self: end; align-self: center; display: flex; align-items: center; gap: 8px; margin-top: 5px; }
+    .ne-tplcard > .ne-plus { grid-column: auto; }
+    .ne-tpledit { width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--border); background: var(--bg-elev-2); color: var(--blue); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; flex: none; padding: 0; }
+    .ne-tpledit svg { display: block; }
+    /* Quantités du repas type : unité lisible en entier */
+    .ne-tqty span { max-width: none; overflow: visible; text-overflow: clip; }
+    .ne-tqty input { width: 40px; }
+    .ne-tplname textarea { border: 1px solid var(--border); border-radius: 12px; background: var(--bg-elev-2); color: var(--text); padding: 11px 12px; font: inherit; font-size: 16px !important; font-weight: 700; width: 100%; min-width: 0; outline: none; resize: none; line-height: 1.3; field-sizing: content; display: block; }
+    /* ===== v1.4.33 — audit ergonomie, deuxième retour ===== */
+    /* Les colonnes réservent la largeur réelle de l’anneau (le média ≤ 390 px ne réservait que 96 px). */
+    .gauge-row { grid-template-columns: 108px minmax(0, 1fr); gap: 14px; align-items: center; }
+    .gauge-row > .rings { display: block; width: 108px; height: 108px; max-width: 100%; }
+    .gauge-row > div { min-width: 0; }
+    /* Légende compacte, calée sur le bord droit du contenu de la carte */
+    .gauge-row > .legend-rows {
+      display: grid; grid-template-columns: minmax(0, 1fr) max-content max-content;
+      justify-content: stretch; align-items: baseline; column-gap: 0; row-gap: 8px;
+      width: 100%; margin: 0; padding: 0; text-align: left;
+    }
+    .gauge-row > .legend-rows > div:not(.faint) {
+      display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; column-gap: 0;
+      align-items: baseline; margin: 0; padding: 0;
+    }
+    .gauge-row > .legend-rows > div > span { grid-column: 2; justify-self: start; white-space: nowrap; }
+    .gauge-row > .legend-rows > div > b {
+      grid-column: 3; justify-self: end; text-align: right; margin: 0 0 0 10px; padding: 0;
+      white-space: nowrap; font-variant-numeric: tabular-nums;
+    }
+    .gauge-row > .legend-rows > div.faint {
+      grid-column: 1 / -1; margin: 0; padding: 0; text-align: right; line-height: 16px; white-space: normal;
+    }
+    @media (max-width: 350px) {
+      .gauge-row { grid-template-columns: 96px minmax(0, 1fr); gap: 12px; }
+      .gauge-row > .rings { width: 96px; height: 96px; }
+      .legend-rows > div { font-size: 13px; }
+      .legend-rows > div.faint { font-size: 11px; }
+    }
+
+    /* Récupération : bloc de texte décalé vers la droite, avec un espace net après l’anneau */
+    .gauge-row:has(> div > [data-sheet="recovery"]) { column-gap: 36px; }
+    .gauge-row > div:has(> [data-sheet="recovery"]) { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; }
+    .gauge-row > div:has(> [data-sheet="recovery"]) > .muted { margin-top: 8px !important; font-size: 16px; font-weight: 650; line-height: 1.3; }
+    .gauge-row > div:has(> [data-sheet="recovery"]) > .faint { margin-top: 4px; font-size: 13px; line-height: 1.4; text-wrap: balance; }
+    .gauge-row > div:has(> [data-sheet="recovery"]) > .linkish { margin-top: 0; line-height: 1.2; }
+    @media (max-width: 350px) {
+      .gauge-row:has(> div > [data-sheet="recovery"]) { column-gap: 22px; }
+    }
+
+    /* Tuiles : titres plus lisibles, 7 px avant des valeurs légèrement réduites */
+    .tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: 1fr; align-items: stretch; }
+    .tile { display: flex; flex-direction: column; align-items: center; justify-content: flex-start; text-align: center; min-width: 0; padding: 10px 4px; }
+    .tile > span { font-size: 12.5px; letter-spacing: 0.015em; line-height: 1.2; white-space: nowrap; }
+    .tile > b { margin-top: 7px; font-size: 16px; line-height: 1.2; white-space: nowrap; }
+    .tile > em { margin-top: 4px; line-height: 1.25; }
+    @media (max-width: 350px) {
+      .tile > span { font-size: 11px; letter-spacing: 0; }
+      .tile > b { font-size: 15px; }
+    }
+    .kpi { align-items: center; justify-content: center; text-align: center; padding-left: 6px; padding-right: 6px; }
+    .kpi span { font-size: 10px; letter-spacing: 0; line-height: 1.2; }
+    .kpi b { margin-top: 7px; }
+    .zone-tile .eyebrow { font-size: 10.5px; letter-spacing: 0; line-height: 1.2; }
+    .zone-tile { padding-left: 4px; padding-right: 4px; }
+    .zone-tile b { margin-top: 7px; }
+
+    /* Détail récupération : colonnes communes, ensemble calé à droite */
+    .sheet-back > .sheet:has(> .kv) {
+      display: grid; grid-template-columns: minmax(0, 1fr) max-content max-content; column-gap: 12px;
+    }
+    .sheet-back > .sheet:has(> .kv) > * { grid-column: 1 / -1; }
+    .sheet-back > .sheet > .kv { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: baseline; }
+    .sheet-back > .sheet > .kv > :first-child { grid-column: 2; text-align: left; }
+    .sheet-back > .sheet > .kv > :last-child { grid-column: 3; text-align: right; white-space: nowrap; }
+
+    /* Séance : chaque zone et sa durée regroupées à droite */
+    #zoneBody > .subcard:has(.zone-head) {
+      display: grid; grid-template-columns: minmax(0, 1fr) max-content max-content; column-gap: 12px;
+    }
+    #zoneBody > .subcard:has(.zone-head) > :not(.zone-row) { grid-column: 1 / -1; }
+    #zoneBody .zone-row { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; }
+    #zoneBody .zone-head { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; row-gap: 4px; align-items: baseline; }
+    #zoneBody .zone-head > .zone-name { grid-column: 2; grid-row: 1; white-space: nowrap; }
+    #zoneBody .zone-head > .zone-meta { grid-column: 3; grid-row: 1; text-align: right; white-space: nowrap; }
+    #zoneBody .zone-head > .faint { grid-column: 2 / 4; grid-row: 2; text-align: left; }
+    #zoneBody .zone-row > .zbar { grid-column: 1 / -1; }
+    @media (max-width: 350px) {
+      #zoneBody > .subcard:has(.zone-head) { column-gap: 8px; }
+      #zoneBody .zone-head > .zone-name, #zoneBody .zone-head > .zone-meta { white-space: normal; }
+    }
+
+    .zone-split { display: grid; grid-template-columns: minmax(0, 1fr) max-content max-content; column-gap: 12px; row-gap: 8px; }
+    .zone-split > div { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: baseline; }
+    .zone-split > div > :first-child { grid-column: 2; }
+    .zone-split > div > :last-child { grid-column: 3; text-align: right; white-space: nowrap; }
+
+    /* Hebdo : statut du jour juste après sa date */
+    .compare-row > .between { justify-content: flex-start; gap: 12px; }
+
+    /* Séances : l’heure ou la date suit le nom de la séance */
+    .session .between, .archive-btn .between { justify-content: flex-start; flex-wrap: wrap; gap: 2px 12px; align-items: baseline; }
+    .session .between > :last-child, .archive-btn .between > :last-child { white-space: nowrap; }
+
+    /* Boutons et pastilles : contenu centré */
+    .week-day { justify-content: center; padding-top: 6px; padding-bottom: 6px; }
+    .pill { justify-content: center; text-align: center; line-height: 1.2; }
+    .icon-btn, .gear, #neSheetBack .ne-x { display: inline-flex; align-items: center; justify-content: center; padding: 0; }
+
+    /* Détail aliment : quantité et unité groupées au centre */
+    #neSheetBack .ne-wbox { justify-content: center; align-items: baseline; gap: 5px; }
+    #neSheetBack .ne-wbox input { field-sizing: content; width: auto; min-width: 1.2ch; max-width: 100px; flex: 0 1 auto; text-align: center; }
+    #neSheetBack .ne-wbox span { white-space: nowrap; }
+    .ne-mp { text-align: center; display: flex; flex-direction: column; justify-content: center; gap: 5px; }
+
+    /* Listes de nutrition : intitulés et indications secondaires rapprochés */
+    .ne-sec { justify-content: flex-start; flex-wrap: wrap; gap: 2px 10px; }
+    #neTplTotal { justify-content: flex-start; flex-wrap: wrap; gap: 4px 12px; }
+    .ne-foot-row [data-ne-tplsave] { flex: 1.35; padding-left: 8px; padding-right: 8px; white-space: nowrap; }
+
+    /* Hebdo : macros secondaires plus lisibles */
+    .kpi-card.hk em.hk-mline { font-size: 11px; line-height: 1.4; letter-spacing: 0; white-space: normal; }
+    .kpi-card.hk em.hk-mline i.hp { font-size: 10.5px; }
+
+    /* Éditeur de repas type : les commandes passent sous l’aliment si la place manque */
+    @media (max-width: 520px) {
+      #neSheetBack .ne-titem-row { flex-wrap: wrap; row-gap: 8px; }
+      #neSheetBack .ne-titem-main { flex: 1 1 150px; }
+      #neSheetBack .ne-titem-row > .ne-tqty { margin-left: auto; }
+      #neSheetBack .ne-tqty input { field-sizing: content; width: auto; min-width: 18px; max-width: 64px; text-align: center; }
+    }
+    .kpi-card.hk em.hk-mline { text-wrap: balance; }
+
+    /* ===== v1.4.33 — audit ergonomie, troisième retour ===== */
+    /* Anneau et légende rapprochés : deux colonnes sur toute la largeur de la carte */
+    .gauge-row:has(> .legend-rows) {
+      --cal-label: clamp(13.5px, calc(13.5px + (100vw - 320px) * 0.038), 18.5px);
+      --cal-value: clamp(14.5px, calc(14.5px + (100vw - 320px) * 0.045), 22px);
+      --cal-faint: clamp(10.5px, calc(10.5px + (100vw - 320px) * 0.036), 16px);
+      --cal-inner: clamp(8px, calc(8px + (100vw - 320px) * 0.057), 14px);
+      display: grid; grid-template-columns: minmax(0, 1fr) auto;
+      column-gap: clamp(16px, calc(16px + (100vw - 320px) * 0.057), 22px);
+      align-items: center; justify-content: stretch;
+      box-sizing: border-box; width: 100%; margin-left: 0; margin-right: 0; padding: 0;
+    }
+    .gauge-row:has(> .legend-rows) > .rings {
+      display: block; width: 100%; height: auto; aspect-ratio: 1 / 1;
+      max-width: 100%; margin: 0; align-self: center; justify-self: start;
+    }
+    .gauge-row:has(> .legend-rows) > .legend-rows {
+      display: grid; grid-template-columns: max-content max-content;
+      justify-content: end; align-items: baseline; align-self: center; justify-self: end;
+      column-gap: var(--cal-inner); row-gap: 9px;
+      width: max-content; max-width: 100%; margin: 0; padding: 0; text-align: left;
+    }
+    .gauge-row:has(> .legend-rows) > .legend-rows > div:not(.faint) {
+      display: grid; grid-column: 1 / -1; grid-template-columns: subgrid;
+      column-gap: var(--cal-inner); align-items: baseline;
+      margin: 0; padding: 0; line-height: 1.3;
+    }
+    .gauge-row:has(> .legend-rows) > .legend-rows > div > span {
+      grid-column: 1; justify-self: start; font-size: var(--cal-label);
+      font-weight: 500; white-space: nowrap;
+    }
+    .gauge-row:has(> .legend-rows) > .legend-rows > div > b {
+      grid-column: 2; justify-self: end; text-align: right;
+      font-size: var(--cal-value); font-weight: 700;
+      margin: 0; padding: 0; white-space: nowrap;
+      font-variant-numeric: tabular-nums; letter-spacing: -0.01em;
+    }
+    .gauge-row:has(> .legend-rows) > .legend-rows > div.faint {
+      display: block; grid-column: 1 / -1;
+      margin: 0; padding: 0; text-align: left;
+      font-size: var(--cal-faint);
+      line-height: 1.4; white-space: nowrap; font-variant-numeric: tabular-nums;
+    }
+
+    /* ===== r4 — report des décisions iOS 1.4.19 validées le 30 déc. ===== */
+    /* 1. Récupération : anneau centré verticalement sur le bloc de texte, pastille exclue */
+    .rec-grid { display: grid; grid-template-columns: 108px minmax(0, 1fr); column-gap: 28px; row-gap: 8px; align-items: start; }
+    .rec-grid > .rec-pill { grid-column: 2; grid-row: 1; justify-self: start; }
+    .rec-grid > .rec-ring { grid-column: 1; grid-row: 2; align-self: center; justify-self: center; }
+    .rec-grid > .rec-ring > .rings { display: block; width: 108px; height: 108px; }
+    .rec-grid > .rec-text { grid-column: 2; grid-row: 2; min-width: 0; }
+    .rec-text > .muted { margin-top: 0; font-size: 16px; font-weight: 650; line-height: 1.3; }
+    .rec-text > .faint { margin-top: 4px; font-size: 13px; line-height: 1.4; }
+    .rec-text > .linkish { margin-top: 0; line-height: 1.2; }
+    @media (max-width: 350px) {
+      .rec-grid { grid-template-columns: 92px minmax(0, 1fr); column-gap: 16px; }
+      .rec-grid > .rec-ring > .rings { width: 92px; height: 92px; }
+    }
+    /* Tuiles VFC / Sommeil / FC repos / Stress veille : 2 × 2, plus compactes, textes plus grands */
+    .recovery-card .tiles.rec-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
+    .recovery-card .rec-tiles .tile { padding: 8px 6px 9px; justify-content: center; }
+    .recovery-card .rec-tiles .tile svg { width: 20px; height: 20px; margin-bottom: 2px; }
+    .recovery-card .rec-tiles .tile > span { font-size: 13.5px; letter-spacing: 0.03em; }
+    .recovery-card .rec-tiles .tile > b { margin-top: 2px; font-size: 23px; font-weight: 800; line-height: 1.15; }
+    .recovery-card .rec-tiles .tile > em { margin-top: 2px; font-size: 12px; }
+    @media (max-width: 350px) {
+      .recovery-card .rec-tiles .tile > span { font-size: 12.5px; }
+      .recovery-card .rec-tiles .tile > b { font-size: 21px; }
+    }
+
+    /* 2. Jour · Bilan calories : libellés alignés à gauche entre eux, valeurs en colonne proche, un peu plus petites */
+    .gauge-row:has(> .legend-rows) > .legend-rows { justify-content: start; justify-self: center; }
+    .gauge-row:has(> .legend-rows) > .legend-rows > div > span { justify-self: start; font-size: calc(var(--cal-label) - 1px); }
+    .gauge-row:has(> .legend-rows) > .legend-rows > div > b { justify-self: start; text-align: left; font-size: calc(var(--cal-value) - 2px); margin-left: 12px; }
+    .gauge-row:has(> .legend-rows) > .legend-rows > div.faint { text-align: left; }
+
+    /* 3. Hebdo : Musculation, Cardio, Volume total, Calories actives de même taille, même grand chiffre */
+    .skpi-pair { align-items: stretch; grid-auto-rows: 1fr; }
+    .skpi-pair .skpi-tile, .skpi-pair-foot .skpi-tot { box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; min-height: 120px; height: auto; padding: 8px 6px 8px; }
+    .skpi-pair .skpi-top, .skpi-pair-foot .skpi-tot .skpi-top { gap: 5px; min-height: 22px; }
+    .skpi-pair .skpi-ico, .skpi-pair-foot .skpi-tot .skpi-ico { width: 22px; height: 22px; border-radius: 7px; }
+    .skpi-pair .skpi-ico svg, .skpi-pair-foot .skpi-tot .skpi-ico svg { width: 14px; height: 14px; }
+    .skpi-pair .skpi-top .skpi-eyebrow { white-space: nowrap; font-size: 11.5px; letter-spacing: 0.02em; }
+    .skpi-pair .skpi-sport .skpi-big, .skpi-pair-foot .skpi-tot .skpi-big { font-size: 25px; margin-top: 5px; line-height: 1.05; white-space: nowrap; }
+    .skpi-pair .skpi-sport .skpi-big.skpi-zero { font-size: 25px; }
+    .skpi-cnt { margin-top: 2px; font-size: 12px; font-weight: 600; color: var(--text-2); line-height: 1.2; }
+    .skpi-pair .skpi-sport .skpi-delta, .skpi-pair-foot .skpi-tot .skpi-delta { margin: auto 0 0; line-height: 1.2; padding: 2px 7px; }
+    .skpi-pair .skpi-sport > .skpi-cnt, .skpi-pair .skpi-sport > .skpi-big { flex: none; }
+    @media (max-width: 350px) {
+      .skpi-pair .skpi-sport .skpi-big, .skpi-pair-foot .skpi-tot .skpi-big, .skpi-pair .skpi-sport .skpi-big.skpi-zero { font-size: 23px; }
+    }
+
+    /* 4. Nutrition · Bilan du jour */
+    .nut-bilan > h2 { margin-bottom: 10px; }
+    .nut-kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+    .nut-kpi { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 2px; padding: 8px 4px 7px; border-radius: 14px; background: color-mix(in srgb, var(--fill) 70%, transparent); border: 1px solid var(--border); min-width: 0; }
+    .nut-kpi-l { display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; font-weight: 650; color: var(--text-2); white-space: nowrap; }
+    .nut-kpi b { font-size: 22px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.1; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .nut-kpi b.neg { color: #15803D; }
+    html[data-theme="dark"] .nut-kpi b.neg { color: #4ADE80; }
+    .nut-kpi small { font-size: 11.5px; color: var(--text-3); font-weight: 600; }
+    .nut-mid { display: grid; grid-template-columns: minmax(0, 1fr) max-content; align-items: center; margin-top: 14px; column-gap: 0; }
+    .nut-mid > .rings { display: block; width: 112px; height: 112px; justify-self: start; margin-left: 6px; }
+    .nut-macros { justify-self: end; display: grid; grid-template-columns: max-content max-content max-content; column-gap: 10px; row-gap: 10px; align-items: baseline; margin-right: 0; }
+    .nut-macro { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: baseline; }
+    .nut-macro > span { display: inline-flex; align-items: center; gap: 6px; font-size: 15px; font-weight: 600; white-space: nowrap; }
+    .nut-macro > b { font-size: 16px; font-weight: 800; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .nut-macro > em { font-style: normal; font-size: 13px; color: var(--text-3); text-align: right; min-width: 2.6em; white-space: nowrap; }
+    .nut-burn { display: flex; justify-content: space-between; gap: 10px; margin-top: 10px; font-size: 12.5px; color: var(--text-3); }
+    @media (max-width: 390px) { .nut-mid > .rings { width: 104px; height: 104px; margin-left: 2px; } }
+    @media (max-width: 350px) {
+      .nut-mid > .rings { width: 96px; height: 96px; margin-left: 0; }
+      .nut-macro > span { font-size: 13.5px; }
+      .nut-macro > b { font-size: 14.5px; }
+      .nut-macros { column-gap: 7px; }
+      .nut-kpi b { font-size: 19px; }
+    }
+
+    /* 5. Séance : quatre cartes égales */
+    .pace-kpis { margin-top: 12px; }
+    .pk-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 10px; grid-auto-rows: 1fr; }
+    .pk-cell { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 4px; padding: 10px 6px; border-radius: 14px; background: color-mix(in srgb, var(--fill) 70%, transparent); border: 1px solid var(--border); min-height: 68px; }
+    .pk-cell span { display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; font-weight: 650; color: var(--text-2); white-space: nowrap; }
+    .pk-cell b { font-size: 22px; font-weight: 800; letter-spacing: -0.02em; white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .pk-cell small { font-size: 12px; font-weight: 650; color: var(--text-2); margin-left: 3px; letter-spacing: 0; }
+
+    /* 6. Détail du calcul : disposition d’origine, libellés à gauche, valeurs à droite */
+    .sheet .kv { display: flex; justify-content: space-between; gap: 12px; }
+    .sheet-back > .sheet:has(> .kv) { display: block; }
+    .sheet-back > .sheet > .kv { display: flex; }
+    .sheet-back > .sheet:has(> .kv) > * { grid-column: auto; }
+    .sheet-back > .sheet > .kv > b { text-align: right; }
+
+/* r4 : menu d’appui long d’un repas type */
+.ne-tplmenu-back { position: fixed; inset: 0; z-index: 9999; background: rgba(15,23,42,0.35); display: flex; align-items: flex-end; justify-content: center; padding: 12px; }
+.ne-tplmenu { width: 100%; max-width: 420px; background: var(--bg-elev, #fff); border-radius: 18px; padding: 8px; display: flex; flex-direction: column; gap: 4px; box-shadow: 0 12px 40px rgba(0,0,0,0.25); }
+.ne-tplmenu-title { text-align: center; font-size: 13px; font-weight: 650; color: var(--text-2); padding: 10px 8px 6px; }
+.ne-tplmenu button { min-height: 48px; border: 0; border-radius: 12px; background: var(--bg-elev-2, #F1F5F9); color: var(--blue, #2563EB); font: inherit; font-size: 16px; font-weight: 650; cursor: pointer; }
+.ne-tplmenu button.danger { color: #DC2626; }
+.ne-tplmenu button.cancel { margin-top: 4px; color: var(--text); }
+.ne-tplcard { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+header[data-week-swipe="days"] > .week-strip { margin-top: 0; }
+header[data-week-swipe="days"] .tools { flex-wrap: nowrap; }
+header[data-week-swipe="days"] .tools > button { flex: none; white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; }
+header[data-week-swipe="days"] .tools > .today { color: var(--blue); }
+html[data-theme="dark"] header[data-week-swipe="days"] .tools > .today { color: #93C5FD; }
+@media (prefers-color-scheme: dark) {
+  html[data-theme="auto"] header[data-week-swipe="days"] .tools > .today { color: #93C5FD; }
+}
+@media (max-width: 350px) {
+  header[data-week-swipe="days"] .tools:has(> .today) { gap: 3px; }
+  header[data-week-swipe="days"] .tools:has(> .today) > button:not(.gear) { padding: 0 5px; font-size: 11px; }
+}
+#sessionSheet .kpis .kpi { display: block; min-height: 0; padding: 10px 6px; text-align: center; }
+#sessionSheet .kpis .kpi span { display: block; font-size: 10px; letter-spacing: 0; line-height: inherit; white-space: nowrap; }
+#sessionSheet .kpis .kpi b { display: block; margin-top: 3px; }
+html[data-theme="dark"] .ne-tplmenu button:not(.danger):not(.cancel) { color: #93C5FD; }
+html[data-theme="dark"] .ne-tplmenu button.danger { color: #FCA5A5; }
+@media (prefers-color-scheme: dark) {
+ html[data-theme="auto"] .ne-tplmenu button:not(.danger):not(.cancel) { color: #93C5FD; }
+ html[data-theme="auto"] .ne-tplmenu button.danger { color: #FCA5A5; }
+}
 </style>
 </head>
 <body>
@@ -1670,7 +1995,7 @@ html[data-theme="dark"] #app section.card.meal[data-ne-slot] .ne-fold-head butto
       document.documentElement.style.setProperty("--halo", color);
     }
     function sportName(ty) {
-      var map = { Run: "Course", TrailRun: "Trail", Ride: "Vélo", VirtualRide: "Vélo", Swim: "Natation", Strength: "Force", Walk: "Marche", Hike: "Randonnée" };
+      var map = { Run: "Course", TrailRun: "Trail", Treadmill: "Tapis", TreadmillRunning: "Tapis", IndoorRunning: "Tapis", Ride: "Vélo", VirtualRide: "Vélo", Swim: "Natation", Strength: "Force", Walk: "Marche", Hike: "Randonnée", Workout: "Cardio", Cardio: "Cardio", IndoorCardio: "Cardio", WeightTraining: "Musculation", Yoga: "Yoga", Hiit: "HIIT", Rowing: "Rameur", IndoorRowing: "Rameur" };
       return map[ty] || ty || "Séance";
     }
     function icon(name) {
@@ -1684,13 +2009,43 @@ html[data-theme="dark"] #app section.card.meal[data-ne-slot] .ne-fold-head butto
       };
       return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + (p[name] || p.sun) + "</svg>";
     }
+    /* Centre optique du groupe nombre + unité dans chaque anneau */
+    function centerRingLabels() {
+      var ctx = document.createElement("canvas").getContext("2d");
+      if (!ctx) return;
+      document.querySelectorAll("svg.rings").forEach(function (svg) {
+        var texts = Array.prototype.slice.call(svg.querySelectorAll("text"));
+        if (!texts.length) return;
+        var boxes = texts.map(function (t) {
+          var s = getComputedStyle(t);
+          ctx.font = s.fontWeight + " " + s.fontSize + " " + s.fontFamily;
+          var m = ctx.measureText(t.textContent || "");
+          var x = Number(t.getAttribute("x")), y = Number(t.getAttribute("y"));
+          return {
+            left: x - m.width / 2 - m.actualBoundingBoxLeft,
+            right: x - m.width / 2 + m.actualBoundingBoxRight,
+            top: y - m.actualBoundingBoxAscent,
+            bottom: y + m.actualBoundingBoxDescent
+          };
+        });
+        var left = Math.min.apply(null, boxes.map(function (b) { return b.left; }));
+        var right = Math.max.apply(null, boxes.map(function (b) { return b.right; }));
+        var top = Math.min.apply(null, boxes.map(function (b) { return b.top; }));
+        var bottom = Math.max.apply(null, boxes.map(function (b) { return b.bottom; }));
+        var dx = 54 - (left + right) / 2, dy = 54 - (top + bottom) / 2;
+        texts.forEach(function (t) {
+          t.setAttribute("transform", "translate(" + dx.toFixed(2) + " " + dy.toFixed(2) + ")");
+        });
+      });
+    }
+
     function ring(score) {
       var r = 46, c = 2 * Math.PI * r, pct = Math.max(0, Math.min(100, num(score) || 0));
       var color = score == null ? GREY : score >= 81 ? GREEN : score >= 41 ? "#D97706" : RED;
       return '<svg class="rings" viewBox="0 0 108 108" aria-hidden="true"><circle cx="54" cy="54" r="' + r + '" fill="none" stroke="var(--fill)" stroke-width="10"/>' +
         '<circle cx="54" cy="54" r="' + r + '" fill="none" stroke="' + color + '" stroke-width="10" stroke-linecap="round" stroke-dasharray="' + (c * pct / 100).toFixed(1) + ' ' + c.toFixed(1) + '" transform="rotate(-90 54 54)"/>' +
-        '<text x="54" y="50" text-anchor="middle" fill="currentColor" font-size="26" font-weight="750">' + (score == null ? "—" : Math.round(score)) + '</text>' +
-        '<text x="54" y="68" text-anchor="middle" fill="var(--text-3)" font-size="11" font-weight="700">%</text></svg>';
+        '<text x="54" y="54" text-anchor="middle" fill="currentColor" font-size="26" font-weight="750">' + (score == null ? "—" : Math.round(score)) + '</text>' +
+        '<text x="54" y="72" text-anchor="middle" fill="var(--text-3)" font-size="11" font-weight="700">%</text></svg>';
     }
     function calorieRings(eaten, burned) {
       var max = Math.max(num(eaten) || 0, num(burned) || 0, 1);
@@ -1700,7 +2055,7 @@ html[data-theme="dark"] #app section.card.meal[data-ne-slot] .ne-fold-head butto
           '<circle cx="54" cy="54" r="' + radius + '" fill="none" stroke="' + color + '" stroke-width="9" stroke-linecap="round" stroke-dasharray="' + (c * pct).toFixed(1) + ' ' + c.toFixed(1) + '" transform="rotate(-90 54 54)"/>';
       }
       var balance = (num(eaten) || 0) - (num(burned) || 0);
-      return '<svg class="rings calorie-rings" viewBox="0 0 108 108" aria-label="Anneaux calories">' +
+      return '<svg class="rings calorie-rings" viewBox="3 3 102 102" aria-label="Anneaux calories">' +
         arc(46, burned, "#F59E0B", "var(--burn-track)") + arc(32, eaten, "#22C55E", "var(--eat-track)") +
         '<text x="54" y="52" text-anchor="middle" fill="currentColor" font-size="13" font-weight="750">' + (balance < 0 ? "−" : balance > 0 ? "+" : "") + fr(Math.abs(balance), 0) + '</text>' +
         '<text x="54" y="66" text-anchor="middle" fill="var(--text-3)" font-size="9">kcal</text></svg>';
@@ -1774,9 +2129,9 @@ html[data-theme="dark"] #app section.card.meal[data-ne-slot] .ne-fold-head butto
     function headerTools(hideToday) {
       var today = parisToday();
       return '<div class="tools">' +
-        (!hideToday && state.date && state.date !== today ? '<button class="today" data-today>Aujourd’hui</button>' : "") +
         '<button class="theme" data-theme aria-label="Thème">' + esc(themeLabel()) + '</button>' +
-        '<button class="sync-vfc" data-sync-vfc aria-label="Synchro VFC">↻ Synchro VFC</button>' +
+        (!hideToday && state.date && state.date !== today ? '<button class="today" data-today>Aujourd’hui</button>' : "") +
+        '<button class="sync-vfc" data-sync-vfc aria-label="Synchroniser : VFC, calories brûlées et activités" title="Synchroniser : VFC, calories brûlées et activités">↻ Synchro</button>' +
         '<button class="gear" data-settings aria-label="Réglages et jeton API" title="Réglages et jeton API">⚙</button>' +
         '</div>';
     }
@@ -1833,12 +2188,9 @@ html[data-theme="dark"] #app section.card.meal[data-ne-slot] .ne-fold-head butto
         return '<button class="week-day' + (selected ? " on" : "") + '" data-day="' + iso + '" aria-pressed="' + (selected ? "true" : "false") + '">' +
           "<span>" + name + "</span><b>" + parts(iso).getUTCDate() + '</b><i style="background:' + recoveryDot(iso) + '"></i></button>';
       }).join("");
-      return '<header class="top" data-week-swipe="days"><div class="week-nav">' +
-        '<button class="icon-btn" data-week-shift="-7"' + (first && addDays(monday, -1) < first ? " disabled" : "") + ' aria-label="Semaine précédente">‹</button>' +
-        '<div class="week-range">' + esc(weekRangeLabel(monday)) + "</div>" +
-        '<button class="icon-btn" data-week-shift="7"' + (last && nextMonday > last ? " disabled" : "") + ' aria-label="Semaine suivante">›</button>' +
-        (state.date && state.date !== today ? '<button class="today" data-today>Aujourd’hui</button>' : "") +
-        '</div><div class="week-strip">' + days + "</div>" + headerTools(true) + "</header>";
+      /* v1.4.33 — ancien sélecteur « ‹ semaine › » retiré : la barre Lun → Dim (swipe) suffit, comme sur iOS */
+      return '<header class="top" data-week-swipe="days">' +
+        '<div class="week-strip">' + days + "</div>" + headerTools(false) + "</header>";
     }
     function themeLabel() {
       var t = document.documentElement.getAttribute("data-theme") || "light";
@@ -1849,15 +2201,19 @@ html[data-theme="dark"] #app section.card.meal[data-ne-slot] .ne-fold-head butto
       var delta = has(day.hrv) && has(day.m) ? "VFC " + signed(Math.round((day.hrv - day.m) * 10) / 10, "ms") : "VFC —";
       var stress = day.formulaVersion ? "Formule v2 · stress diurne" : "Récupération";
       var shift = z.sh === 0 ? "Décalage 0 bpm" : "Décalage " + (z.sh > 0 ? "+" : "−") + Math.abs(z.sh) + " bpm";
-      return '<section class="card"><div class="gauge-row">' + ring(r) +
-        '<div><span class="pill ' + v.c + '">' + esc(v.t) + '</span>' +
-        '<div class="muted" style="margin-top:8px">' + esc(shift) + '</div>' +
-        '<div class="faint">' + esc(stress) + " · " + esc(delta) + '</div>' +
+      /* r4 : la pastille d’état est hors du bloc de texte ; l’anneau est centré sur le bloc de texte seul */
+      return '<section class="card recovery-card"><div class="rec-grid">' +
+        '<span class="pill ' + v.c + ' rec-pill">' + esc(v.t) + '</span>' +
+        '<div class="rec-ring">' + ring(r) + '</div>' +
+        '<div class="rec-text">' +
+        '<div class="muted">' + esc(shift) + '</div>' +
+        '<div class="faint">' + esc(stress).replace(/stress diurne/, "stress&nbsp;diurne") + '<br>' + esc(delta) + '</div>' +
         '<button class="linkish" data-sheet="recovery">Détail récupération</button></div></div>' +
-        '<div class="tiles">' +
+        '<div class="tiles rec-tiles">' +
           metricTile("VFC", has(day.hrv) ? fr(day.hrv, 0) + " ms" : "—", has(day.m) ? "réf. " + fr(day.m, 1) + " ms" : "", "heart", "#F43F5E") +
           metricTile("Sommeil", has(day.ss) ? dur(day.ss) : "—", has(day.sc) ? "Score " + Math.round(day.sc) : "", "moon", "#6366F1") +
           metricTile("FC repos", has(day.rhr) ? Math.round(day.rhr) + " bpm" : "—", "", "ecg", "#EF4444") +
+          metricTile("Stress veille", has(day.stressPrev) ? fr(day.stressPrev, 1) : "—", "", "bolt", "#F59E0B") +
         "</div></section>";
     }
     function metric(label, value, sub) {
@@ -1867,7 +2223,8 @@ html[data-theme="dark"] #app section.card.meal[data-ne-slot] .ne-fold-head butto
       var paths = {
         heart: '<path fill="' + color + '" d="M12 21s-7.2-4.4-9.3-8.2C.6 9.4 2.2 5.8 5.7 5.2c1.9-.3 3.6.6 4.5 2 0.9-1.4 2.6-2.3 4.5-2 3.5.6 5.1 4.2 3 7.6C19.2 16.6 12 21 12 21z"/>',
         moon: '<path fill="' + color + '" d="M14.8 3.2a8.6 8.6 0 1 0 6 14.7A7.2 7.2 0 0 1 14.8 3.2z"/>',
-        ecg: '<path fill="none" stroke="' + color + '" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M2 12h4l2-5 3 10 2-7 2 4h7"/>'
+        ecg: '<path fill="none" stroke="' + color + '" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M2 12h4l2-5 3 10 2-7 2 4h7"/>',
+        bolt: '<path fill="' + color + '" d="M13 2 4.5 13.5H11L10 22l8.5-11.5H12z"/>'
       };
       return '<svg viewBox="0 0 24 24" aria-hidden="true">' + (paths[name] || "") + "</svg>";
     }
@@ -1999,16 +2356,29 @@ html[data-theme="dark"] #app section.card.meal[data-ne-slot] .ne-fold-head butto
           var bal = has(x.calories) && has(x.burned) ? signed(Math.round(x.calories - x.burned), "") : "—";
           return "<tr><td>" + esc(dateLabel(k)) + "</td><td class='r'>" + esc(has(x.calories) ? fr(x.calories, 0) : "—") + "</td><td class='r'>" + esc(has(x.burned) ? fr(x.burned, 0) : "—") + "</td><td class='r'>" + esc(bal) + "</td></tr>";
         }).join("") + "</tbody></table></section>" : "";
-      return jourHeader() + '<div class="stack"><section class="card"><div class="between"><h2>Nutrition</h2>' + balancePill(n.calories, n.burned) + '</div><div class="gauge-row" style="margin-top:12px">' +
-        calorieRings(n.calories, n.burned) + '<div class="legend-rows">' +
-        legendRow("#22C55E", "Ingéré", has(n.calories) ? fr(n.calories, 0) + " kcal" : "—") +
-        legendRow("#F59E0B", "Brûlé", has(n.burned) ? fr(n.burned, 0) + " kcal" : "—") +
-        (has(n.burnedResting) || has(n.burnedActive) ? '<div class="faint">repos ' + esc(fr(n.burnedResting, 0)) + " + actives " + esc(fr(n.burnedActive, 0)) + "</div>" : "") +
-        "</div></div><div class='tiles'>" +
-        metric("Protéines", has(n.protein) ? fr(n.protein, 0) + " g" : "—", pct.p ? pct.p + " %" : "") +
-        metric("Glucides", has(n.carbs) ? fr(n.carbs, 0) + " g" : "—", pct.c ? pct.c + " %" : "") +
-        metric("Lipides", has(n.fat) ? fr(n.fat, 0) + " g" : "—", pct.f ? pct.f + " %" : "") +
-        "</div></section>" + meals + table + "</div>";
+      /* r4 : Bilan du jour comme iOS 1.4.19 — trois petites cartes Ingéré / Brûlé / Solde, anneau, macros compactes alignées à droite sur Solde */
+      var balTxt = has(n.calories) && has(n.burned) ? signed(Math.round(n.calories - n.burned), "") : "—";
+      var balNeg = has(n.calories) && has(n.burned) && n.calories - n.burned < 0;
+      function nutKpi(color, label, value, cls) {
+        return '<div class="nut-kpi"><span class="nut-kpi-l">' + (color ? '<i class="dot" style="background:' + color + '"></i>' : "") + label + '</span><b class="' + (cls || "") + '">' + esc(value) + '</b><small>kcal</small></div>';
+      }
+      function macroLine(color, label, grams, pc) {
+        return '<div class="nut-macro"><span><i class="dot" style="background:' + color + '"></i>' + label + '</span><b>' + esc(grams) + '</b><em>' + esc(pc) + '</em></div>';
+      }
+      return jourHeader() + '<div class="stack"><section class="card nut-bilan"><h2>Bilan du jour</h2>' +
+        '<div class="nut-kpis">' +
+          nutKpi("#22C55E", "Ingéré", has(n.calories) ? fr(n.calories, 0) : "—") +
+          nutKpi("#F59E0B", "Brûlé", has(n.burned) ? fr(n.burned, 0) : "—") +
+          nutKpi("#22C55E", "Solde", balTxt, balNeg ? "neg" : "") +
+        '</div>' +
+        '<div class="nut-mid">' + calorieRings(n.calories, n.burned) +
+        '<div class="nut-macros">' +
+          macroLine("#F43F5E", "Protéines", has(n.protein) ? fr(n.protein, 0) + " g" : "—", pct.p ? pct.p + " %" : "") +
+          macroLine("#2563EB", "Glucides", has(n.carbs) ? fr(n.carbs, 0) + " g" : "—", pct.c ? pct.c + " %" : "") +
+          macroLine("#D97706", "Lipides", has(n.fat) ? fr(n.fat, 0) + " g" : "—", pct.f ? pct.f + " %" : "") +
+        '</div></div>' +
+        (has(n.burnedResting) || has(n.burnedActive) ? '<div class="nut-burn"><span>Calories brûlées</span><span>Repos ' + esc(fr(n.burnedResting, 0)) + " · Activités " + esc(fr(n.burnedActive, 0)) + "</span></div>" : "") +
+        "</section>" + meals + table + "</div>";
     }
     function avgOf(values) {
       var nums = values.filter(function (v) { return v != null; });
@@ -2388,6 +2758,7 @@ html[data-theme="dark"] #app section.card.meal[data-ne-slot] .ne-fold-head butto
             (split ? '<div class="sd2">' + esc(split) + "</div>" : "") + "</div>" +
         "</div></div>";
       var labels = Object.keys(cur.sports);
+      ["Musculation", "Cardio"].forEach(function (k) { if (labels.indexOf(k) < 0) labels.push(k); }); // v1.4.33 : cartes Muscu et Cardio toujours visibles, même à 0 séance
       var order = ["Musculation", "Cardio", "Vélo d'intérieur", "Vélo"];
       labels.sort(function (a, b) {
         var ia = order.indexOf(a), ib = order.indexOf(b);
@@ -2404,9 +2775,10 @@ html[data-theme="dark"] #app section.card.meal[data-ne-slot] .ne-fold-head butto
           return '<div class="skpi-tile skpi-sport' + '"><div class="skpi-top">' +
             '<span class="skpi-ico" style="background:' + vis.bg + '">' + skpiIcon(vis.kind, vis.color) + "</span>" +
             '<span class="skpi-eyebrow">' + esc(label) + "</span></div>" +
-            '<div class="skpi-big">' + c.count + "<small>" + (c.count > 1 ? "séances" : "séance") + "</small></div>" +
+            (c.count ? '<div class="skpi-big">' + esc(skpiDur(c.seconds)) + '</div><div class="skpi-cnt">' + esc(skpiPlural(c.count, "séance")) + "</div>"
+                     : '<div class="skpi-big skpi-zero">0 séance</div><div class="skpi-cnt" aria-hidden="true">&nbsp;</div>') +
             '<span class="skpi-delta ' + skpiDir(diff, 0) + '">' + esc(diff === 0 ? "= vs S-1" : (diff > 0 ? "▲ +" : "▼ −") + Math.abs(diff) + " vs S-1") + "</span>" +
-            '<div class="skpi-sub">' + esc((c.count ? skpiDur(c.seconds) : "—") + " · " + prevTxt) + "</div></div>";
+            "</div>";
         }).join("") + "</div>";
       }
       var volDiff = cur.seconds - prev.seconds, calDiff = Math.round(cur.cal - prev.cal);
@@ -2826,6 +3198,7 @@ html[data-theme="dark"] #app section.card.meal[data-ne-slot] .ne-fold-head butto
       return '<div class="sheet" id="sessionSheet"><div class="grab"></div><div class="between"><div><div class="faint">' + esc(sportName(session.ty)) + '</div><h2>' + esc(session.n || sportName(session.ty)) + '</h2></div><button class="close" data-close>Fermer</button></div>' +
         '<div class="faint">' + esc(dateLabel(session.d) + (session.t ? " · " + session.t : "")) + "</div>" +
         kpiStrip(session) +
+        '<div id="paceKpis">' + paceKpisHtml(session, null, []) + '</div>' +
         '<div id="streamBody"><p class="muted">Chargement des courbes…</p></div>' +
         '<div id="zoneBody">' + calculatedZonesHtml(fallbackZoneSeconds(session, z), z) + "</div>" +
         '<div id="lapsBody"></div></div>';
@@ -2893,11 +3266,11 @@ html[data-theme="dark"] #app section.card.meal[data-ne-slot] .ne-fold-head butto
     }
     var tabs = [
       ["jour", "Jour", "sun"],
+      ["hebdo", "Hebdo", "week"],
       ["zones", "Zones", "pulse"],
       ["nutrition", "Nutrition", "fork"],
       ["tendances", "Tendances", "trend"],
-      ["ergon", "ERGON", "plan"],
-      ["hebdo", "Hebdo", "week"]
+      ["ergon", "ERGON", "plan"]
     ].filter(function (t) { return t[0] !== "nutrition" || showNutrition; });
 
     function renderDock() {
@@ -2921,9 +3294,12 @@ html[data-theme="dark"] #app section.card.meal[data-ne-slot] .ne-fold-head butto
       renderDock();
       bindNutriExport();
       if (window.VFCNutritionEntry) window.VFCNutritionEntry.enhance(); // v1.4.19 saisie nutrition
+      centerRingLabels();
       var meta = document.querySelector('meta[name="theme-color"]');
       if (meta) meta.setAttribute("content", getComputedStyle(document.documentElement).getPropertyValue("--bg").trim() || "#0B0D12");
     }
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(centerRingLabels);
+
     function openSheet(html) {
       var back = document.createElement("div");
       back.className = "sheet-back";
@@ -2951,6 +3327,27 @@ html[data-theme="dark"] #app section.card.meal[data-ne-slot] .ne-fold-head butto
       if (Array.isArray(v)) return { points: v, laps: [], summary: {} };
       return v;
     }
+    /* r4 : quatre cartes égales Allure max, FC moy., FC max, Dérive FC (comme iOS 1.4.19) */
+    function paceKpisHtml(session, summary, pts) {
+      summary = summary || {};
+      var best = has(summary.minPaceSecKm) ? summary.minPaceSecKm : null;
+      if (best == null) {
+        (pts || []).forEach(function (p) { var v = num(p.paceSecKm); if (v != null && v >= 120 && v <= 720 && (best == null || v < best)) best = v; });
+      }
+      /* Même source que la tuile « FC moy. / max » du haut : la séance enregistrée, puis le flux en secours */
+      var avgHr = has(session.ah) ? session.ah : summary.avgHr;
+      var maxHr = has(session.mh) ? session.mh : summary.maxHr;
+      var drift = has(summary.decouplingPct) && isFinite(summary.decouplingPct) ? summary.decouplingPct : null;
+      function cell(label, value, unit, color) {
+        return '<div class="pk-cell"><span>' + (color ? '<i class="dot" style="background:' + color + '"></i>' : "") + label + '</span><b>' + esc(value) + (value !== "—" && unit ? "<small>" + unit + "</small>" : "") + "</b></div>";
+      }
+      return '<section class="subcard pace-kpis"><h2>Allure &amp; fréquence cardiaque</h2><div class="pk-grid">' +
+        cell("Allure max", best != null ? pace(best).replace(/\s*\/km$/, "") : "—", "/km", "#2563EB") +
+        cell("FC moy.", has(avgHr) ? String(Math.round(avgHr)) : "—", "bpm", "#E11D48") +
+        cell("FC max", has(maxHr) ? String(Math.round(maxHr)) : "—", "bpm", "#E11D48") +
+        cell("Dérive FC", drift != null ? fr(drift, 1) : "—", "%", "") +
+        "</div></section>";
+    }
     function renderStreams(session, data) {
       var body = document.getElementById("streamBody");
       if (!body) return;
@@ -2961,6 +3358,8 @@ html[data-theme="dark"] #app section.card.meal[data-ne-slot] .ne-fold-head butto
       }).join("");
       dualChartState = (!pts.length || (data && data.available === false)) ? null : { pts: pts, z: z, summary: (data && data.summary) || {}, session: session, hr: true, pace: true };
       body.innerHTML = dualChartState ? dualChartCard() : '<p class="muted">Pas de courbe disponible pour cette séance.</p>';
+      var pk = document.getElementById("paceKpis");
+      if (pk) pk.innerHTML = paceKpisHtml(session, (data && data.summary) || {}, pts);
       var zoneBody = document.getElementById("zoneBody");
       if (zoneBody && pts.length) {
         var secs = streamZoneSeconds(pts, z);
@@ -3366,7 +3765,19 @@ html[data-theme="dark"] #app section.card.meal[data-ne-slot] .ne-fold-head butto
       }
       function buttonFor(header, dx) {
         var label = dx > 0 ? "Semaine précédente" : "Semaine suivante";
-        return header.querySelector('.week-nav button[aria-label="' + label + '"]');
+        var btn = header.querySelector('.week-nav button[aria-label="' + label + '"]');
+        if (btn || header.getAttribute("data-week-swipe") !== "days") return btn;
+        var dates = state.days.map(function (d) { return d.d; }).sort();
+        var first = dates[0], last = dates[dates.length - 1];
+        var monday = mondayOf(state.date || parisToday());
+        var disabled = dx > 0 ? !!(first && addDays(monday, -1) < first) : !!(last && addDays(monday, 7) > last);
+        return {
+          disabled: disabled,
+          click: function () {
+            state.date = addDays(state.date || parisToday(), dx > 0 ? -7 : 7);
+            render();
+          }
+        };
       }
       function setShift(el, x, animate) {
         if (!el) return;
@@ -3743,6 +4154,49 @@ html[data-theme="dark"] #app section.card.meal[data-ne-slot] .ne-fold-head butto
     }
 
     /* ----- Synchro ----- */
+    /* r4 : une seule action — VFC puis calories brûlées et activités. Jamais les repas Garmin, jamais d’écrasement des repas. */
+    function keepMeals(prev, incoming) {
+      var merged = Object.assign({}, prev || {}, incoming || {});
+      ["meals", "daySnacks", "eveningSnacks", "calories", "protein", "carbs", "fat"].forEach(function (k) {
+        if (prev && prev[k] !== undefined) merged[k] = prev[k]; else delete merged[k];
+      });
+      return merged;
+    }
+    async function triggerSyncAll() {
+      if (pwaSyncRunning) return;
+      var token = getApiToken();
+      if (!token) {
+        if (!getSyncKey()) { showToast("Ajoute le jeton API (⚙) pour lancer la synchro.", 4000); openSettings(); return; }
+        return triggerWebhookSync("SYNC_INTERVALS_API", "Synchro");
+      }
+      setSyncBusy(true);
+      showToast("Synchro en cours : VFC…");
+      var problems = [];
+      var authFail = false;
+      try {
+        var res = await fetch(VFC_API_BASE + "/api/sync/garmin", { method: "POST", cache: "no-store", headers: apiHeaders(token, true), body: "{}" });
+        var body = null; try { body = await res.json(); } catch (_) {}
+        if (res.status === 401 || res.status === 403) authFail = true;
+        else if (!res.ok) problems.push("VFC" + (body && body.error ? " : " + body.error : " (HTTP " + res.status + ")"));
+      } catch (e) { problems.push("VFC : connexion à l’API impossible"); }
+      if (authFail) { setSyncBusy(false); showToast("Jeton API VFC Botty refusé — vérifie-le (⚙).", 5000); openSettings(); return; }
+      showToast("Synchro en cours : calories brûlées et activités…");
+      try {
+        var res2 = await fetch(VFC_API_BASE + "/api/sync/nutrition", { method: "POST", cache: "no-store", headers: apiHeaders(token, true), body: "{}" });
+        var body2 = null; try { body2 = await res2.json(); } catch (_) {}
+        if ((res2.status === 503 || res2.status === 404) && getSyncKey()) { setSyncBusy(false); return triggerWebhookSync("SYNC_GARMIN_NUTRITION", "Synchro Nutrition (Garmin)"); }
+        if (res2.status === 401 || res2.status === 403) { setSyncBusy(false); showToast("Jeton API VFC Botty refusé — vérifie-le.", 5000); return; }
+        if (!res2.ok || (body2 && body2.ok === false)) problems.push("calories brûlées" + (body2 && body2.error ? " : " + body2.error : " (HTTP " + res2.status + ")"));
+        else if (body2 && body2.date && body2.day && typeof body2.day === "object") {
+          if (!state.nutrition.days) state.nutrition.days = {};
+          state.nutrition.days[body2.date] = keepMeals(state.nutrition.days[body2.date], body2.day);
+        }
+      } catch (e) { problems.push("calories brûlées : connexion à l’API impossible"); }
+      try { await load(true); } catch (_) {}
+      setSyncBusy(false);
+      if (problems.length) showToast("Synchro incomplète — " + problems.join(" · ") + ". Données rechargées.", 6000);
+      else showToast("Synchro : VFC, calories brûlées et activités à jour. Les repas ne changent pas.", 4000);
+    }
     function setSyncBusy(on) {
       pwaSyncRunning = !!on;
       var b = document.querySelector("[data-sync-vfc]");
@@ -3859,7 +4313,7 @@ html[data-theme="dark"] #app section.card.meal[data-ne-slot] .ne-fold-head butto
         '<input id="apiTokenInput" type="password" autocomplete="off" placeholder="Jeton API VFC Botty">' +
         '<div class="row" style="flex-wrap:wrap"><button type="button" class="today" id="apiTokenSaveBtn">Enregistrer le jeton API</button><button type="button" class="today" id="apiTokenClearBtn">Effacer le jeton API</button></div>' +
         '<h2 style="margin-top:8px">Synchronisation</h2>' +
-        '<div class="row" style="flex-wrap:wrap"><button type="button" class="today" id="syncApiBtn">↻ Synchro VFC (API)</button><button type="button" class="today" id="syncNutBtn">↻ Synchro Nutrition (Garmin)</button><button type="button" class="today" id="syncReloadBtn">Recharger les données</button></div>' +
+        '<div class="row" style="flex-wrap:wrap"><button type="button" class="today" id="syncApiBtn">↻ Synchroniser (VFC, calories brûlées, activités)</button><button type="button" class="today" id="syncReloadBtn">Recharger les données</button></div>' +
         '<h2 style="margin-top:8px">Clé de synchro de secours (sans jeton API)</h2>' +
         '<input id="syncKeyInput" type="password" autocomplete="off" placeholder="Clé webhook">' +
         '<div class="row"><button type="button" class="today" id="syncSaveBtn">Enregistrer la clé</button></div>' +
@@ -3886,8 +4340,7 @@ html[data-theme="dark"] #app section.card.meal[data-ne-slot] .ne-fold-head butto
         await load(true);
         showToast("Jeton API effacé — données lues sur GitHub.", 3500);
       };
-      document.getElementById("syncApiBtn").onclick = function () { back.remove(); triggerSyncVfc(); };
-      document.getElementById("syncNutBtn").onclick = function () { back.remove(); triggerSyncNutrition(); };
+      document.getElementById("syncApiBtn").onclick = function () { back.remove(); triggerSyncAll(); };
       document.getElementById("syncReloadBtn").onclick = async function () { back.remove(); var before = state.updatedAt; await load(true); showToast(state.updatedAt && state.updatedAt !== before ? "Nouvelles données chargées." : "Données relues.", 2200); };
       document.getElementById("syncSaveBtn").onclick = function () {
         var v = (document.getElementById("syncKeyInput").value || "").trim();
@@ -3899,7 +4352,7 @@ html[data-theme="dark"] #app section.card.meal[data-ne-slot] .ne-fold-head butto
     document.body.addEventListener("click", function (ev) {
       var t = ev.target.closest("[data-sync-vfc],[data-settings],[data-swap-toggle],[data-swap-with],[data-reset-swap],[data-reset-week]");
       if (!t) return;
-      if (t.hasAttribute("data-sync-vfc")) { triggerSyncVfc(); return; }
+      if (t.hasAttribute("data-sync-vfc")) { triggerSyncAll(); return; }
       if (t.hasAttribute("data-settings")) { openSettings(); return; }
       if (t.hasAttribute("data-swap-toggle")) { state.swapPickerOpen = !state.swapPickerOpen; render(); return; }
       if (t.hasAttribute("data-swap-with")) { swapDays(state.date, t.getAttribute("data-swap-with")); return; }
@@ -4171,6 +4624,7 @@ html[data-theme="dark"] #app section.card.meal[data-ne-slot] .ne-fold-head butto
         '<div class="hs-sd">' + e(cur.runCount ? skpiDur(cur.runSeconds) : "—") + "</div>" +
         (split ? '<div class="hs-sd2">' + e(split) + "</div>" : "") + "</div></div></div>";
       var labels = Object.keys(cur.sports);
+      ["Musculation", "Cardio"].forEach(function (k) { if (labels.indexOf(k) < 0) labels.push(k); }); // v1.4.33 : cartes Muscu et Cardio toujours visibles, même à 0 séance
       var order = ["Musculation", "Cardio", "Vélo d'intérieur", "Vélo"];
       labels.sort(function (a, b) {
         var ia = order.indexOf(a), ib = order.indexOf(b);
@@ -4558,6 +5012,6 @@ html[data-theme="dark"] #app section.card.meal[data-ne-slot] .ne-fold-head butto
   })();
   </script>
   <script src="timers.js?v=1.4.18"></script>
-  <script src="nutrition-entry.js?v=1.4.32"></script>
+  <script src="nutrition-entry.js?v=1.4.33"></script>
 </body>
 </html>
