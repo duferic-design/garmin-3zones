@@ -2103,7 +2103,7 @@
         '<button type="button" class="ne-barcode" data-ne-barcode aria-label="Scanner un code-barres">' + BARCODE_SVG + "</button></div>";
       var q = norm(sheet.q);
       var searching = !!(q || sheet.barcodeResult);
-      if (!searching) html += '<div class="ne-tabs" role="tablist">' + tabs.map(function (t) { return '<button type="button" role="tab" class="ne-tab' + (sheet.tab === t[0] ? " on" : "") + (t[0] === "ia" ? " ia" : "") + '" data-ne-tab="' + t[0] + '">' + esc(t[1]) + "</button>"; }).join("") + "</div>";
+      html += '<div class="ne-tabs" role="tablist">' + tabs.map(function (t) { return '<button type="button" role="tab" class="ne-tab' + (sheet.tab === t[0] ? " on" : "") + (t[0] === "ia" ? " ia" : "") + '" data-ne-tab="' + t[0] + '">' + esc(t[1]) + "</button>"; }).join("") + "</div>";
       html += '<div class="ne-body">';
       html += catalogSyncNotice();
       if (searching) {
@@ -2313,14 +2313,19 @@
     applyServingFields(offFood, p);
     return offFood;
   }
-  function offSearch(q) {
-    return fetch("https://search.openfoodfacts.org/search?q=" + encodeURIComponent(q) + "&page_size=8&langs=fr", { cache: "no-store" })
+  function offSearch(q, ctrl) {
+    var url = "https://search.openfoodfacts.org/search?q=" + encodeURIComponent(q) + "&page_size=8&langs=fr";
+    var opts = { cache: "no-store" };
+    if (ctrl) opts.signal = ctrl.signal;
+    return fetch(url, opts)
       .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
       .then(function (d) { return (d.hits || []).map(offProduct).filter(Boolean).slice(0, 6); });
   }
-  function apiSearch(params) {
+  function apiSearch(params, ctrl) {
     var t = token();
-    return fetch(API_BASE + "/api/nutrition/search?" + params, { cache: "no-store", headers: t ? { "Authorization": "Bearer " + t } : {} })
+    var opts = { cache: "no-store", headers: t ? { "Authorization": "Bearer " + t } : {} };
+    if (ctrl) opts.signal = ctrl.signal;
+    return fetch(API_BASE + "/api/nutrition/search?" + params, opts)
       .then(function (r) { if (!r.ok) return null; return r.json(); })
       .then(function (d) {
         if (!d) return null;
@@ -2341,46 +2346,103 @@
     return apiFood;
   }
   var searchSeq = 0, searchDebounce = null;
+  var mainSearchControllers = [];
+  function trackMainSearch() {
+    if (inTemplate()) return null;
+    var ctrl = { aborted: false, controller: typeof AbortController !== "undefined" ? new AbortController() : null };
+    ctrl.signal = ctrl.controller ? ctrl.controller.signal : undefined;
+    mainSearchControllers.push(ctrl);
+    return ctrl;
+  }
+  function untrackMainSearch(ctrl) {
+    var i = mainSearchControllers.indexOf(ctrl);
+    if (i >= 0) mainSearchControllers.splice(i, 1);
+  }
+  function cancelled(ctrl) { return !!(ctrl && ctrl.aborted); }
+  function searchApi(params, ctrl) { return ctrl ? apiSearch(params, ctrl) : apiSearch(params); }
+
+  function selectAddTab(tab) {
+    if (inTemplate()) { sheet.tab = tab; renderAdd(); return; }
+    var query = String(sheet.q || "").trim();
+    if (tab === "ia" && query && sheet.ai) {
+      var ai = sheet.ai;
+      var current = String(ai.text || "");
+      var pending = ai.busy || ai.photoLoading || voiceFor(ai) || ai.result || (ai.items && ai.items.length) || ai.manual;
+      var copied = typeof ai.copiedSearch === "string" && current === ai.copiedSearch;
+      if (!pending && (current === "" || copied)) {
+        ai.text = query;
+        ai.copiedSearch = query;
+      }
+    }
+    clearTimeout(searchDebounce);
+    searchDebounce = null;
+    ++searchSeq;
+    mainSearchControllers.splice(0).forEach(function (ctrl) {
+      ctrl.aborted = true;
+      if (ctrl.controller) ctrl.controller.abort();
+    });
+    sheet.q = ""; sheet.lastQ = "";
+    sheet.results = null;
+    sheet.barcodeResult = null;
+    sheet.barcodeMode = false;
+    sheet.searchError = "";
+    sheet.searching = false;
+    sheet.tab = tab;
+    renderAdd();
+  }
+
   function runSearch() {
     if (!sheet || sheet.kind !== "add") return;
     var q = sheet.q.trim();
     sheet.barcodeResult = null;
     if (!q) { sheet.results = null; sheet.searching = false; renderAdd(); return; }
     var seq = ++searchSeq;
+    var ctrl = trackMainSearch();
     sheet.searching = true; sheet.searchError = "";
     renderAdd();
-    apiSearch("q=" + encodeURIComponent(q)).then(function (apiRes) {
+    var request = searchApi("q=" + encodeURIComponent(q), ctrl).then(function (apiRes) {
+      if (cancelled(ctrl)) return [];
       if (apiRes && apiRes.length) return apiRes;
-      return Promise.all([loadCiqual(), offSearch(q).catch(function () { return null; })]).then(function (r) {
+      var fallback = ctrl ? offSearch(q, ctrl) : offSearch(q);
+      return Promise.all([loadCiqual(), fallback.catch(function () { return null; })]).then(function (r) {
+        if (cancelled(ctrl)) return [];
         var off = r[1];
         if (off === null && !ciqualSearch(q).length) sheet.searchError = "Open Food Facts indisponible pour l’instant.";
         return ciqualSearch(q).concat(off || []);
       });
     }).then(function (list) {
+      if (cancelled(ctrl)) return;
       if (!sheet || seq !== searchSeq) return;
       sheet.results = list; sheet.searching = false;
       renderAdd();
     });
+    if (ctrl) request.then(function () { untrackMainSearch(ctrl); }, function () { untrackMainSearch(ctrl); });
   }
   function lookupBarcode(code) {
     code = String(code || "").replace(/\D/g, "");
     if (code.length < 6) { toast("Code-barres invalide."); return; }
     if (sheet && sheet.kind === "scan") sheet = sheet.returnTo || sheet;
     if (!sheet || sheet.kind !== "add") return;
+    var ctrl = trackMainSearch();
     sheet.searching = true; sheet.searchError = ""; sheet.results = []; sheet.barcodeResult = null; sheet.q = ""; sheet.barcodeMode = true;
     renderAdd();
-    apiSearch("barcode=" + encodeURIComponent(code)).then(function (apiRes) {
+    var request = searchApi("barcode=" + encodeURIComponent(code), ctrl).then(function (apiRes) {
+      if (cancelled(ctrl)) return null;
       if (apiRes && apiRes.length) return apiRes[0];
-      return fetch("https://world.openfoodfacts.org/api/v2/product/" + encodeURIComponent(code) + ".json?fields=code,product_name,product_name_fr,brands,nutriments,nutrition_data_per,serving_size,serving_quantity,serving_quantity_unit", { cache: "no-store" })
+      var opts = { cache: "no-store" };
+      if (ctrl && ctrl.signal) opts.signal = ctrl.signal;
+      return fetch("https://world.openfoodfacts.org/api/v2/product/" + encodeURIComponent(code) + ".json?fields=code,product_name,product_name_fr,brands,nutriments,nutrition_data_per,serving_size,serving_quantity,serving_quantity_unit", opts)
         .then(function (r) { return r.json(); })
         .then(function (d) { return d && d.product ? offProduct(d.product) : null; });
     }).then(function (p) {
+      if (cancelled(ctrl)) return;
       if (!sheet) return;
       sheet.searching = false;
       if (p) { sheet.barcodeResult = p; rememberExternal(p); }
       else sheet.searchError = "Produit " + code + " introuvable.";
       renderAdd();
-    }).catch(function () { if (!sheet) return; sheet.searching = false; sheet.searchError = "Recherche du code-barres impossible."; renderAdd(); });
+    }).catch(function () { if (cancelled(ctrl)) return; if (!sheet) return; sheet.searching = false; sheet.searchError = "Recherche du code-barres impossible."; renderAdd(); });
+    if (ctrl) request.then(function () { untrackMainSearch(ctrl); }, function () { untrackMainSearch(ctrl); });
   }
   function rememberExternal(f) {
     if (!sheet) return;
@@ -3482,7 +3544,7 @@
         if (switchedBody) switchedBody.scrollTop = 0;
         return;
       }
-      if ((el = t.closest("[data-ne-tab]"))) { sheet.tab = el.getAttribute("data-ne-tab"); renderAdd(); return; }
+      if ((el = t.closest("[data-ne-tab]"))) { selectAddTab(el.getAttribute("data-ne-tab")); return; }
       if (t.closest("[data-ne-barcode]")) { openBarcode(); return; }
       if ((el = t.closest("[data-ne-favfood]"))) {
         ev.stopPropagation();
