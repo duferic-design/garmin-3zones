@@ -15,7 +15,7 @@
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
   <link rel="manifest" href="manifest.webmanifest">
   <title>VFC Botty</title>
-  <!-- PWA v1.4.37 -->
+  <!-- PWA v1.4.38 -->
   <style>
     :root {
       color-scheme: dark;
@@ -2027,6 +2027,63 @@ html[data-theme="dark"] #sessionSheet.r3-sheet { --r3-blue: #60A5FA; --r3-purple
 #sessionSheet.r3-sheet .r3-zone b { font-size: 21px; line-height: 26px; }
 #sessionSheet.r3-sheet .r3-range { font-size: 12px; line-height: 16px; color: var(--text-2); white-space: nowrap; }
 #sessionSheet.r3-sheet .r3-zone-empty { opacity: .65; }
+
+    /* ===== 1.4.38 — sous-cartes à anneaux, Jour et Nutrition ===== */
+    .recovery-card, .nut-bilan { --donut-track: #3E4C63; }
+    html[data-theme="light"] .recovery-card, html[data-theme="light"] .nut-bilan { --donut-track: #C5D0DE; }
+    @media (prefers-color-scheme: light) {
+      html[data-theme="auto"] .recovery-card, html[data-theme="auto"] .nut-bilan { --donut-track: #C5D0DE; }
+    }
+    .recovery-card .rec-grid {
+      box-sizing: border-box; display: flex; justify-content: center; align-items: center;
+      width: 100%; margin: 0; padding: 14px 14px 14px; border-radius: 16px;
+      background: color-mix(in srgb, var(--fill) 72%, transparent); cursor: pointer;
+    }
+    .recovery-card .rec-group { display: flex; align-items: center; justify-content: center; gap: 14px; width: fit-content; max-width: 100%; margin: 0 auto; }
+    .recovery-card .rec-ring { display: flex; flex: none; align-items: center; justify-content: center; }
+    .recovery-card .rec-ring > .rings { display: block; width: 104px; height: 104px; overflow: visible; }
+    .recovery-card .rec-text { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; min-width: 0; text-align: center; }
+    .recovery-card .rec-status { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 6px; max-width: 100%; }
+    .recovery-card .rec-pill { display: inline-flex; align-items: center; gap: 5px; min-height: 24px; padding: 2px 8px; font-size: 12px; white-space: nowrap; }
+    .recovery-card .rec-status-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex: none; }
+    .recovery-card .rec-shift { color: var(--text-2); font-size: 12px; line-height: 16px; font-weight: 650; text-align: center; white-space: nowrap; }
+    .recovery-card .rec-delta { color: var(--text); font-size: 15px; line-height: 19px; font-weight: 650; text-align: center; }
+    .recovery-card .rec-formula { margin: 0; color: var(--text-2); font-size: 14px; line-height: 18px; text-align: center; text-wrap: balance; overflow-wrap: anywhere; }
+    .recovery-card .rec-text > .linkish { align-self: center; justify-content: center; min-height: 30px; margin: -3px 0 -4px; padding: 0 8px; font-size: 13px; line-height: 1.2; }
+    .recovery-card .tiles.rec-tiles { margin-top: 8px; }
+    .nut-bilan .nut-donut-card {
+      box-sizing: border-box; width: 100%; margin-top: 8px; padding: 13px 14px; border-radius: 14px;
+      background: color-mix(in srgb, var(--fill) 70%, transparent); border: 1px solid var(--border);
+    }
+    .nut-bilan .nut-donut-card .nut-mid {
+      display: flex; align-items: center; justify-content: center; gap: 15px;
+      width: fit-content; max-width: 100%; margin: 0 auto;
+    }
+    .nut-bilan .nut-donut-card .nut-mid > .rings { display: block; flex: none; width: 104px; height: 104px; margin: 0; overflow: visible; }
+    .nut-bilan .nut-donut-card .nut-macros { display: grid; grid-template-columns: max-content max-content max-content; column-gap: 8px; row-gap: 8px; align-items: center; margin: 0; min-width: 0; }
+    .nut-bilan .nut-donut-card .nut-macro > span { display: inline-flex; align-items: center; gap: 5px; font-size: 15px; line-height: 20px; }
+    .nut-bilan .nut-donut-card .nut-macro > span > .dot { width: 8px; height: 8px; flex: none; margin: 0; }
+    .nut-bilan .nut-donut-card .nut-macro > b { font-size: 15px; line-height: 20px; text-align: right; }
+    .nut-bilan .nut-donut-card .nut-macro > em { font-size: 12.5px; line-height: 20px; text-align: right; min-width: 0; color: var(--text-2); }
+    .nut-bilan .nut-donut-card .nut-burn { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: center; gap: 2px 5px; margin-top: 11px; text-align: center; font-size: 12px; line-height: 17px; color: var(--text-2); }
+    .nut-bilan .nut-donut-card .nut-burn > span { white-space: nowrap; }
+    @media (max-width: 400px) {
+      .recovery-card .rec-group { gap: 12px; }
+      .recovery-card .rec-ring > .rings { width: 96px; height: 96px; }
+      .recovery-card .rec-pill { padding: 2px 7px; gap: 4px; }
+      .nut-bilan .nut-donut-card .nut-mid { gap: 11px; }
+      .nut-bilan .nut-donut-card .nut-mid > .rings { width: 92px; height: 92px; }
+      .nut-bilan .nut-donut-card .nut-macros { column-gap: 6px; }
+      .nut-bilan .nut-donut-card .nut-macro > span { font-size: 13.5px; gap: 4px; }
+      .nut-bilan .nut-donut-card .nut-macro > b { font-size: 13.5px; }
+      .nut-bilan .nut-donut-card .nut-macro > em { font-size: 12px; }
+    }
+    @media (max-width: 350px) {
+      .recovery-card .rec-ring > .rings { width: 84px; height: 84px; }
+      .recovery-card .rec-group { gap: 10px; }
+      .nut-bilan .nut-donut-card .nut-mid { flex-wrap: wrap; gap: 10px; }
+      .nut-bilan .nut-donut-card .nut-mid > .rings { width: 84px; height: 84px; }
+    }
 </style>
 </head>
 <body>
@@ -2169,14 +2226,22 @@ html[data-theme="dark"] #sessionSheet.r3-sheet { --r3-blue: #60A5FA; --r3-purple
         '<text x="54" y="54" text-anchor="middle" fill="currentColor" font-size="26" font-weight="750">' + (score == null ? "—" : Math.round(score)) + '</text>' +
         '<text x="54" y="72" text-anchor="middle" fill="var(--text-3)" font-size="11" font-weight="700">%</text></svg>';
     }
-    function calorieRings(eaten, burned) {
+    function calorieRings(eaten, burned, compact) {
       var max = Math.max(num(eaten) || 0, num(burned) || 0, 1);
       function arc(radius, value, color, track) {
         var c = 2 * Math.PI * radius, pct = Math.max(0, Math.min(1, (num(value) || 0) / max));
-        return '<circle cx="54" cy="54" r="' + radius + '" fill="none" stroke="' + track + '" stroke-width="9"/>' +
-          '<circle cx="54" cy="54" r="' + radius + '" fill="none" stroke="' + color + '" stroke-width="9" stroke-linecap="round" stroke-dasharray="' + (c * pct).toFixed(1) + ' ' + c.toFixed(1) + '" transform="rotate(-90 54 54)"/>';
+        return '<circle cx="54" cy="54" r="' + radius + '" fill="none" stroke="' + track + '" stroke-width="' + (compact ? 8.5 : 9) + '"/>' +
+          (compact && pct === 0 ? '' : '<circle cx="54" cy="54" r="' + radius + '" fill="none" stroke="' + color + '" stroke-width="' + (compact ? 8.5 : 9) + '" stroke-linecap="round" stroke-dasharray="' + (c * pct).toFixed(1) + ' ' + c.toFixed(1) + '" transform="rotate(-90 54 54)"/>');
       }
       var balance = (num(eaten) || 0) - (num(burned) || 0);
+      if (compact) {
+        var label = has(eaten) && has(burned) ? (balance < 0 ? "−" : balance > 0 ? "+" : "") + fr(Math.abs(balance), 0) : "—";
+        var font = Math.min(18, 52 / Math.max(1, Array.from(label).reduce(function (sum, ch) { return sum + (/[\s\u00a0\u202f]/.test(ch) ? .3 : .64); }, 0)));
+        return '<svg class="rings calorie-rings" viewBox="0 0 108 108" aria-label="Anneaux calories">' +
+          arc(49, burned, "#F59E0B", "var(--donut-track)") + arc(37, eaten, "#22C55E", "var(--donut-track)") +
+          '<text x="54" y="52" text-anchor="middle" fill="currentColor" font-size="' + font.toFixed(2) + '" font-weight="750">' + label + '</text>' +
+          '<text x="54" y="67" text-anchor="middle" fill="var(--text-3)" font-size="10.5" font-weight="600">kcal</text></svg>';
+      }
       return '<svg class="rings calorie-rings" viewBox="3 3 102 102" aria-label="Anneaux calories">' +
         arc(46, burned, "#F59E0B", "var(--burn-track)") + arc(32, eaten, "#22C55E", "var(--eat-track)") +
         '<text x="54" y="52" text-anchor="middle" fill="currentColor" font-size="13" font-weight="750">' + (balance < 0 ? "−" : balance > 0 ? "+" : "") + fr(Math.abs(balance), 0) + '</text>' +
@@ -2324,14 +2389,17 @@ html[data-theme="dark"] #sessionSheet.r3-sheet { --r3-blue: #60A5FA; --r3-purple
       var fv = String(day.formulaVersion || day.formula || "").toLowerCase();
       var stress = !fv ? "Récupération" : (fv.indexOf("v3") === 0 ? "Formule v3 · stress diurne" : fv.indexOf("v2") === 0 ? "Formule v2 · stress diurne" : "Formule " + fv + " · stress diurne");
       var shift = z.sh === 0 ? "Décalage 0 bpm" : "Décalage " + (z.sh > 0 ? "+" : "−") + Math.abs(z.sh) + " bpm";
-      /* r4 : la pastille d’état est hors du bloc de texte ; l’anneau est centré sur le bloc de texte seul */
-      return '<section class="card recovery-card"><div class="rec-grid">' +
-        '<span class="pill ' + v.c + ' rec-pill">' + esc(v.t) + '</span>' +
-        '<div class="rec-ring">' + ring(r) + '</div>' +
+      /* Récupération : anneau et texte centrés dans une sous-carte */
+      var recRing = ring(r).replace('stroke="var(--fill)"', 'stroke="var(--donut-track)"');
+      if (r == null || Number(r) <= 0) recRing = recRing.replace(/<circle cx="54" cy="54" r="46" fill="none" stroke="(?!var)[^>]*\/>/, '');
+      return '<section class="card recovery-card"><div class="rec-grid" data-sheet="recovery"><div class="rec-group">' +
+        '<div class="rec-ring">' + recRing + '</div>' +
         '<div class="rec-text">' +
-        '<div class="muted">' + esc(shift) + '</div>' +
-        '<div class="faint">' + esc(stress).replace(/stress diurne/, "stress&nbsp;diurne") + '<br>' + esc(delta) + '</div>' +
-        '<button class="linkish" data-sheet="recovery">Détail récupération</button></div></div>' +
+        '<div class="rec-status"><span class="pill ' + v.c + ' rec-pill"><i class="rec-status-dot"></i>' + esc(v.t) + '</span>' +
+        '<span class="rec-shift">' + esc(shift) + '</span></div>' +
+        '<div class="rec-delta">' + esc(delta) + '</div>' +
+        '<div class="faint rec-formula">' + esc(stress).replace(/stress diurne/, "stress&nbsp;diurne") + '</div>' +
+        '<button class="linkish" data-sheet="recovery">Détail récupération</button></div></div></div>' +
         '<div class="tiles rec-tiles">' +
           metricTile("VFC", has(day.hrv) ? fr(day.hrv, 0) + " ms" : "—", has(day.m) ? "réf. " + fr(day.m, 1) + " ms" : "", "heart", "#F43F5E") +
           metricTile("Sommeil", has(day.ss) ? dur(day.ss) : "—", has(day.sc) ? "Score " + Math.round(day.sc) : "", "moon", "#6366F1") +
@@ -2494,13 +2562,14 @@ html[data-theme="dark"] #sessionSheet.r3-sheet { --r3-blue: #60A5FA; --r3-purple
           nutKpi("#F59E0B", "Brûlé", has(n.burned) ? fr(n.burned, 0) : "—") +
           nutKpi("#22C55E", "Solde", balTxt, balNeg ? "neg" : "") +
         '</div>' +
-        '<div class="nut-mid">' + calorieRings(n.calories, n.burned) +
+        '<div class="nut-donut-card"><div class="nut-mid">' + calorieRings(n.calories, n.burned, true) +
         '<div class="nut-macros">' +
           macroLine("#F43F5E", "Protéines", has(n.protein) ? fr(n.protein, 0) + " g" : "—", pct.p ? pct.p + " %" : "") +
           macroLine("#2563EB", "Glucides", has(n.carbs) ? fr(n.carbs, 0) + " g" : "—", pct.c ? pct.c + " %" : "") +
           macroLine("#D97706", "Lipides", has(n.fat) ? fr(n.fat, 0) + " g" : "—", pct.f ? pct.f + " %" : "") +
         '</div></div>' +
         (has(n.burnedResting) || has(n.burnedActive) ? '<div class="nut-burn"><span>Calories brûlées</span><span>Repos ' + esc(fr(n.burnedResting, 0)) + " · Activités " + esc(fr(n.burnedActive, 0)) + "</span></div>" : "") +
+        '</div>' +
         "</section>" + meals + table + "</div>";
     }
     function avgOf(values) {
@@ -3326,7 +3395,7 @@ html[data-theme="dark"] #sessionSheet.r3-sheet { --r3-blue: #60A5FA; --r3-purple
         (day.guardApplied ? '<p class="muted">Garde-fou appliqué : le score est plafonné à ' + (String(day.formulaVersion || day.formula || "").toLowerCase().indexOf("v3") === 0 ? ('VFC + ' + (has(day.guardMargin != null ? day.guardMargin : day.guard_margin) ? fr(day.guardMargin != null ? day.guardMargin : day.guard_margin, 0) : '10 à 25')) : 'VFC + 15') + '.</p>' : '<p class="faint">Aucun garde-fou appliqué.</p>') +
         "</div>";
     }
-    /* Maquette r4 : détail vélo et rameur en trois blocs */
+    /* Détail vélo et rameur en trois blocs */
     function r3IsSport(s) { return !!(s && (skpiIsBike(s) || skpiIsRow(s))); }
     function r3N(v) { if (!has(v)) return null; var n = Number(v); return Number.isFinite(n) ? n : null; }
     function r3Pos(v) { var n = r3N(v); return n != null && n > 0 ? n : null; }
@@ -5599,6 +5668,6 @@ html[data-theme="dark"] #sessionSheet.r3-sheet { --r3-blue: #60A5FA; --r3-purple
   })();
   </script>
   <script src="timers.js?v=1.4.18"></script>
-  <script src="nutrition-entry.js?v=1.4.37"></script>
+  <script src="nutrition-entry.js?v=1.4.38"></script>
 </body>
 </html>
