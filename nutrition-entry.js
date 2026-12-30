@@ -1148,9 +1148,24 @@
   }
   function draftUnitLabel(d) {
     if (!d.unit) return "";
-    if (d.unit === "portion") return d.amount > 1 ? "portions" : "portion";
     if (d.unit === "g" || d.unit === "ml") return d.unit;
-    return plural(d.unit, d.amount);
+    // Affichage uniquement : retrouver le singulier d’une unité enregistrée au pluriel.
+    var unit = d.unit;
+    var candidates = ["portion", "biscuit", "carré", "galette", "tranche", "pot", "barre", "sachet"];
+    var f = (d.food && foodById(d.food)) || d.foodObj;
+    if (f) {
+      if (f.unit && f.unit !== "unit" && f.unit !== "g" && f.unit !== "ml") candidates.push(String(f.unit));
+      var sv = servingOf(f);
+      if (sv) candidates.push(pieceWord(sv.label, 1));
+    }
+    for (var i = 0; i < candidates.length; i++) {
+      var base = candidates[i].toLowerCase();
+      if (String(unit).toLowerCase() === base || String(unit).toLowerCase() === plural(base, 2)) {
+        unit = String(unit).toLowerCase() === base ? unit : base;
+        break;
+      }
+    }
+    return plural(unit, d.amount);
   }
   function draftToLogged(d) {
     var m = draftMacros(d);
@@ -1234,6 +1249,9 @@
     var d = sheet.tpl.items[i]; if (!d) return;
     var m = draftMacros(d);
     var set = function (a, txt) { var el = document.querySelector('#neSheetBack [data-ne-t' + a + '="' + i + '"]'); if (el) el.textContent = txt; };
+    var unitEl = document.querySelector('#neSheetBack [data-ne-tqty="' + i + '"]');
+    unitEl = unitEl && unitEl.parentElement ? unitEl.parentElement.querySelector("span") : null;
+    if (unitEl) unitEl.textContent = draftUnitLabel(d);
     set("k", frNum(m.calories, 0) + " kcal"); set("p", "P " + frNum(m.protein, 1)); set("g", "G " + frNum(m.carbs, 1)); set("l", "L " + frNum(m.fat, 1));
     var tot = document.getElementById("neTplTotal"); if (tot) tot.innerHTML = tplTotalsHtml();
   }
