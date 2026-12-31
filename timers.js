@@ -881,7 +881,7 @@
       swStart("pointer", ev.clientX, ev.clientY, ev.target);
     });
     r.addEventListener("pointermove", function (ev) { if (ev.pointerType === "touch") return; swMove("pointer", ev.clientX, ev.clientY, ev); });
-    r.addEventListener("pointerup", function (ev) { if (ev.pointerType === "touch") return; swEnd("pointer", false); });
+    window.addEventListener("pointerup", function (ev) { if (ev.pointerType === "touch") return; swEnd("pointer", false); });
     r.addEventListener("pointercancel", function (ev) { if (ev.pointerType === "touch") return; swEnd("pointer", true); });
     // Clic : après un swipe on l’ignore ; si une ligne est ouverte, un tap la referme (sans ouvrir / lancer).
     r.addEventListener("click", function (ev) {
@@ -2011,6 +2011,543 @@
 
 
   window.VFCTimers = { sequence: function () { return cfg && cfg.sequence; }, open: openHub, buildPhases: buildPhases, totalOf: totalOf, parseMMSS: parseMMSS, nameProblem: nameProblem, syncFromServer: syncFromServer };
+
+  /* ===================== v1.4.40 — Écran « Sur la montre » (jusqu’à 5 timers, 0 ou 1 actif), fiche détail, appairage montre ===================== */
+  var watchSet = { revision: null, activeTimerId: null, timers: [], devices: [], loaded: false };
+  var watchDetailId = null;     // fiche détail ouverte (id du timer)
+  var watchPicker = false;      // sélecteur « Ajouter à la montre »
+  var watchConfirm = null;      // { id, name } confirmation de retrait
+  var watchMenuId = null;       // menu ⋯ ouvert (repli sans glissement)
+  var watchReturn = "hub";      // vue de retour depuis l’éditeur ouvert par « Modifier »
+  var pairToken = null;         // jeton d’appairage montré une seule fois (jamais stocké)
+  var pairConfirmId = null;     // révocation à confirmer
+  var pairMsg = "";
+  var watchBusy = false;
+  var MIGRATED_KEY = "vfc_botty_timers_migrated_v1440";
+
+  ICONS.dots = '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2.1"/><circle cx="12" cy="12" r="2.1"/><circle cx="19" cy="12" r="2.1"/></svg>';
+  ICONS.close = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+  ICONS.plus = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>';
+
+  function kindLabel(kind) {
+    return kind === "blocks" ? "Blocs" : kind === "amrap" ? "AMRAP" : kind === "intervals" ? "Intervalles" : kind === "fortime" ? "For Time" : "EMOM";
+  }
+  function presetKind(p) { return p ? apiKind(p.cfg) : "emom"; }
+  function presetByUid(id) { return loadPresets().filter(function (p) { return p.uid === id || p.id === id; })[0] || null; }
+  function watchItem(id) { return watchSet.timers.filter(function (t) { return t.id === id; })[0] || null; }
+  function onWatch(id) { return !!watchItem(id); }
+  function hhmm(iso) {
+    try { var d = new Date(iso); if (isNaN(d.getTime())) return ""; return pad(d.getHours()) + ":" + pad(d.getMinutes()); } catch (e) { return ""; }
+  }
+  function itemStatusHtml(it) {
+    if (it.status === "on_watch" || (it.status !== "pending" && it.lastAckAt)) {
+      var h = hhmm(it.lastAckAt);
+      return '<span class="ws-st ok"><i></i>Sur la montre' + (h ? " · synchro " + h : "") + "</span>";
+    }
+    return '<span class="ws-st wait"><i></i>En attente de synchro</span>';
+  }
+  function itemKind(it) {
+    var p = presetByUid(it.id);
+    return p ? presetKind(p) : (it.kind || "emom");
+  }
+  function itemTotal(it) {
+    var p = presetByUid(it.id);
+    if (p) { var t = totalOf(normCfg(clone(p.cfg))); if (t) return t; }
+    return it.totalSeconds || 0;
+  }
+  function itemSub(it) {
+    var k = itemKind(it), tot = itemTotal(it);
+    if (k === "fortime" && !tot) return "For Time · sans limite";
+    return kindLabel(k) + " · " + fmt(tot);
+  }
+  function applyWatchSet(j) {
+    if (!j) return;
+    var w = j.watch && Array.isArray(j.watch.timers) ? j.watch : j;
+    if (!Array.isArray(w.timers)) return;
+    watchSet.revision = w.revision;
+    watchSet.activeTimerId = w.activeTimerId || null;
+    watchSet.timers = w.timers;
+    watchSet.devices = Array.isArray(w.devices) ? w.devices : watchSet.devices;
+    watchSet.loaded = true;
+  }
+  function refreshWatchSet() {
+    return apiCall("GET", "/api/timers/watch").then(function (r) {
+      if (r.ok && r.json) applyWatchSet(r.json);
+      if ((view === "hub" || view === "watch") && !(root && root.querySelector(".tm-swipe.dragging"))) renderView();
+      return r;
+    });
+  }
+  function apiProblem(r, fallback) {
+    if (!r || r.status === 0) return apiState === "noauth" ? "Ajoute ton jeton API dans les réglages pour synchroniser les timers." : "Pas de connexion au serveur VFC Botty. Réessaie dans un instant.";
+    if (r.status === 401 || r.status === 403) return "Jeton API refusé : vérifie-le dans les réglages.";
+    if (r.json && r.json.error) return r.json.error;
+    return fallback || "Action impossible pour le moment.";
+  }
+
+  /* ---------- Synchro bibliothèque : /api/timers fait foi, migration unique des timers locaux ---------- */
+  function migrated() { try { return localStorage.getItem(MIGRATED_KEY) === "1"; } catch (e) { return false; } }
+  function markMigrated() { try { localStorage.setItem(MIGRATED_KEY, "1"); } catch (e) {} }
+  syncFromServer = function () {
+    if (syncing) return Promise.resolve();
+    syncing = true;
+    return apiCall("GET", "/api/timers").then(function (r) {
+      if (!r.ok || !r.json) {
+        syncing = false;
+        if ((view === "hub" || view === "watch") && !(root && root.querySelector(".tm-swipe.dragging"))) renderView();
+        return;
+      }
+      var list = Array.isArray(r.json) ? r.json : (r.json.timers || []);
+      var local = loadPresets();
+      var byUid = {};
+      local.forEach(function (p) { byUid[p.uid] = p; });
+      var serverUids = {}, merged = [], uploads = [];
+      var first = !migrated();
+      list.forEach(function (t) {
+        var p = fromApiTimer(t);
+        if (!p) return;
+        serverUids[p.uid] = 1;
+        var lp = byUid[p.uid];
+        if (lp) p.id = lp.id; // garde l’identifiant local (ouverture de l’éditeur)
+        if (lp && lp.dirty) merged.push(lp); else merged.push(p);
+        if (lp && lp.dirty) uploads.push(lp);
+      });
+      local.forEach(function (p) {
+        if (serverUids[p.uid]) return;
+        if (p.synced && !p.dirty) return; // supprimé depuis un autre appareil
+        if (!first && !p.dirty && p.builtin) return;
+        if (p.builtin && !p.dirty) { merged.push(p); return; } // exemples non modifiés : restent locaux
+        if (!p.dirty && !first) { merged.push(p); return; }
+        merged.push(p);
+        uploads.push(p);
+      });
+      var order = {};
+      local.forEach(function (p, i) { order[p.uid] = i; });
+      merged.sort(function (a, b) { var ia = order[a.uid], ib = order[b.uid]; if (ia == null && ib == null) return 0; if (ia == null) return 1; if (ib == null) return -1; return ia - ib; });
+      savePresets(merged);
+      return Promise.all(uploads.map(function (p) { return pushPreset(p); })).then(function (rs) {
+        if (rs.every(function (x) { return x && (x.ok || x.status === 201); })) markMigrated();
+        syncing = false;
+        return refreshWatchSet();
+      });
+    }).catch(function () { syncing = false; });
+  };
+  var _pushPreset = pushPreset;
+  pushPreset = function (p) {
+    var before = p.uid;
+    return _pushPreset(p).then(function (r) {
+      var t = r && r.json && (r.json.timer || r.json);
+      if (t && t.id && t.id !== before) {
+        var all = loadPresets();
+        all.forEach(function (x) { if (x.uid === before || x.id === p.id) x.uid = t.id; });
+        savePresets(all);
+        p.uid = t.id;
+      }
+      return r;
+    });
+  };
+  var _deletePreset = deletePreset;
+  deletePreset = function (id) {
+    var p = findPreset(id);
+    _deletePreset(id);
+    if (p && p.synced) deleteOnServer(p);
+  };
+  deleteOnServer = function (p) {
+    if (!p || !p.synced) return;
+    apiCall("DELETE", "/api/timers/" + encodeURIComponent(p.uid)).then(function () { refreshWatchSet(); });
+  };
+
+  /* ---------- Actions montre ---------- */
+  function ensureSynced(p) {
+    if (p.synced && !p.dirty) return Promise.resolve({ ok: true });
+    return pushPreset(p);
+  }
+  function addToWatch(p, activate) {
+    if (!p) return Promise.resolve();
+    if (watchSet.timers.length >= 5 && !onWatch(p.uid)) { watchMsg = "5 timers max sur la montre · retire un timer pour en ajouter un."; renderView(); return Promise.resolve(); }
+    var bad = longNamesIn(p.cfg);
+    if (bad.length) { watchMsg = "Corrige le nom « " + bad[0] + " » avant l’ajout à la montre (18 caractères maximum)."; renderView(); return Promise.resolve(); }
+    watchBusy = true;
+    return ensureSynced(p).then(function (s) {
+      if (!(s && (s.ok || s.status === 201))) { watchMsg = apiProblem(s, "Impossible d’enregistrer ce timer sur le serveur."); return null; }
+      if (onWatch(p.uid)) return { ok: true };
+      return apiCall("POST", "/api/timers/watch/items", { timerId: p.uid }).then(function (r) {
+        if (r.ok || r.status === 409) { if (r.json && Array.isArray(r.json.timers)) applyWatchSet(r.json); return { ok: true }; }
+        watchMsg = r.status === 409 ? "5 timers max sur la montre." : apiProblem(r, "Ajout à la montre impossible.");
+        return null;
+      });
+    }).then(function (ok) {
+      if (ok && activate) return apiCall("PUT", "/api/timers/watch/active", { timerId: p.uid }).then(function (r) { if (r.ok) applyWatchSet(r.json); });
+      return null;
+    }).then(function () {
+      watchBusy = false;
+      return refreshWatchSet();
+    });
+  }
+  function setActive(id) {
+    var target = watchSet.activeTimerId === id ? null : id;
+    var prev = watchSet.activeTimerId;
+    watchSet.activeTimerId = target; // retour visuel immédiat
+    renderView();
+    return apiCall("PUT", "/api/timers/watch/active", { timerId: target }).then(function (r) {
+      if (r.ok && r.json) applyWatchSet(r.json);
+      else { watchSet.activeTimerId = prev; watchMsg = apiProblem(r, "Changement du timer actif impossible."); }
+      renderView();
+      return refreshWatchSet();
+    });
+  }
+  function removeFromWatch(id) {
+    return apiCall("DELETE", "/api/timers/watch/items/" + encodeURIComponent(id)).then(function (r) {
+      if (r.ok && r.json && Array.isArray(r.json.timers)) applyWatchSet(r.json);
+      else if (!r.ok && r.status !== 404) watchMsg = apiProblem(r, "Retrait impossible pour le moment.");
+      if (watchDetailId === id) watchDetailId = null;
+      watchConfirm = null; watchMenuId = null; openSwipeId = null;
+      return refreshWatchSet();
+    });
+  }
+
+  /* ---------- Hub ---------- */
+  var _hubHtml139 = hubHtml;
+  hubHtml = function () {
+    var html = _hubHtml139();
+    var n = watchSet.timers.length;
+    var act = watchSet.activeTimerId ? watchSet.timers.filter(function (t) { return t.id === watchSet.activeTimerId; })[0] : null;
+    var state = act ? "actif" : "aucun actif";
+    var card = '<button type="button" class="tm-card ws-hubcard" data-tm="watch-screen" aria-label="Sur la montre : ' + n + " timer" + (n > 1 || n === 0 ? "s" : "") + " · " + state + '">' +
+      '<span class="tm-wico">' + (act ? ICONS.watchSqOn : ICONS.watchSq) + '</span>' +
+      '<span class="ws-hubtxt"><b>Sur la montre · ' + n + " timer" + (n > 1 || n === 0 ? "s" : "") + " · " + state + '</b><span>' + n + "/5 timers enregistrés</span></span>" +
+      '<span class="tm-wchev">' + ICONS.chevR + "</span></button>";
+    // remplace l’ancienne carte « Timer envoyé à la montre » si présente, sinon insère avant les modes
+    if (/<button type="button" class="tm-card tm-wcard"[\s\S]*?<\/button>/.test(html)) html = html.replace(/<button type="button" class="tm-card tm-wcard"[\s\S]*?<\/button>/, card);
+    else html = html.replace('<div class="tm-modes">', card + '<div class="tm-modes">');
+    // icône montre des préréglages : ajoute à la montre
+    loadPresets().forEach(function (p) {
+      var on = onWatch(p.uid);
+      var re = new RegExp('<button type="button" class="tm-wsend( on)?" data-tm="preset-send" data-id="' + p.id.replace(/[.*+?^${}()|[\]\\]/g, "\\$") + '"[^>]*>[\\s\\S]*?</button>');
+      html = html.replace(re, '<button type="button" class="tm-wsend' + (on ? " on" : "") + '" data-tm="preset-send" data-id="' + esc(p.id) + '" aria-pressed="' + (on ? "true" : "false") + '" aria-label="' + (on ? esc(p.name) + " est sur la montre" : "Ajouter " + esc(p.name) + " à la montre") + '">' + (on ? ICONS.watchSqOn : ICONS.watchSq) + "</button>");
+    });
+    html = html.replace("L’icône montre choisit le timer à envoyer.", "L’icône montre ajoute le timer à la montre.");
+    if (watchMsg && html.indexOf("tm-wmsg") < 0) html = html.replace(/<\/div>\s*$/, '<div class="tm-wmsg" role="status">' + esc(watchMsg) + "</div></div>");
+    return html;
+  };
+
+  /* ---------- Écran « Sur la montre » ---------- */
+  function bannerHtml() {
+    var act = watchSet.activeTimerId ? watchSet.timers.filter(function (t) { return t.id === watchSet.activeTimerId; })[0] : null;
+    if (act) return '<div class="ws-banner on"><span class="ws-bico">' + ICONS.watchSqOn + '</span><span><b>Actif à la prochaine séance</b><span>' + esc(act.name) + " · démarre avec ton activité</span></span></div>";
+    return '<div class="ws-banner"><span class="ws-bico">' + ICONS.watchSq + '</span><span><b>Aucun timer actif · course libre</b><span>Active un timer pour ta prochaine séance.</span></span></div>';
+  }
+  function watchRowHtml(it) {
+    var active = watchSet.activeTimerId === it.id;
+    var menu = watchMenuId === it.id;
+    return '<div class="ws-item">' +
+      '<div class="tm-swipe ws-swipe' + (menu ? " menu" : "") + '" data-swipe-id="w:' + esc(it.id) + '">' +
+      '<button type="button" class="tm-swipe-del ws-del" data-tm="w-remove-ask" data-id="' + esc(it.id) + '" tabindex="-1" aria-label="Retirer ' + esc(it.name) + ' de la montre">' + ICONS.trash + "<span>Retirer</span></button>" +
+      '<div class="tm-prow ws-row' + (active ? " active" : "") + '">' +
+      '<button type="button" class="ws-open" data-tm="w-detail" data-id="' + esc(it.id) + '" aria-label="Détail de ' + esc(it.name) + '">' +
+      '<span class="ws-name">' + esc(it.name) + '</span><span class="ws-sub">' + esc(itemSub(it)) + "</span>" + itemStatusHtml(it) + "</button>" +
+      '<span class="ws-chev" aria-hidden="true">' + ICONS.chevR + "</span>" +
+      '<button type="button" class="ws-more" data-tm="w-menu" data-id="' + esc(it.id) + '" aria-haspopup="menu" aria-expanded="' + (menu ? "true" : "false") + '" aria-label="Options de ' + esc(it.name) + '">' + ICONS.dots + "</button>" +
+      '<span class="ws-tgwrap"><span class="ws-tglbl' + (active ? " on" : "") + '">Actif</span><button type="button" class="tm-tg' + (active ? " on" : "") + '" role="switch" aria-checked="' + (active ? "true" : "false") + '" data-tm="w-active" data-id="' + esc(it.id) + '" aria-label="Actif : ' + esc(it.name) + '"></button></span>' +
+      "</div></div>" +
+      (menu ? '<div class="ws-menu" role="menu"><button type="button" role="menuitem" data-tm="w-detail" data-id="' + esc(it.id) + '">Voir le détail</button><button type="button" role="menuitem" class="danger" data-tm="w-remove-ask" data-id="' + esc(it.id) + '">' + ICONS.trash + "Retirer de la montre</button></div>" : "") +
+      "</div>";
+  }
+  function pairingHtml() {
+    var devs = watchSet.devices || [];
+    var h = '<div class="tm-sec ws-pairsec"><span class="tm-eye">Appairage de la montre</span></div><div class="tm-card ws-pair">';
+    h += '<p class="ws-pairtxt">Crée un code d’appairage, puis colle-le dans les réglages Connect IQ du champ <b>VFC Botty Timer</b>.</p>';
+    if (devs.length) {
+      h += '<div class="ws-devs">' + devs.map(function (d, i) {
+        var when = d.lastAckAt ? "Dernière synchro " + fmtWhen(d.lastAckAt) : "Pas encore synchronisée";
+        return '<div class="ws-dev"><span class="ws-devico">' + ICONS.watchSq + '</span><span class="ws-devtxt"><b>' + esc(d.label || ("Montre " + (i + 1))) + "</b><span>" + esc(when) + "</span></span>" +
+          '<button type="button" class="ws-revoke" data-tm="pair-revoke-ask" data-id="' + esc(d.id) + '">Révoquer</button></div>';
+      }).join("") + "</div>";
+    } else h += '<div class="ws-nodev">Aucune montre appairée.</div>';
+    if (pairToken) {
+      h += '<div class="ws-token" role="status"><span class="ws-tlbl">Code d’appairage · affiché une seule fois</span><code id="ws-token">' + esc(pairToken) + '</code>' +
+        '<div class="ws-tbtns"><button type="button" class="ws-copy" data-tm="pair-copy">Copier</button><button type="button" class="ws-hide" data-tm="pair-hide">Masquer</button></div>' +
+        '<p>Colle ce code dans le champ « Jeton » ou « Code d’appairage » des réglages Connect IQ de <b>VFC Botty Timer</b>. Il ne sera plus affiché ensuite : en cas de perte, crée un nouveau code.</p></div>';
+    }
+    h += '<button type="button" class="ws-pairbtn" data-tm="pair-create">' + (devs.length ? "Créer un nouveau code d’appairage" : "Créer un code d’appairage") + "</button>";
+    if (pairMsg) h += '<div class="tm-wmsg" role="status">' + esc(pairMsg) + "</div>";
+    return h + "</div>";
+  }
+  function watchScreenHtml() {
+    var n = watchSet.timers.length;
+    var full = n >= 5;
+    var body;
+    if (!n) {
+      body = '<div class="tm-card ws-empty"><span class="ws-emptyico">' + ICONS.watchSq + '</span><b>Aucun timer sur la montre</b><p>Ajoute jusqu’à 5 timers, puis active celui de ta prochaine séance.</p>' +
+        '<button type="button" class="ws-emptybtn" data-tm="w-add">Ajouter depuis mes timers</button></div>';
+    } else {
+      body = bannerHtml() + '<div class="ws-list">' + watchSet.timers.map(watchRowHtml).join("") + "</div>" +
+        '<p class="ws-help">Touche un timer pour voir le détail.<br>Un seul timer peut être actif. Glisse une ligne vers la gauche pour le retirer.</p>';
+    }
+    var bottom = n ? '<div class="ws-bottom">' + (full ? '<div class="ws-limit"><b>5 timers max</b><span> · Retire un timer pour en ajouter un</span></div>' : "") +
+      '<button type="button" class="ws-add" data-tm="w-add"' + (full ? ' disabled aria-disabled="true"' : "") + '>' + ICONS.plus + "<span>Ajouter à la montre</span></button></div>" : "";
+    var note = "";
+    if (apiState === "noauth") note = '<div class="tm-wmsg" role="status">Ajoute ton jeton API dans les réglages pour voir les timers de la montre.</div>';
+    else if (apiState === "offline") note = '<div class="tm-wmsg" role="status">Hors connexion · état de la montre indisponible.</div>';
+    return '<div class="tm-wrap ws-wrap">' +
+      '<div class="tm-nav ws-nav"><button type="button" class="tm-back" data-tm="hub">' + ICONS.back + 'Timers</button><h2 class="ws-title">Sur la montre</h2><span class="ws-count' + (full ? " full" : "") + '">' + n + "/5</span></div>" +
+      note + body + bottom + pairingHtml() +
+      (watchMsg ? '<div class="tm-wmsg" role="status">' + esc(watchMsg) + "</div>" : "") +
+      "</div>" + (watchPicker ? pickerHtml() : "") + (watchDetailId ? detailHtml(watchDetailId) : "") + confirmHtml() + pairConfirmHtml();
+  }
+  function pickerHtml() {
+    var lib = loadPresets();
+    var full = watchSet.timers.length >= 5;
+    var rows = lib.map(function (p) {
+      var already = onWatch(p.uid);
+      var meta = MODE_META[p.cfg.kind] || MODE_META.emom;
+      var dis = already || full;
+      return '<button type="button" class="ws-pick' + (already ? " already" : "") + '" data-tm="w-pick" data-id="' + esc(p.id) + '"' + (dis ? " disabled" : "") + '>' +
+        '<span class="tm-badge ' + meta.color + '">' + ICONS[meta.icon] + '</span><span class="ws-picktxt"><b>' + esc(p.name) + "</b><span>" + esc(kindLabel(presetKind(p))) + (totalOf(p.cfg) ? " · " + fmt(totalOf(p.cfg)) : "") + "</span></span>" +
+        (already ? '<span class="ws-pickstate">Sur la montre</span>' : '<span class="ws-pickadd">' + ICONS.plus + "</span>") + "</button>";
+    }).join("");
+    return '<div class="tm-sheetback ws-back" data-tm="w-pick-close"><div class="tm-sheet ws-sheet" role="dialog" aria-label="Ajouter à la montre">' +
+      '<div class="ws-grab"></div><div class="ws-sheethead"><span></span><b>Ajouter à la montre</b><button type="button" class="ws-x" data-tm="w-pick-close" aria-label="Fermer">' + ICONS.close + "</button></div>" +
+      '<p class="ws-pickhelp">' + (full ? "<b>5 timers max</b> · retire un timer pour en ajouter un." : "Choisis un timer de ta bibliothèque. Il est ajouté désactivé.") + "</p>" +
+      '<div class="ws-picklist">' + (rows || '<div class="tm-empty">Aucun timer dans ta bibliothèque.</div>') + "</div></div></div>";
+  }
+  function confirmHtml() {
+    if (!watchConfirm) return "";
+    return '<div class="ws-modalback" data-tm="w-remove-cancel"><div class="ws-modal" role="alertdialog" aria-labelledby="ws-cf-t">' +
+      '<b id="ws-cf-t">Retirer de la montre ?</b><p>« ' + esc(watchConfirm.name) + ' » sera retiré de la montre à la prochaine synchronisation. Il restera dans les Timers.</p>' +
+      '<div class="ws-modalbtns"><button type="button" data-tm="w-remove-cancel">Annuler</button><button type="button" class="danger" data-tm="w-remove-ok">Retirer</button></div></div></div>';
+  }
+  function pairConfirmHtml() {
+    if (!pairConfirmId) return "";
+    return '<div class="ws-modalback" data-tm="pair-revoke-cancel"><div class="ws-modal" role="alertdialog">' +
+      '<b>Révoquer cette montre ?</b><p>Elle ne pourra plus récupérer tes timers tant qu’un nouveau code n’aura pas été collé dans ses réglages.</p>' +
+      '<div class="ws-modalbtns"><button type="button" data-tm="pair-revoke-cancel">Annuler</button><button type="button" class="danger" data-tm="pair-revoke-ok">Révoquer</button></div></div></div>';
+  }
+
+  /* ---------- Fiche détail (lecture seule) ---------- */
+  function roleInfo(role) {
+    if (role === "warmup") return { label: "Échauffement", cls: "warm" };
+    if (role === "cooldown") return { label: "Retour au calme", cls: "cool" };
+    if (role === "recovery") return { label: "Récupération", cls: "rec" };
+    return { label: "Travail", cls: "work" };
+  }
+  function transTxt(rest) { return rest > 0 ? "Transition " + rest + " s" : "Sans transition"; }
+  function tlBlock(num, name, role, rest, dur, sub) {
+    var ri = roleInfo(role);
+    return '<div class="wd-step"><span class="wd-num">' + num + '</span><span class="wd-txt"><b>' + esc(name) + '</b><span><i class="wd-dot ' + ri.cls + '"></i>' + ri.label + " · " + esc(sub != null ? sub : transTxt(rest)) + '</span></span><span class="wd-dur">' + fmt(dur) + "</span></div>";
+  }
+  function timelineHtml(c) {
+    var num = 0, html = "", count = 0;
+    if (isSeq(c)) {
+      ensureSequence(c);
+      count = blockCount(c);
+      c.sequence.forEach(function (it, si) {
+        if (it.type === "series") {
+          var one = seriesOne(it);
+          var work = it.blocks.reduce(function (a, b) { return a + (b.workSec || 0); }, 0);
+          var rest = it.blocks.reduce(function (a, b) { return a + (b.restSec || 0); }, 0);
+          html += '<div class="wd-series"><div class="wd-shead"><span><b>' + esc(it.name && it.name !== "Série" ? it.name : "Série") + " · " + it.repeats + " répétition" + (it.repeats > 1 ? "s" : "") + '</b><span>Sous-total : ' + fmt(one) + " × " + it.repeats + " = <em>" + fmt(one * it.repeats) + '</em></span></span><span class="wd-x">×' + it.repeats + "</span></div>";
+          it.blocks.forEach(function (b) { num++; html += tlBlock(num, b.name, b.role || "work", b.restSec, b.workSec); });
+          if (rest > 0) html += '<div class="wd-sfoot">Travail ' + fmt(work) + " × " + it.repeats + " = " + fmt(work * it.repeats) + " + transitions " + fmt(rest * it.repeats) + "</div>";
+          html += "</div>";
+        } else {
+          num++;
+          html += tlBlock(num, it.name, inferredRole(c, si), it.restSec, it.workSec);
+        }
+      });
+      return { html: html, count: count + " bloc" + (count > 1 ? "s" : ""), note: "" };
+    }
+    if (c.kind === "emom") {
+      var blocks = c.blocks || [];
+      var cyc = Math.max(1, c.cycles || 1);
+      var iv = c.blockSec || 60;
+      var totalIv = blocks.length * cyc;
+      html += '<div class="wd-series"><div class="wd-shead"><span><b>EMOM · toutes les ' + fmt(iv) + '</b><span>' + totalIv + " intervalle" + (totalIv > 1 ? "s" : "") + " de " + fmt(iv) + (blocks.length > 1 ? " · " + blocks.length + " blocs × " + cyc : "") + '</span></span><span class="wd-x">×' + totalIv + "</span></div>";
+      blocks.forEach(function (b, i) {
+        num++;
+        var sub;
+        if (c.restRemainder) sub = "Travail · récup = reste du bloc";
+        else if (c.restSec > 0) sub = "Travail " + fmt(c.workSec) + " · Récupération " + fmt(c.restSec);
+        else sub = "Sans transition";
+        html += tlBlock(num, b.name || ("Bloc " + (i + 1)), "work", 0, c.restRemainder ? iv : (c.workSec || iv), sub);
+      });
+      html += "</div>";
+      return { html: html, count: "", note: "" };
+    }
+    if (c.kind === "amrap") {
+      html += tlBlock(1, "AMRAP", "work", 0, c.duration);
+      return { html: html, count: "", note: "Fais le maximum de tours pendant " + fmt(c.duration) + ". Le compte à rebours porte sur toute la durée." };
+    }
+    if (c.kind === "intervals") {
+      var sets = Math.max(1, c.sets || 1), rounds = Math.max(1, c.rounds || 1);
+      var head = sets > 1 ? sets + " séries × " + rounds + " tours" : rounds + " tour" + (rounds > 1 ? "s" : "");
+      html += '<div class="wd-series"><div class="wd-shead"><span><b>' + esc("Intervalles " + c.work + "/" + c.rest) + '</b><span>' + head + " · Travail " + fmt(c.work) + " / Récupération " + fmt(c.rest) + (sets > 1 ? " · repos " + fmt(c.setRest) + " entre séries" : "") + '</span></span><span class="wd-x">×' + (sets * rounds) + "</span></div>";
+      html += tlBlock(1, "Travail", "work", 0, c.work);
+      html += tlBlock(2, "Récupération", "recovery", 0, c.rest);
+      html += '<div class="wd-sfoot">La dernière récupération est omise.</div></div>';
+      return { html: html, count: "", note: "" };
+    }
+    html += tlBlock(1, "For Time", "work", 0, c.capOn ? c.cap : 0, c.capOn ? "Chrono croissant · plafond " + fmt(c.cap) : "Chrono croissant · sans limite");
+    return { html: html, count: "", note: c.capOn ? "Chronomètre croissant : arrête le timer quand tu as fini, ou au plafond de " + fmt(c.cap) + "." : "Chronomètre croissant, sans limite de temps." };
+  }
+  function detailHtml(id) {
+    var it = watchItem(id);
+    if (!it) return "";
+    var p = presetByUid(id);
+    var c = p ? normCfg(clone(p.cfg)) : null;
+    var active = watchSet.activeTimerId === id;
+    var pending = !(it.status === "on_watch" || (it.status !== "pending" && it.lastAckAt));
+    var kind = itemKind(it);
+    var tot = itemTotal(it);
+    var tl = c ? timelineHtml(c) : { html: '<div class="wd-step"><span class="wd-txt"><b>Détail indisponible</b><span>Ce timer n’est pas dans la bibliothèque de cet appareil.</span></span></div>', count: "", note: "" };
+    var vib = c ? c.watchVibration !== false : true, beep = c ? c.watchBeep !== false : true;
+    var bg = c && c.watchBackground === "black" ? "black" : "stadium_night";
+    var statusChip = active ? '<span class="wd-chip on"><i></i>Actif</span>' : (pending ? '<span class="wd-chip wait"><i></i>En attente de synchro</span>' : '<span class="wd-chip"><i></i>Inactif</span>');
+    var tgSub = active ? "Désactive-le pour une course libre." : pending ? "En attente de la prochaine synchronisation." : "Un seul timer peut être actif à la fois.";
+    if (active && pending) tgSub = "Démarre avec la prochaine activité.";
+    var totTxt = kind === "fortime" && !tot ? "∞" : fmt(tot);
+    return '<div class="tm-sheetback ws-back" data-tm="w-detail-close"><div class="tm-sheet ws-sheet wd" role="dialog" aria-label="Détail du timer">' +
+      '<div class="ws-grab"></div><div class="ws-sheethead"><span></span><b>Détail du timer</b><button type="button" class="ws-x" data-tm="w-detail-close" aria-label="Fermer">' + ICONS.close + "</button></div>" +
+      '<div class="wd-head"><div class="wd-hl"><h3>' + esc(it.name) + '</h3><div class="wd-chips"><span class="wd-kind">' + kindLabel(kind) + "</span>" + statusChip + '</div></div><div class="wd-hr"><b>' + totTxt + '</b><span>' + (kind === "fortime" ? "Plafond" : "Durée totale") + "</span></div></div>" +
+      '<div class="wd-sec"><span>Déroulement</span>' + (tl.count ? "<span>" + tl.count + "</span>" : "") + "</div>" +
+      '<div class="tm-card wd-tl">' + tl.html + (tl.note ? '<p class="wd-note">' + esc(tl.note) + "</p>" : "") +
+      '<div class="wd-total"><b>Total</b><span>' + totTxt + "</span></div></div>" +
+      '<div class="tm-card wd-meta"><div><span>Alertes</span><b>' + (vib ? "Vibrations activées" : "Vibrations désactivées") + " · " + (beep ? "Bips activés" : "Bips désactivés") + '</b></div><div><span>Fond</span><b><i class="wd-bg ' + bg + '"></i>' + (bg === "black" ? "Noir" : "Stade la nuit") + "</b></div></div>" +
+      '<div class="tm-card wd-act"><span class="wd-acttxt"><b>Activer sur la montre</b><span>' + tgSub + '</span></span><button type="button" class="tm-tg' + (active ? " on" : "") + '" role="switch" aria-checked="' + (active ? "true" : "false") + '" data-tm="w-active" data-id="' + esc(id) + '" aria-label="Activer sur la montre"></button></div>' +
+      '<div class="wd-btns"><button type="button" class="wd-edit" data-tm="w-edit" data-id="' + esc(id) + '"' + (p ? "" : " disabled") + '>Modifier</button><button type="button" class="wd-remove" data-tm="w-remove-ask" data-id="' + esc(id) + '">Retirer de la montre</button></div>' +
+      "</div></div>";
+  }
+
+  /* ---------- Rendu ---------- */
+  var _renderView140 = renderView;
+  renderView = function () {
+    if (root && view === "watch") {
+      var scroll = root.scrollTop;
+      var sheetScroll = 0;
+      var sh = root.querySelector(".ws-sheet"); if (sh) sheetScroll = sh.scrollTop;
+      root.innerHTML = watchScreenHtml();
+      root.scrollTop = scroll;
+      sh = root.querySelector(".ws-sheet"); if (sh && sheetScroll) sh.scrollTop = sheetScroll;
+      if (openSwipeId && String(openSwipeId).indexOf("w:") === 0) {
+        Array.prototype.forEach.call(root.querySelectorAll(".ws-swipe"), function (w) { if (w.getAttribute("data-swipe-id") === openSwipeId) openSwipe(w); });
+      }
+      return;
+    }
+    _renderView140();
+  };
+
+  /* ---------- Clics ---------- */
+  var _onClick140 = onClick;
+  onClick = function (ev) {
+    var t = ev.target.closest("[data-tm]");
+    var onBack = ev.target.classList && (ev.target.classList.contains("ws-back") || ev.target.classList.contains("ws-modalback"));
+    if (!t && !onBack) { if (watchMenuId) { watchMenuId = null; renderView(); } return _onClick140(ev); }
+    if (onBack && (!t || t === ev.target)) {
+      if (ev.target.classList.contains("ws-modalback")) { watchConfirm = null; pairConfirmId = null; }
+      else if (watchDetailId) watchDetailId = null; else watchPicker = false;
+      renderView(); return;
+    }
+    if (!t || !root.contains(t)) return _onClick140(ev);
+    var a = t.getAttribute("data-tm");
+    var id = t.getAttribute("data-id");
+    if (a === "watch-screen") { view = "watch"; watchMsg = ""; watchMenuId = null; openSwipeId = null; renderView(); root.scrollTop = 0; refreshWatchSet(); syncFromServer(); return; }
+    if (a === "hub" && view === "watch") { view = "hub"; watchDetailId = null; watchPicker = false; watchMsg = ""; renderView(); root.scrollTop = 0; return; }
+    if (a === "w-detail") { watchDetailId = id; watchMenuId = null; renderView(); return; }
+    if (a === "w-detail-close") { watchDetailId = null; renderView(); return; }
+    if (a === "w-menu") { watchMenuId = watchMenuId === id ? null : id; renderView(); return; }
+    if (a === "w-active") { watchMsg = ""; setActive(id); return; }
+    if (a === "w-remove-ask") {
+      var it = watchItem(id);
+      watchConfirm = { id: id, name: it ? it.name : "Ce timer" }; watchMenuId = null;
+      renderView(); return;
+    }
+    if (a === "w-remove-cancel") { watchConfirm = null; openSwipeId = null; renderView(); return; }
+    if (a === "w-remove-ok") { if (watchConfirm) removeFromWatch(watchConfirm.id); return; }
+    if (a === "w-add") { if (watchSet.timers.length >= 5) return; watchPicker = true; watchMsg = ""; renderView(); return; }
+    if (a === "w-pick-close") { watchPicker = false; renderView(); return; }
+    if (a === "w-pick") {
+      var p = findPreset(id);
+      if (!p) return;
+      addToWatch(p, false).then(function () { if (onWatch(p.uid)) watchPicker = false; renderView(); });
+      return;
+    }
+    if (a === "w-edit") {
+      var pe = presetByUid(id);
+      if (!pe) return;
+      watchDetailId = null; watchReturn = "watch";
+      openConfig(pe.cfg, pe.id);
+      return;
+    }
+    if (a === "hub" && view === "config" && watchReturn === "watch") {
+      watchReturn = "hub"; view = "watch"; blockSheet = null; renderView(); root.scrollTop = 0; syncFromServer(); return;
+    }
+    if (a === "preset-send") {
+      var ps = findPreset(id);
+      if (!ps) return;
+      watchMsg = "";
+      if (onWatch(ps.uid)) { view = "watch"; renderView(); root.scrollTop = 0; refreshWatchSet(); return; }
+      addToWatch(ps, false).then(function () { if (onWatch(ps.uid)) watchMsg = "« " + ps.name + " » ajouté à la montre. Active-le depuis « Sur la montre »."; if (view === "hub") renderView(); });
+      return;
+    }
+    if (a === "send-watch" || a === "watch-toggle") {
+      if (view === "config") commitFocusedMs();
+      normCfg(cfg);
+      var cp = currentPreset();
+      if (a === "watch-toggle" && cp && onWatch(cp.uid)) { watchMsg = "Ce timer est sur la montre. Pour le retirer, passe par l’écran « Sur la montre »." ; renderView(); return; }
+      var bad = longNamesIn(cfg);
+      if (bad.length) { watchMsg = "Corrige le nom « " + bad[0] + " » avant l’envoi à la montre (18 caractères maximum)."; renderView(); return; }
+      var pc = persistCurrent();
+      addToWatch(pc, true).then(function () { if (onWatch(pc.uid)) watchMsg = "« " + pc.name + " » ajouté et activé sur la montre."; renderView(); });
+      return;
+    }
+    if (a === "pair-create") {
+      pairMsg = "";
+      apiCall("POST", "/api/timers/watch/devices", {}).then(function (r) {
+        if ((r.ok || r.status === 201) && r.json && r.json.token) { pairToken = r.json.token; pairMsg = ""; }
+        else pairMsg = apiProblem(r, "Création du code impossible.");
+        renderView();
+        return refreshWatchSet();
+      });
+      return;
+    }
+    if (a === "pair-copy") {
+      var done = function () { pairMsg = "Code copié."; renderView(); };
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(pairToken || "").then(done, function () { fallbackCopy(); done(); });
+        else { fallbackCopy(); done(); }
+      } catch (e) { fallbackCopy(); done(); }
+      return;
+    }
+    if (a === "pair-hide") { pairToken = null; pairMsg = ""; renderView(); return; }
+    if (a === "pair-revoke-ask") { pairConfirmId = id; renderView(); return; }
+    if (a === "pair-revoke-cancel") { pairConfirmId = null; renderView(); return; }
+    if (a === "pair-revoke-ok") {
+      var did = pairConfirmId; pairConfirmId = null;
+      apiCall("DELETE", "/api/timers/watch/devices/" + encodeURIComponent(did)).then(function (r) {
+        pairMsg = r.ok || r.status === 404 ? "Montre révoquée." : apiProblem(r, "Révocation impossible.");
+        return refreshWatchSet();
+      });
+      return;
+    }
+    if (watchMenuId) watchMenuId = null;
+    _onClick140(ev);
+  };
+  function fallbackCopy() {
+    try { var ta = document.createElement("textarea"); ta.value = pairToken || ""; document.body.appendChild(ta); ta.select(); document.execCommand("copy"); document.body.removeChild(ta); } catch (e) {}
+  }
+
+  /* ---------- Section montre de l’éditeur : état « sur la montre » ---------- */
+  var _watchSectionHtml = watchSectionHtml;
+  watchSectionHtml = function (c) {
+    var html = _watchSectionHtml(c);
+    var p = currentPreset();
+    var on = !!(p && onWatch(p.uid));
+    html = html.replace(/<button type="button" class="tm-tg( on)?" role="switch" aria-checked="(true|false)" data-tm="watch-toggle"/, '<button type="button" class="tm-tg' + (on ? " on" : "") + '" role="switch" aria-checked="' + (on ? "true" : "false") + '" data-tm="watch-toggle"');
+    html = html.replace("Ce timer devient le timer actif sur la montre", on ? "Sur la montre · gère-le depuis « Sur la montre »" : "L’ajoute à la montre et l’active");
+    return html;
+  };
+  var _openConfig140 = openConfig;
+  openConfig = function (c, from) { if (view !== "watch") watchReturn = "hub"; _openConfig140(c, from); };
+
 })();
 
 /* v1.4.25 — mise à jour automatique de la PWA, sans effacer les données locales */
