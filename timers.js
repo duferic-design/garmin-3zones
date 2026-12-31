@@ -881,7 +881,7 @@
       swStart("pointer", ev.clientX, ev.clientY, ev.target);
     });
     r.addEventListener("pointermove", function (ev) { if (ev.pointerType === "touch") return; swMove("pointer", ev.clientX, ev.clientY, ev); });
-    r.addEventListener("pointerup", function (ev) { if (ev.pointerType === "touch") return; swEnd("pointer", false); });
+    window.addEventListener("pointerup", function (ev) { if (ev.pointerType === "touch") return; swEnd("pointer", false); });
     r.addEventListener("pointercancel", function (ev) { if (ev.pointerType === "touch") return; swEnd("pointer", true); });
     // Clic : après un swipe on l’ignore ; si une ligne est ouverte, un tap la referme (sans ouvrir / lancer).
     r.addEventListener("click", function (ev) {
@@ -1176,7 +1176,1378 @@
     ev.preventDefault();
     openHub();
   });
-  window.VFCTimers = { open: openHub, buildPhases: buildPhases, totalOf: totalOf, parseMMSS: parseMMSS };
+
+  /* ===================== v1.4.39 — Timers → montre (séries, noms 18 caractères, section montre, API /api/timers) ===================== */
+  var WATCH_KEY = "vfc_botty_watch_timer_v1";
+  var SYNC_META_KEY = "vfc_botty_timers_sync_v1";
+  var NAME_MAX = 18;
+  var blockSheet = null; // { si, bi, isNew, name, work, rest, role, attach, err }
+  var watchMsg = "";
+  var apiState = "unknown"; // unknown | ok | missing | offline | noauth
+  var watchSel = null; // { timerId, status, sentAt, lastAckAt, lastAckStatus, name }
+  var syncing = false;
+
+  ICONS.watchSq = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="3.5"/><path d="M9 6l.6-3.5h4.8L15 6M9 18l.6 3.5h4.8L15 18"/></svg>';
+  ICONS.watchSqOn = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="3.5" fill="currentColor" fill-opacity=".18"/><path d="M9 6l.6-3.5h4.8L15 6M9 18l.6 3.5h4.8L15 18"/><path d="M9.3 12.2l1.9 1.9 3.6-3.8"/></svg>';
+  ICONS.star = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3l2.8 5.8 6.2.9-4.5 4.4 1.1 6.3L12 17.4 6.4 20.4l1.1-6.3L3 9.7l6.2-.9z"/></svg>';
+  ICONS.starOn = '<svg viewBox="0 0 24 24" fill="#F5B800" stroke="#F5B800" stroke-width="2" stroke-linejoin="round"><path d="M12 3l2.8 5.8 6.2.9-4.5 4.4 1.1 6.3L12 17.4 6.4 20.4l1.1-6.3L3 9.7l6.2-.9z"/></svg>';
+  ICONS.chevR = '<svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 2l8 8-8 8"/></svg>';
+  ICONS.series = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3l3 3-3 3"/><path d="M4 11V9a3 3 0 0 1 3-3h13"/><path d="M7 21l-3-3 3-3"/><path d="M20 13v2a3 3 0 0 1-3 3H4"/></svg>';
+
+  function uid(prefix) {
+    try { if (window.crypto && crypto.randomUUID) return crypto.randomUUID(); } catch (e) {}
+    return (prefix || "id") + "-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10);
+  }
+  function isSeq(c) { return c && c.kind === "emom" && c.emomMode === "seq"; }
+  function cpLen(s) { return Array.from(String(s || "")).length; }
+  function cpSlice(s, n) { return Array.from(String(s || "")).slice(0, n).join(""); }
+
+  /* ---------- Séquence : blocs seuls et séries ---------- */
+  function mkBlock(name, work, rest, role) {
+    return { type: "block", id: uid("b"), name: name, role: role || "work", workSec: work, restSec: rest };
+  }
+  function ensureSequence(c) {
+    if (!isSeq(c)) return c;
+    if (!Array.isArray(c.sequence)) {
+      var blocks = (c.seq || []).map(function (s, i) { var n = normSeqBlock(s, i); return mkBlock(n.name, n.work, n.rest, "work"); });
+      if (!blocks.length) blocks = [mkBlock("Bloc 1", 60, 0)];
+      var rep = Math.max(1, Math.round(Number(c.seqCycles) || 1));
+      c.sequence = rep > 1 ? [{ type: "series", id: uid("s"), name: "Série", repeats: Math.min(50, rep), blocks: blocks }] : blocks;
+    }
+    c.sequence = c.sequence.filter(function (it) { return it && (it.type === "series" ? Array.isArray(it.blocks) : true); }).map(function (it) {
+      if (it.type === "series") {
+        it.repeats = Math.max(1, Math.min(50, Math.round(Number(it.repeats) || 1)));
+        it.blocks = it.blocks.map(normBlock);
+        return it;
+      }
+      return normBlock(it);
+    }).filter(function (it) { return it.type !== "series" || it.blocks.length; });
+    if (!c.sequence.length) c.sequence = [mkBlock("Bloc 1", 60, 0)];
+    return c;
+  }
+  function normBlock(b) {
+    b = b || {};
+    var w = Math.max(0, Math.round(Number(b.workSec != null ? b.workSec : b.work) || 0));
+    var r = Math.max(0, Math.round(Number(b.restSec != null ? b.restSec : b.rest) || 0));
+    if (w < 1) w = 1;
+    return { type: "block", id: b.id || uid("b"), name: b.name || "Bloc", role: b.role || "work", workSec: w, restSec: r };
+  }
+  function flatSeq(c) {
+    var out = [];
+    (c.sequence || []).forEach(function (it, si) {
+      if (it.type === "series") it.blocks.forEach(function (b, bi) { out.push({ b: b, si: si, bi: bi, series: it }); });
+      else out.push({ b: it, si: si, bi: -1, series: null });
+    });
+    return out;
+  }
+  function bDur(b) { return (b.workSec || 0) + (b.restSec || 0); }
+  function seriesOne(s) { return s.blocks.reduce(function (a, b) { return a + bDur(b); }, 0); }
+  function seqTotal(c) {
+    return (c.sequence || []).reduce(function (a, it) { return a + (it.type === "series" ? it.repeats * seriesOne(it) : bDur(it)); }, 0);
+  }
+  function blockCount(c) { return flatSeq(c).length; }
+  function inferredRole(c, si) {
+    var it = c.sequence[si];
+    if (!it || it.type !== "block") return "work";
+    if (it.role && it.role !== "work") return it.role;
+    var hasSeries = c.sequence.some(function (x) { return x.type === "series"; });
+    if (hasSeries && si === 0) return "warmup";
+    if (hasSeries && si === c.sequence.length - 1) return "cooldown";
+    return "work";
+  }
+  function seqBreakdown(c) {
+    var nSeries = 0;
+    return (c.sequence || []).map(function (it, si) {
+      if (it.type === "series") { nSeries++; return (it.name && it.name !== "Série" ? it.name : "Série") + " " + it.repeats + " × " + fmt(seriesOne(it)); }
+      var role = inferredRole(c, si);
+      var lab = role === "warmup" ? "Échauffement" : role === "cooldown" ? "Retour au calme" : it.name;
+      return lab + " " + fmt(bDur(it));
+    }).join(" · ");
+  }
+  function getBlock(c, si, bi) {
+    var it = c.sequence[si];
+    if (!it) return null;
+    return bi >= 0 ? it.blocks[bi] : it;
+  }
+
+  /* ---------- Noms de blocs : 18 caractères + largeur montre (spec §8) ---------- */
+  var _mctx = null;
+  function textW(txt, font) {
+    if (!_mctx) _mctx = document.createElement("canvas").getContext("2d");
+    _mctx.font = font;
+    return _mctx.measureText(txt).width;
+  }
+  var NOTO_TRIED = false;
+  function ensureNoto() {
+    if (NOTO_TRIED) return;
+    NOTO_TRIED = true;
+    try {
+      if (document.fonts && !document.fonts.check('700 30px "Noto Sans"')) {
+        var f1 = new FontFace("Noto Sans", "url(https://fonts.gstatic.com/s/notosans/v36/o-0IIpQlx3QUlC5A4PNr5TRA.woff2)", { weight: "100 900" });
+        f1.load().then(function (f) { document.fonts.add(f); if (blockSheet) renderView(); }).catch(function () {});
+      }
+    } catch (e) {}
+  }
+  function nameProblem(raw) {
+    var n = String(raw == null ? "" : raw).normalize("NFC").trim();
+    if (!n) return "Donne un nom au bloc.";
+    if (/[\n\r\t]/.test(String(raw))) return "Pas de retour à la ligne dans le nom.";
+    if (/\p{Extended_Pictographic}/u.test(n)) return "Les emoji ne s’affichent pas sur la montre.";
+    if (cpLen(n) > NAME_MAX) return "Limite de 18 caractères atteinte.";
+    var cur = textW(n, '700 30px "Noto Sans", Roboto, sans-serif');
+    var nxt = textW("→ " + n, '600 26px "Noto Sans", Roboto, sans-serif');
+    if (cur > 367.8 || nxt > 328.1) return "Nom trop large pour l’écran de la montre";
+    return "";
+  }
+  function limitNameInput(inp) {
+    var v = inp.value.normalize ? inp.value.normalize("NFC") : inp.value;
+    var hit = false;
+    if (cpLen(v) > NAME_MAX) { v = cpSlice(v, NAME_MAX); hit = true; }
+    if (v !== inp.value) inp.value = v;
+    return hit;
+  }
+
+  /* ---------- Normalisation / migration ---------- */
+  var _normCfg = normCfg;
+  normCfg = function (c) {
+    _normCfg(c);
+    if (!c) return c;
+    if (c.watchVibration == null) c.watchVibration = true;
+    if (c.watchBeep == null) c.watchBeep = true;
+    if (c.watchBackground !== "black" && c.watchBackground !== "stadium_night") c.watchBackground = "stadium_night";
+    if (c.kind === "emom" && Array.isArray(c.blocks)) c.blocks.forEach(function (b, i) { if (!b.name) b.name = "Bloc " + (i + 1); });
+    ensureSequence(c);
+    return c;
+  };
+  var _loadPresets = loadPresets;
+  loadPresets = function () {
+    var arr = _loadPresets();
+    arr.forEach(function (p) { if (!p.uid) p.uid = uid("t"); if (p.favorite == null) p.favorite = false; if (!p.revision) p.revision = 1; });
+    return arr;
+  };
+
+  /* ---------- Durées ---------- */
+  var _totalOf = totalOf;
+  totalOf = function (c) {
+    if (isSeq(c)) { ensureSequence(c); return seqTotal(c); }
+    return _totalOf(c);
+  };
+  var _presetSub = presetSub;
+  presetSub = function (p) {
+    var c = p.cfg;
+    if (isSeq(c)) {
+      ensureSequence(c);
+      var ns = c.sequence.filter(function (x) { return x.type === "series"; });
+      var n = blockCount(c);
+      return n + " bloc" + (n > 1 ? "s" : "") + (ns.length ? " · " + ns.map(function (s) { return "série ×" + s.repeats; }).join(", ") : "") + " · " + fmt(totalOf(c));
+    }
+    return _presetSub(p);
+  };
+
+  /* ---------- Moteur : la séquence avec séries ---------- */
+  var _buildPhases = buildPhases;
+  buildPhases = function (c) {
+    if (!isSeq(c)) return _buildPhases(c);
+    ensureSequence(c);
+    var ph = [], flat = flatSeq(c), nAll = flat.length;
+    var seriesNo = 0;
+    c.sequence.forEach(function (it, si) {
+      var reps = it.type === "series" ? it.repeats : 1;
+      if (it.type === "series") seriesNo++;
+      var list = it.type === "series" ? it.blocks : [it];
+      for (var r = 1; r <= reps; r++) {
+        list.forEach(function (b) {
+          var pos = 0;
+          for (var k = 0; k < flat.length; k++) if (flat[k].b === b) { pos = k + 1; break; }
+          var meta = {
+            cycle: r, cycles: reps, block: pos, blocks: nAll, name: b.name || ("Bloc " + pos), unit: "Bloc",
+            role: it.type === "series" ? (b.role || "work") : inferredRole(c, si),
+            inSeries: it.type === "series", seriesNo: it.type === "series" ? seriesNo : 0, rep: r, reps: reps
+          };
+          if (b.workSec > 0) ph.push(Object.assign({ type: "work", dur: b.workSec }, meta));
+          if (b.restSec > 0) ph.push(Object.assign({ type: "rest", dur: b.restSec }, meta));
+        });
+      }
+    });
+    var t = 0;
+    ph.forEach(function (p) { p.start = t; t += p.dur; p.end = t; });
+    return { phases: ph, total: t };
+  };
+
+  function seqPill(p) {
+    if (p.type === "rest") return "TRANSITION" + (p.inSeries ? " · SÉRIE " + p.rep + "/" + p.reps : "");
+    if (p.inSeries) return "SÉRIE " + p.rep + "/" + p.reps + " · BLOC " + p.block + "/" + p.blocks;
+    if (p.role === "warmup") return "ÉCHAUFFEMENT · " + p.block + "/" + p.blocks;
+    if (p.role === "cooldown") return "RETOUR AU CALME · " + p.block + "/" + p.blocks;
+    return "BLOC " + p.block + "/" + p.blocks;
+  }
+
+  /* ---------- API /api/timers ---------- */
+  function apiToken() { try { return (localStorage.getItem("vfc_botty_api_token_v1") || "").trim(); } catch (e) { return ""; } }
+  function apiCall(method, path, body) {
+    var tok = apiToken();
+    if (!tok) { apiState = "noauth"; return Promise.resolve({ status: 0, ok: false }); }
+    var h = { "Authorization": "Bearer " + tok };
+    if (body !== undefined) h["Content-Type"] = "application/json";
+    return fetch("https://vfc-botty.apps.grok.bot" + path, { method: method, headers: h, cache: "no-store", body: body !== undefined ? JSON.stringify(body) : undefined })
+      .then(function (res) {
+        return res.text().then(function (txt) {
+          var json = null; try { json = txt ? JSON.parse(txt) : null; } catch (e) {}
+          if (res.status === 404 && method === "GET" && path === "/api/timers") apiState = "missing";
+          else if (res.ok) apiState = "ok";
+          return { status: res.status, ok: res.ok, json: json };
+        });
+      }).catch(function () { apiState = "offline"; return { status: 0, ok: false }; });
+  }
+  function apiKind(c) { return isSeq(c) ? "blocks" : c.kind; }
+  function toApiTimer(p) {
+    var c = normCfg(clone(p.cfg));
+    var t = {
+      schemaVersion: 1, id: p.uid || p.id, name: p.name, favorite: !!p.favorite, revision: p.revision || 1,
+      kind: apiKind(c), countdownSec: c.countdown || 0,
+      alerts: { vibration: c.watchVibration !== false, beep: c.watchBeep !== false, lastThreeSeconds: c.beeps !== false },
+      watchBackground: c.watchBackground || "stadium_night", phoneKeepAwake: c.wake !== false,
+      pwa: { localId: p.id, cfg: c }
+    };
+    if (isSeq(c)) t.sequence = c.sequence.map(function (it) {
+      if (it.type === "series") return { type: "series", id: it.id, name: it.name || "Série", repeats: it.repeats, blocks: it.blocks.map(apiBlock) };
+      return apiBlock(it);
+    });
+    else if (c.kind === "emom") { t.intervalSec = c.blockSec; t.exercises = c.blocks.map(function (b) { return { name: b.name }; }); t.repeats = c.cycles; t.workSec = c.workSec; t.restSec = c.restSec; t.restRemainder = !!c.restRemainder; }
+    else if (c.kind === "amrap") t.durationSec = c.duration;
+    else if (c.kind === "intervals") { t.workSec = c.work; t.restSec = c.rest; t.rounds = c.rounds; t.sets = c.sets; t.setRestSec = c.setRest; }
+    else { t.capEnabled = !!c.capOn; t.capSec = c.cap; }
+    return t;
+  }
+  function apiBlock(b) { return { type: "block", id: b.id, name: b.name, role: b.role || "work", workSec: b.workSec, restSec: b.restSec }; }
+  function fromApiTimer(t) {
+    if (!t) return null;
+    var local = t.pwa && t.pwa.cfg ? clone(t.pwa.cfg) : null;
+    if (!local) {
+      var kind = t.kind === "blocks" ? "emom" : t.kind;
+      local = defaults(kind || "emom");
+      local.countdown = t.countdownSec != null ? t.countdownSec : 10;
+      if (t.kind === "blocks") { local.emomMode = "seq"; local.sequence = (t.sequence || []).map(function (it) { return it.type === "series" ? { type: "series", id: it.id, name: it.name, repeats: it.repeats, blocks: (it.blocks || []).map(normBlock) } : normBlock(it); }); }
+      else if (t.kind === "emom") { local.emomMode = "same"; if (t.intervalSec) local.blockSec = t.intervalSec; if (Array.isArray(t.exercises) && t.exercises.length) local.blocks = t.exercises.map(function (e) { return { name: typeof e === "string" ? e : e.name }; }); if (t.repeats) local.cycles = t.repeats; if (t.workSec != null) local.workSec = t.workSec; if (t.restSec != null) local.restSec = t.restSec; local.restRemainder = !!t.restRemainder; }
+      else if (t.kind === "amrap" && t.durationSec) local.duration = t.durationSec;
+      else if (t.kind === "intervals") { if (t.workSec) local.work = t.workSec; if (t.restSec != null) local.rest = t.restSec; if (t.rounds) local.rounds = t.rounds; if (t.sets) local.sets = t.sets; if (t.setRestSec != null) local.setRest = t.setRestSec; }
+      else if (t.kind === "fortime") { local.capOn = !!t.capEnabled; if (t.capSec) local.cap = t.capSec; }
+    }
+    if (t.alerts) { local.watchVibration = t.alerts.vibration !== false; local.watchBeep = t.alerts.beep !== false; if (t.alerts.lastThreeSeconds != null) local.beeps = !!t.alerts.lastThreeSeconds; }
+    if (t.watchBackground) local.watchBackground = t.watchBackground;
+    if (t.phoneKeepAwake != null) local.wake = !!t.phoneKeepAwake;
+    normCfg(local);
+    return { id: (t.pwa && t.pwa.localId) || t.id, uid: t.id, name: t.name || "Timer", favorite: !!t.favorite, revision: t.revision || 1, builtin: false, cfg: local, synced: true, updatedAt: t.updated_at || t.updatedAt || null };
+  }
+  function readWatchLocal() { try { return JSON.parse(localStorage.getItem(WATCH_KEY) || "null"); } catch (e) { return null; } }
+  function writeWatchLocal(v) { try { if (v) localStorage.setItem(WATCH_KEY, JSON.stringify(v)); else localStorage.removeItem(WATCH_KEY); } catch (e) {} watchSel = v; }
+  function applyWatchPayload(j) {
+    if (!j) return;
+    var w = j.watch || j;
+    var id = w.timerId != null ? w.timerId : (w.timer && w.timer.id) || (w.activeTimerId != null ? w.activeTimerId : null);
+    if (id == null && w.timerId === undefined && !w.timer && w.activeTimerId === undefined && j.watchTimerId !== undefined) id = j.watchTimerId;
+    if (!id) { writeWatchLocal(null); return; }
+    var prev = readWatchLocal() || {};
+    writeWatchLocal({ timerId: id, status: w.status || prev.status || "sent", sentAt: w.sentAt || prev.sentAt || new Date().toISOString(), lastAckAt: w.lastAckAt || null, lastAckStatus: w.lastAckStatus || null, revision: w.revision });
+  }
+  function syncFromServer() {
+    if (syncing) return Promise.resolve();
+    syncing = true;
+    return apiCall("GET", "/api/timers").then(function (r) {
+      syncing = false;
+      if (!r.ok || !r.json) { if (view === "hub") renderView(); return; }
+      var list = Array.isArray(r.json) ? r.json : (r.json.timers || []);
+      var local = loadPresets();
+      var byUid = {};
+      local.forEach(function (p) { byUid[p.uid] = p; });
+      var serverUids = {};
+      var merged = [];
+      list.forEach(function (t) {
+        var p = fromApiTimer(t);
+        if (!p) return;
+        serverUids[p.uid] = 1;
+        var lp = byUid[p.uid];
+        if (lp && lp.dirty) merged.push(lp); else merged.push(p);
+      });
+      var toUpload = [];
+      local.forEach(function (p) { if (!serverUids[p.uid]) { merged.push(p); if (!p.builtin || p.dirty) toUpload.push(p); } });
+      // ordre local conservé quand possible
+      var order = {}; local.forEach(function (p, i) { order[p.uid] = i; });
+      merged.sort(function (a, b) { var ia = order[a.uid], ib = order[b.uid]; if (ia == null && ib == null) return 0; if (ia == null) return 1; if (ib == null) return -1; return ia - ib; });
+      savePresets(merged);
+      if (r.json && !Array.isArray(r.json) && (r.json.watch || r.json.watchTimerId !== undefined || r.json.activeTimerId !== undefined)) applyWatchPayload(r.json);
+      else apiCall("GET", "/api/timers/watch").then(function (w) { if (w.ok) { applyWatchPayload(w.json); if (view === "hub") renderView(); } });
+      if (view === "hub" || view === "config") renderView();
+      return Promise.all(toUpload.map(function (p) { return pushPreset(p, merged); }));
+    });
+  }
+  function pushPreset(p, arr) {
+    var body = toApiTimer(p);
+    var req = p.synced ? apiCall("PUT", "/api/timers/" + encodeURIComponent(p.uid), body) : apiCall("POST", "/api/timers", body);
+    return req.then(function (r) {
+      if (r.status === 409 && p.synced) return apiCall("GET", "/api/timers/" + encodeURIComponent(p.uid)).then(function (g) {
+        if (g.ok && g.json) { body.revision = (g.json.revision || (g.json.timer && g.json.timer.revision) || p.revision); return apiCall("PUT", "/api/timers/" + encodeURIComponent(p.uid), body); }
+        return r;
+      });
+      if (r.status === 404 && p.synced) return apiCall("POST", "/api/timers", body);
+      return r;
+    }).then(function (r) {
+      var all = loadPresets();
+      var cur = all.filter(function (x) { return x.uid === p.uid; })[0];
+      if (cur && r && (r.ok || r.status === 201)) {
+        cur.synced = true; cur.dirty = false;
+        var t = r.json && (r.json.timer || r.json);
+        if (t && t.revision) cur.revision = t.revision; else cur.revision = (cur.revision || 1) + 1;
+        savePresets(all);
+      }
+      return r;
+    });
+  }
+  function deleteOnServer(p) {
+    if (!p || !p.synced) return;
+    apiCall("DELETE", "/api/timers/" + encodeURIComponent(p.uid)).then(function () {
+      var w = readWatchLocal();
+      if (w && w.timerId === p.uid) writeWatchLocal(null);
+      if (view === "hub") renderView();
+    });
+  }
+
+  /* ---------- Enregistrement du timer courant ---------- */
+  function currentPreset() { return cfgFrom ? findPreset(cfgFrom) : null; }
+  function persistCurrent(name) {
+    var arr = loadPresets();
+    var p = cfgFrom ? arr.filter(function (x) { return x.id === cfgFrom; })[0] : null;
+    if (p) { p.cfg = clone(cfg); p.dirty = true; p.updatedAt = new Date().toISOString(); }
+    else {
+      p = { id: "custom-" + Date.now(), uid: uid("t"), name: name || suggestName(), favorite: !!cfg.favorite, revision: 1, builtin: false, cfg: clone(cfg), dirty: true };
+      arr.push(p);
+      cfgFrom = p.id;
+    }
+    savePresets(arr);
+    pushPreset(p).then(function () { if (view === "hub" || view === "config") renderView(); });
+    return p;
+  }
+  function longNamesIn(c) {
+    var bad = [];
+    if (isSeq(c)) flatSeq(c).forEach(function (f) { if (nameProblem(f.b.name)) bad.push(f.b.name); });
+    else if (c.kind === "emom") (c.blocks || []).forEach(function (b) { if (nameProblem(b.name)) bad.push(b.name); });
+    return bad;
+  }
+
+  /* ---------- Rendu : hub ---------- */
+  function sentPreset() {
+    var w = readWatchLocal();
+    if (!w || !w.timerId) return null;
+    return loadPresets().filter(function (p) { return p.uid === w.timerId || p.id === w.timerId; })[0] || null;
+  }
+  function watchStatusText() {
+    var w = readWatchLocal();
+    if (!w) return "";
+    if (apiState !== "ok") return apiState === "missing" ? "Enregistré sur ce téléphone · l’API timers n’est pas encore disponible" : apiState === "noauth" ? "Enregistré sur ce téléphone · ajoute ton jeton API pour l’envoyer" : "Enregistré sur ce téléphone · sera envoyé à la montre à la reconnexion";
+    var s = w.lastAckStatus || w.status;
+    if (s === "running") return "Séance en cours";
+    if (s === "done") return "Dernière séance terminée" + (w.lastAckAt ? " le " + fmtWhen(w.lastAckAt) : "");
+    if (s === "received" || w.lastAckAt) return "Sur la montre" + (w.lastAckAt ? " · synchro " + fmtWhen(w.lastAckAt) : "");
+    return "Envoyé · en attente de la montre";
+  }
+  function fmtWhen(iso) {
+    try { var d = new Date(iso); return d.toLocaleString("fr-FR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }); } catch (e) { return ""; }
+  }
+  hubHtml = function () {
+    var presets = loadPresets();
+    var modes = [
+      ["amrap", "Max de tours · Temps fixe", "ex. 20′ ou 60′"],
+      ["emom", "Même durée ou durée par bloc", "ex. E2MOM · pyramide"],
+      ["intervals", "Travail / Repos · Tabata", "ex. 40 s / 20 s × 10"],
+      ["fortime", "Chrono libre · Time cap & splits", "ex. cap 45′"]
+    ];
+    var w = readWatchLocal();
+    var sp = sentPreset();
+    var card = "";
+    if (w && w.timerId) {
+      var nm = sp ? sp.name : (w.name || "Timer");
+      var sub = sp ? presetSub(sp) : "";
+      card = '<button type="button" class="tm-card tm-wcard" data-tm="watch-screen" aria-label="Timer envoyé à la montre : ' + esc(nm) + '">' +
+        '<span class="tm-whead"><span class="tm-wico">' + ICONS.watchSqOn + '</span><span class="tm-wtxt"><span class="lbl">Timer envoyé à la montre</span><b>' + esc(nm) + "</b>" + (sub ? "<span>" + esc(sub) + "</span>" : "") + '</span><span class="tm-wchev">' + ICONS.chevR + "</span></span>" +
+        '<span class="tm-wstatus"><i></i><span>' + esc(watchStatusText()) + "</span></span></button>";
+    }
+    return '<div class="tm-wrap">' +
+      '<div class="tm-nav"><button type="button" class="tm-back" data-tm="close">' + ICONS.back + 'ERGON</button><span style="flex:1"></span>' + soundBtn() + "</div>" +
+      '<div class="tm-hubhead"><h1>Timers</h1></div>' + card +
+      '<div class="tm-modes">' + modes.map(function (m) {
+        var meta = MODE_META[m[0]];
+        return '<button type="button" class="tm-mode" data-tm="mode" data-kind="' + m[0] + '"><span class="tm-badge ' + meta.color + '">' + ICONS[meta.icon] + "</span><h3>" + meta.label + '</h3><div class="md">' + m[1] + '</div><div class="mx">' + m[2] + "</div></button>";
+      }).join("") + "</div>" +
+      '<div class="tm-sec"><span class="tm-eye">Préréglages rapides</span></div>' +
+      '<div class="tm-card tm-presets">' + (presets.length ? presets.map(function (p) {
+        var meta = MODE_META[p.cfg.kind] || MODE_META.emom;
+        var on = !!(w && (w.timerId === p.uid || w.timerId === p.id));
+        return '<div class="tm-swipe" data-swipe-id="' + esc(p.id) + '">' +
+          '<button type="button" class="tm-swipe-del" data-tm="preset-del" data-id="' + esc(p.id) + '" tabindex="-1" aria-label="Supprimer ' + esc(p.name) + '">' + ICONS.trash + "<span>Supprimer</span></button>" +
+          '<div class="tm-prow"><span class="tm-badge ' + meta.color + '">' + ICONS[meta.icon] + "</span>" +
+          '<button type="button" class="tm-popen" data-tm="preset-open" data-id="' + esc(p.id) + '"><b>' + (p.favorite ? '<span class="tm-fav" aria-label="Favori">★</span> ' : "") + esc(p.name) + "</b><span>" + esc(presetSub(p)) + "</span></button>" +
+          '<button type="button" class="tm-wsend' + (on ? " on" : "") + '" data-tm="preset-send" data-id="' + esc(p.id) + '" aria-pressed="' + (on ? "true" : "false") + '" aria-label="Envoyer ' + esc(p.name) + ' à la montre">' + (on ? ICONS.watchSqOn : ICONS.watchSq) + "</button>" +
+          '<button type="button" class="tm-play" data-tm="preset-play" data-id="' + esc(p.id) + '" aria-label="Lancer ' + esc(p.name) + '">' + ICONS.play + "</button>" +
+          '<button type="button" class="tm-del tm-adel" data-tm="preset-del" data-id="' + esc(p.id) + '" aria-label="Supprimer ' + esc(p.name) + '">✕</button>' +
+          "</div></div>";
+      }).join("") : '<div class="tm-empty">Aucun préréglage — enregistre une config pour y accéder en un tap</div>') + "</div>" +
+      (watchMsg ? '<div class="tm-wmsg" role="status">' + esc(watchMsg) + "</div>" : "") +
+      (presets.length ? '<p class="tm-help">L’icône montre choisit le timer à envoyer. Le bouton lecture le lance sur le téléphone. Touche une ligne pour la modifier.<br>Glisse une ligne vers la gauche pour la supprimer.</p>' : "") +
+      "</div>";
+  };
+
+  /* ---------- Rendu : éditeur ---------- */
+  function fmtPill(sec) { return sec < 60 ? sec + " s" : fmt(sec); }
+  function blockRowHtml(c, f, num) {
+    var b = f.b;
+    return '<div class="tm-sblk"><span class="tm-bn">' + num + '</span><button type="button" class="tm-sname" data-tm="blk-open" data-si="' + f.si + '" data-bi="' + f.bi + '">' + esc(b.name) + "</button>" +
+      '<span class="tm-pills"><em class="w">' + fmtPill(b.workSec) + "</em>" + (b.restSec > 0 ? '<em class="r">+ ' + fmtPill(b.restSec) + "</em>" : "") + "</span>" +
+      '<button type="button" class="tm-schev" data-tm="blk-open" data-si="' + f.si + '" data-bi="' + f.bi + '" aria-label="Modifier ' + esc(b.name) + '">' + ICONS.chevR + "</button></div>";
+  }
+  function sequenceHtml(c) {
+    var num = 0, html = "";
+    var flat = flatSeq(c);
+    c.sequence.forEach(function (it, si) {
+      if (it.type === "series") {
+        var first = num + 1, last = num + it.blocks.length;
+        html += '<div class="tm-series"><div class="tm-shead"><span class="tm-slbl">' + ICONS.series + " " + esc(it.name || "Série") + '</span><span class="tm-sinfo">Bloc' + (it.blocks.length > 1 ? "s " + first + " à " + last : " " + first) + " · " + fmt(seriesOne(it)) + "</span>" +
+          '<span class="tm-sstep"><button type="button" data-tm="series-rep" data-si="' + si + '" data-d="-1" aria-label="Moins de répétitions"' + (it.repeats <= 1 ? " disabled" : "") + '>−</button><b>× ' + it.repeats + '</b><button type="button" data-tm="series-rep" data-si="' + si + '" data-d="1" aria-label="Plus de répétitions"' + (it.repeats >= 50 ? " disabled" : "") + ">+</button></span></div>";
+        it.blocks.forEach(function (b, bi) { num++; html += blockRowHtml(c, { b: b, si: si, bi: bi }, num); });
+        html += '<button type="button" class="tm-sungroup" data-tm="series-ungroup" data-si="' + si + '">Dégrouper la série</button></div>';
+      } else { num++; html += blockRowHtml(c, { b: it, si: si, bi: -1 }, num); }
+    });
+    return '<div class="tm-card tm-seqcard"><div class="tm-bhead"><span class="tm-eye">Blocs / exercices</span><span class="tm-legend"><i class="w"></i>travail · <i class="r"></i>transition</span></div>' + html +
+      '<div class="tm-addrow"><button type="button" class="tm-addpill" data-tm="seq-add"' + (flat.length >= 40 ? " disabled" : "") + '>+ Ajouter un bloc</button><button type="button" class="tm-addpill" data-tm="series-add"' + (flat.length >= 40 ? " disabled" : "") + ">+ Ajouter une série</button></div></div>";
+  }
+  function watchSectionHtml(c) {
+    var p = currentPreset();
+    var w = readWatchLocal();
+    var on = !!(p && w && (w.timerId === p.uid));
+    var bg = c.watchBackground || "stadium_night";
+    return '<div class="tm-card tm-wsec">' +
+      '<div class="tm-trow"><div class="tl"><b>Envoyer à la montre</b><span>Ce timer devient le timer actif sur la montre</span></div>' + '<button type="button" class="tm-tg' + (on ? " on" : "") + '" role="switch" aria-checked="' + (on ? "true" : "false") + '" data-tm="watch-toggle" aria-label="Envoyer à la montre"></button></div>' +
+      '<div class="tm-trow"><div class="tl"><b>Vibrations sur la montre</b><span>À chaque fin de bloc</span></div>' + tg("watchVibration", c.watchVibration !== false) + "</div>" +
+      '<div class="tm-trow"><div class="tl"><b>Bips sur la montre</b><span>À chaque fin de bloc et sur 3-2-1</span></div>' + tg("watchBeep", c.watchBeep !== false) + "</div>" +
+      '<div class="tm-bgrow"><b>Fond de la montre</b><div class="tm-bgchoices" role="radiogroup" aria-label="Fond de la montre">' +
+      '<button type="button" class="tm-bgchoice' + (bg === "black" ? " on" : "") + '" role="radio" aria-checked="' + (bg === "black" ? "true" : "false") + '" data-tm="bg" data-v="black"><span class="tm-bgthumb black"></span><span>Noir</span>' + (bg === "black" ? '<span class="tm-bgcheck">✓</span>' : "") + "</button>" +
+      '<button type="button" class="tm-bgchoice' + (bg === "stadium_night" ? " on" : "") + '" role="radio" aria-checked="' + (bg === "stadium_night" ? "true" : "false") + '" data-tm="bg" data-v="stadium_night"><span class="tm-bgthumb stadium"></span><span>Stade la nuit</span>' + (bg === "stadium_night" ? '<span class="tm-bgcheck">✓</span>' : "") + "</button>" +
+      "</div></div></div>";
+  }
+  function bottomActionsHtml() {
+    return '<div class="tm-duo"><button type="button" class="tm-here" data-tm="start">Lancer ici</button><button type="button" class="tm-sendw" data-tm="send-watch">' + ICONS.watchSq + " Envoyer à la montre</button></div>" +
+      '<button type="button" class="tm-secondary tm-savebtn" data-tm="save-open">' + (cfgFrom ? "Enregistrer les modifications" : "Sauver préréglage") + "</button>" +
+      (saveOpen ? '<div class="tm-savebox"><input class="tm-in name" id="tm-preset-name" maxlength="60" placeholder="Nom du préréglage" value="' + esc(currentPreset() ? currentPreset().name : suggestName()) + '"><button type="button" data-tm="save-confirm">Enregistrer</button></div>' : "") +
+      (saveMsg ? '<div class="tm-formula" role="status">' + esc(saveMsg) + "</div>" : "") +
+      (watchMsg && view === "config" ? '<div class="tm-wmsg" role="status">' + esc(watchMsg) + "</div>" : "");
+  }
+  function navConfigHtml(title) {
+    var p = currentPreset();
+    var fav = p ? !!p.favorite : !!cfg.favorite;
+    return '<div class="tm-nav"><button type="button" class="tm-back tm-backcircle" data-tm="hub" aria-label="Retour aux Timers">' + ICONS.back + '</button><h2>' + title + '</h2><button type="button" class="tm-starbtn' + (fav ? " on" : "") + '" data-tm="fav" aria-pressed="' + (fav ? "true" : "false") + '" aria-label="' + (fav ? "Retirer des favoris" : "Ajouter aux favoris") + '">' + (fav ? ICONS.starOn : ICONS.star) + "</button></div>";
+  }
+  function totalCardHtml(c, sub) {
+    return '<div class="tm-card tm-totalcard"><div class="tm-totalrow"><b>Durée totale</b><span class="tm-totalpill" data-live="total">' + fmt(totalOf(c)) + '</span></div>' + (sub ? '<div class="tm-break" data-live="breakdown">' + esc(sub) + "</div>" : "") + "</div>";
+  }
+  function optsCardHtml() { return '<div class="tm-card tm-cfg tm-optscard">' + optionsHtml().replace('Décompte départ', 'Décompte') + "</div>"; }
+
+  var _configHtml = configHtml;
+  configHtml = function () {
+    var c = cfg, body = "";
+    normCfg(c);
+    var title = c.kind === "emom" ? "Configurer EMOM / Blocs" : c.kind === "amrap" ? "Configurer AMRAP" : c.kind === "intervals" ? "Configurer Intervalles" : "Configurer For Time";
+    if (c.kind === "emom") {
+      body += '<div class="tm-seg"><button type="button" class="' + (c.emomMode !== "seq" ? "on" : "") + '" data-tm="emom-mode" data-v="same">Même durée</button><button type="button" class="' + (c.emomMode === "seq" ? "on" : "") + '" data-tm="emom-mode" data-v="seq">Durée par bloc</button></div>';
+      if (c.emomMode !== "seq") {
+        body += '<div class="tm-card tm-cfg">' +
+          '<div class="tm-crow"><div class="tm-clab"><b>Durée du bloc</b><span>libre · min : sec</span></div>' + chips("blockSec", [[60, "1:00"], [120, "2:00"], [180, "3:00"], [600, "10:00"]], c.blockSec, "block") + "</div>" +
+          '<div class="tm-crow"><div class="tm-clab"><b>Partage du bloc</b><span data-live="share">Travail + Récup = ' + fmt(c.blockSec) + "</span></div>" +
+          (c.restRemainder ? '<div class="tm-formula" style="margin-top:8px">Tu fais tes reps, puis tu récupères le reste du bloc.</div>' :
+            '<div class="tm-split"><div class="tm-sp w"><span class="k">Travail</span>' + msWidget("workSec", c.workSec, null, "Travail") + '</div><div class="tm-sp r"><span class="k">Récup</span>' + msWidget("restSec", c.restSec, null, "Récup") + "</div></div>") + "</div>" +
+          '<div class="tm-trow"><div class="tl"><b>Récup = reste du bloc</b><span>EMOM classique : finis tes reps, récupère ensuite</span></div>' + tg("restRemainder", c.restRemainder) + "</div>" +
+          "</div>";
+        body += '<div class="tm-card tm-blocks"><div class="tm-bhead"><span class="tm-eye">Blocs / Exercices</span><span class="tm-eye r">' + c.blocks.length + " bloc" + (c.blocks.length > 1 ? "s" : "") + "</span></div>" +
+          c.blocks.map(function (b, i) {
+            return '<div class="tm-brow"><span class="tm-bn">' + (i + 1) + '</span><button type="button" class="bt" data-tm="blk-open-same" data-idx="' + i + '">' + esc(b.name || "Bloc " + (i + 1)) + "</button>" +
+              '<span class="tm-wr">' + (c.restRemainder ? '<em class="w">Bloc ' + fmt(c.blockSec) + "</em>" : '<em class="w">' + fmtShort(c.workSec) + '</em><em class="r">' + fmtShort(c.restSec) + "</em>") + "</span>" +
+              '<button type="button" class="tm-mini" data-tm="blk-open-same" data-idx="' + i + '" aria-label="Modifier">' + ICONS.pencil + "</button>" +
+              '<button type="button" class="tm-mini danger" data-tm="block-del" data-idx="' + i + '" aria-label="Supprimer"' + (c.blocks.length <= 1 ? " disabled" : "") + ">✕</button></div>";
+          }).join("") +
+          '<button type="button" class="tm-add" data-tm="block-add">+ Ajouter un bloc</button><div class="tm-hint">Si 1 seul exercice, il se répète à chaque bloc</div></div>';
+        var nb = c.blocks.length * c.cycles;
+        body += cyclesHtml("cycles", c.cycles, c.blocks.length + " bloc" + (c.blocks.length > 1 ? "s" : "") + " × " + c.cycles + " cycle" + (c.cycles > 1 ? "s" : "") + " = <strong>" + nb + " blocs</strong> · " + fmt(c.blockSec) + "/bloc");
+      } else {
+        body += sequenceHtml(c);
+      }
+    } else if (c.kind === "amrap") {
+      body += '<div class="tm-card tm-cfg"><div class="tm-crow"><div class="tm-clab"><b>Durée totale</b><span>compte à rebours</span></div>' + chips("duration", [[600, "10:00"], [900, "15:00"], [1200, "20:00"], [1800, "30:00"], [3600, "60:00"]], c.duration, "amrap") + "</div></div>";
+    } else if (c.kind === "intervals") {
+      body += '<div class="tm-card tm-cfg">' +
+        '<div class="tm-crow"><div class="tm-split" style="margin-top:0"><div class="tm-sp w"><span class="k">Travail</span>' + msWidget("work", c.work, null, "Travail") + '</div><div class="tm-sp r"><span class="k">Récup</span>' + msWidget("rest", c.rest, null, "Récup") + "</div></div></div>" +
+        '<div class="tm-trow"><div class="tl"><b>Tours par série</b><span>Un tour = travail + récup</span></div>' + step("rounds", c.rounds, String(c.rounds)) + "</div>" +
+        '<div class="tm-trow"><div class="tl"><b>Séries</b></div>' + step("sets", c.sets, String(c.sets)) + "</div>" +
+        (c.sets > 1 ? '<div class="tm-trow"><div class="tl"><b>Récup entre séries</b></div>' + msWidget("setRest", c.setRest, null, "Récup entre séries") + "</div>" : "") +
+        "</div>";
+    } else {
+      body += '<div class="tm-card tm-cfg">' +
+        '<div class="tm-trow"><div class="tl"><b>Time cap</b><span>Le chrono s’arrête à la limite</span></div>' + tg("capOn", c.capOn) + "</div>" +
+        (c.capOn ? '<div class="tm-crow"><div class="tm-clab"><b>Durée du time cap</b><span>min : sec</span></div>' + chips("cap", [[600, "10:00"], [1200, "20:00"], [1800, "30:00"], [2700, "45:00"], [3600, "60:00"]], c.cap, "cap") + "</div>" : "") +
+        "</div>";
+    }
+    body += optsCardHtml();
+    if (c.kind === "fortime" && !c.capOn) body += "";
+    else if (isSeq(c)) body += totalCardHtml(c, seqBreakdown(c));
+    else if (!(c.kind === "emom" && c.emomMode !== "seq")) body += totalCardHtml(c, c.kind === "intervals" ? c.rounds + " tours · " + c.sets + " série" + (c.sets > 1 ? "s" : "") : "");
+    body += watchSectionHtml(c);
+    body += bottomActionsHtml();
+    var html = '<div class="tm-wrap">' + navConfigHtml(title) + body + "</div>";
+    if (blockSheet) html += blockSheetHtml();
+    return html;
+  };
+
+  /* ---------- Feuille « Modifier le bloc » ---------- */
+  function attachLabel(c, sh) {
+    if (sh.same) return "";
+    if (sh.attach === "none") return "Hors série";
+    var s = c.sequence.filter(function (x) { return x.type === "series" && x.id === sh.attach; })[0];
+    if (!s) return "Hors série";
+    return "Série · × " + s.repeats;
+  }
+  function sheetStep(field, val, label) {
+    return '<span class="tm-shstep"><button type="button" data-tm="sh-step" data-field="' + field + '" data-d="-1" aria-label="Moins">−</button><b>' + fmt(val) + '</b><button type="button" data-tm="sh-step" data-field="' + field + '" data-d="1" aria-label="Plus">+</button></span>';
+  }
+  function blockSheetHtml() {
+    var sh = blockSheet, c = cfg;
+    var n = cpLen(sh.name.normalize("NFC"));
+    var prob = nameProblem(sh.name);
+    var atLimit = n >= NAME_MAX;
+    var series = isSeq(c) ? c.sequence.filter(function (x) { return x.type === "series"; }) : [];
+    var pos = "";
+    if (!sh.same && !sh.isNew) {
+      var flat = flatSeq(c), k = 0;
+      flat.forEach(function (f, i) { if (f.si === sh.si && f.bi === sh.bi) k = i + 1; });
+      pos = "Bloc " + k;
+    }
+    var hint = prob && prob !== "Limite de 18 caractères atteinte." ? prob : atLimit ? "Limite de 18 caractères atteinte : saisie et collage arrêtés." : "18 caractères maximum. Un nom trop large pour l’écran de la montre sera refusé.";
+    var bg = c.watchBackground === "black" ? "" : ' style="background-image:linear-gradient(rgba(0,0,0,.45),rgba(0,0,0,.55)),url(timer-fond-stade-la-nuit.png)"';
+    var timeTxt = sh.same ? fmt(c.blockSec) : fmt(sh.work);
+    return '<div class="tm-sheetback" data-tm="sh-cancel"><div class="tm-sheet" role="dialog" aria-modal="true" aria-label="Modifier le bloc" data-sheet="1">' +
+      '<div class="tm-grab"></div>' +
+      '<div class="tm-shnav"><button type="button" class="tm-shcancel" data-tm="sh-cancel">Annuler</button><b>Modifier le bloc</b><button type="button" class="tm-shok" data-tm="sh-save" aria-label="Valider"' + (prob ? " disabled" : "") + '>✓</button></div>' +
+      '<div class="tm-shlbl"><span>Nom du bloc</span><span class="tm-count' + (atLimit ? " lim" : "") + (prob && !atLimit ? " bad" : "") + '" data-live="count">' + n + "/18</span></div>" +
+      '<div class="tm-shfield' + (atLimit ? " lim" : "") + (prob && n ? " bad" : "") + '"><input type="text" id="tm-blk-name" data-blk-name="1" value="' + esc(sh.name) + '" autocomplete="off" enterkeyhint="done" aria-label="Nom du bloc"><button type="button" class="tm-clear" data-tm="sh-clear" aria-label="Effacer le nom">×</button></div>' +
+      '<div class="tm-shhint' + (atLimit || (prob && n) ? " warn" : "") + '" data-live="namehint">' + esc(hint) + "</div>" +
+      (sh.same ? "" :
+        '<div class="tm-shtitle">Temps</div><div class="tm-card tm-shcard">' +
+        '<div class="tm-trow"><div class="tl"><b>Durée du bloc</b></div>' + sheetStep("work", sh.work) + "</div>" +
+        '<div class="tm-trow"><div class="tl"><b>Transition</b><span>Après ce bloc</span></div>' + sheetStep("rest", sh.rest) + "</div></div>" +
+        '<div class="tm-shtitle">Rattachement</div><div class="tm-card tm-shcard"><button type="button" class="tm-trow tm-attach" data-tm="sh-attach"><span class="tl"><b>Série</b></span><span class="tm-attachv">' + esc(attachLabel(c, sh)) + " " + ICONS.chevR + "</span></button>" +
+        (sh.attachOpen ? '<div class="tm-attachlist">' + '<button type="button" data-tm="sh-attach-set" data-v="none"' + (sh.attach === "none" ? ' class="on"' : "") + ">Hors série</button>" +
+          series.map(function (s, i) { return '<button type="button" data-tm="sh-attach-set" data-v="' + esc(s.id) + '"' + (sh.attach === s.id ? ' class="on"' : "") + ">Série " + (i + 1) + " · × " + s.repeats + "</button>"; }).join("") +
+          '<button type="button" data-tm="sh-attach-set" data-v="new">Nouvelle série × 2</button></div>' : "") +
+        "</div>" +
+        (sh.isNew ? "" : '<div class="tm-shmove"><button type="button" data-tm="sh-up">↑ Monter</button><button type="button" data-tm="sh-down">↓ Descendre</button><button type="button" class="danger" data-tm="sh-del">Supprimer</button></div>')) +
+      '<div class="tm-card tm-preview"><div class="tm-watchprev' + (c.watchBackground === "black" ? " black" : "") + '"' + bg + '><span class="tp">' + esc((pos ? "BLOC" : "BLOC").toUpperCase()) + '</span><span class="tt">' + timeTxt + '</span><span class="tn" data-live="prevname">' + esc(sh.name) + '</span><span class="tz">Z3 · 152 bpm</span></div>' +
+      '<div class="tm-prevtxt"><b>Aperçu sur la montre</b><span>' + (atLimit ? "Ce nom utilise les 18 caractères autorisés." : "Le nom s’affiche sous le temps restant.") + "</span></div></div>" +
+      '<button type="button" class="tm-shsave" data-tm="sh-save"' + (prob ? " disabled" : "") + ">Enregistrer</button>" +
+      "</div></div>";
+  }
+  function openBlockSheet(si, bi, same, idx) {
+    ensureNoto();
+    if (same) {
+      var b = cfg.blocks[idx];
+      blockSheet = { same: true, idx: idx, name: b.name || "", isNew: false };
+    } else {
+      var blk = getBlock(cfg, si, bi);
+      var it = cfg.sequence[si];
+      blockSheet = { si: si, bi: bi, name: blk.name || "", work: blk.workSec, rest: blk.restSec, role: blk.role, attach: it && it.type === "series" ? it.id : "none", isNew: false };
+    }
+    renderView();
+    var inp = root.querySelector("#tm-blk-name");
+    if (inp) { try { inp.focus({ preventScroll: true }); } catch (e) { inp.focus(); } }
+  }
+  function refreshSheetLive() {
+    if (!blockSheet) return;
+    var sh = blockSheet;
+    var n = cpLen(sh.name.normalize("NFC"));
+    var prob = nameProblem(sh.name);
+    var atLimit = n >= NAME_MAX;
+    setLive("count", null, n + "/18");
+    var cnt = root.querySelector('[data-live="count"]'); if (cnt) { cnt.classList.toggle("lim", atLimit); cnt.classList.toggle("bad", !!prob && !atLimit); }
+    var hint = prob && prob !== "Limite de 18 caractères atteinte." ? prob : atLimit ? "Limite de 18 caractères atteinte : saisie et collage arrêtés." : "18 caractères maximum. Un nom trop large pour l’écran de la montre sera refusé.";
+    setLive("namehint", null, hint);
+    var h = root.querySelector('[data-live="namehint"]'); if (h) h.classList.toggle("warn", atLimit || (!!prob && n > 0));
+    setLive("prevname", null, sh.name);
+    Array.prototype.forEach.call(root.querySelectorAll('[data-tm="sh-save"]'), function (b) { b.disabled = !!prob; });
+  }
+  function removeBlockAt(si, bi) {
+    var it = cfg.sequence[si];
+    if (bi >= 0) { it.blocks.splice(bi, 1); if (!it.blocks.length) cfg.sequence.splice(si, 1); }
+    else cfg.sequence.splice(si, 1);
+    if (!cfg.sequence.length) cfg.sequence.push(mkBlock("Bloc 1", 60, 0));
+  }
+  function insertStandaloneAfter(si, blk) {
+    cfg.sequence.splice(si + 1, 0, blk);
+  }
+  function applyAttach(blk, fromSi, fromBi, attach) {
+    var cur = cfg.sequence[fromSi];
+    var curSeriesId = cur && cur.type === "series" ? cur.id : "none";
+    if (attach === curSeriesId) return;
+    removeBlockAt(fromSi, fromBi);
+    if (attach === "none") {
+      // placer juste après la série d'origine si elle existe encore, sinon à la fin
+      var idx = -1;
+      if (curSeriesId !== "none") cfg.sequence.forEach(function (x, i) { if (x.id === curSeriesId) idx = i; });
+      if (idx >= 0) cfg.sequence.splice(idx + 1, 0, blk); else cfg.sequence.push(blk);
+      return;
+    }
+    if (attach === "new") {
+      var at = cfg.sequence.length;
+      if (curSeriesId !== "none") cfg.sequence.forEach(function (x, i) { if (x.id === curSeriesId) at = i + 1; });
+      else at = Math.min(fromSi, cfg.sequence.length);
+      cfg.sequence.splice(at, 0, { type: "series", id: uid("s"), name: "Série", repeats: 2, blocks: [blk] });
+      return;
+    }
+    cfg.sequence.forEach(function (x) { if (x.type === "series" && x.id === attach) x.blocks.push(blk); });
+  }
+  function moveBlock(si, bi, dir) {
+    var flat = flatSeq(cfg);
+    var k = -1;
+    flat.forEach(function (f, i) { if (f.si === si && f.bi === bi) k = i; });
+    var j = k + dir;
+    if (k < 0 || j < 0 || j >= flat.length) return { si: si, bi: bi };
+    var a = flat[k], b = flat[j];
+    // échange simple si même conteneur
+    if (a.si === b.si) {
+      var arr = a.bi >= 0 ? cfg.sequence[a.si].blocks : null;
+      if (arr) { var t = arr[a.bi]; arr[a.bi] = arr[b.bi]; arr[b.bi] = t; return { si: a.si, bi: b.bi }; }
+    }
+    // sinon : sortir puis insérer à la place de l'autre en conservant l'ordre
+    var blk = a.b;
+    var target = b;
+    removeBlockAt(a.si, a.bi);
+    // retrouver la cible
+    for (var s = 0; s < cfg.sequence.length; s++) {
+      var it = cfg.sequence[s];
+      if (it.type === "series") {
+        var p = it.blocks.indexOf(target.b);
+        if (p >= 0) { var ins = dir > 0 ? p + 1 : p; it.blocks.splice(ins, 0, blk); return { si: s, bi: ins }; }
+      } else if (it === target.b) {
+        if (dir > 0) { cfg.sequence.splice(s + 1, 0, blk); return { si: s + 1, bi: -1 }; }
+        cfg.sequence.splice(s, 0, blk); return { si: s, bi: -1 };
+      }
+    }
+    cfg.sequence.push(blk);
+    return { si: cfg.sequence.length - 1, bi: -1 };
+  }
+  function saveSheet() {
+    var sh = blockSheet;
+    if (!sh) return;
+    var prob = nameProblem(sh.name);
+    if (prob) { refreshSheetLive(); return; }
+    var name = sh.name.normalize("NFC").trim();
+    if (sh.same) cfg.blocks[sh.idx].name = name;
+    else if (sh.isNew) {
+      var nb = mkBlock(name, sh.work, sh.rest, "work");
+      if (sh.attach && sh.attach !== "none" && sh.attach !== "new") cfg.sequence.forEach(function (x) { if (x.type === "series" && x.id === sh.attach) x.blocks.push(nb); });
+      else if (sh.attach === "new") cfg.sequence.push({ type: "series", id: uid("s"), name: "Série", repeats: 2, blocks: [nb] });
+      else cfg.sequence.push(nb);
+    } else {
+      var blk = getBlock(cfg, sh.si, sh.bi);
+      blk.name = name; blk.workSec = sh.work; blk.restSec = sh.rest;
+      applyAttach(blk, sh.si, sh.bi, sh.attach);
+    }
+    blockSheet = null;
+    renderView();
+  }
+
+  /* ---------- Actions ---------- */
+  function sendPresetToWatch(p) {
+    if (!p) return;
+    var bad = longNamesIn(p.cfg);
+    if (bad.length) { watchMsg = "Corrige le nom « " + bad[0] + " » avant l’envoi à la montre (18 caractères maximum)."; renderView(); return; }
+    writeWatchLocal({ timerId: p.uid, name: p.name, status: "sent", sentAt: new Date().toISOString(), lastAckAt: null, lastAckStatus: null });
+    watchMsg = "« " + p.name + " » envoyé à la montre.";
+    renderView();
+    var chain = p.dirty || !p.synced ? pushPreset(p) : Promise.resolve({ ok: true });
+    chain.then(function () {
+      return apiCall("PUT", "/api/timers/watch", { timerId: p.uid });
+    }).then(function (r) {
+      if (r && r.ok) { applyWatchPayload(r.json && (r.json.watch || r.json.timerId !== undefined) ? r.json : { timerId: p.uid, status: "sent", sentAt: new Date().toISOString() }); watchMsg = "« " + p.name + " » envoyé · sera récupéré par la montre."; }
+      else if (r && r.status === 404) { apiState = "missing"; watchMsg = "« " + p.name + " » enregistré sur ce téléphone. L’API timers n’est pas encore disponible : l’envoi à la montre se fera dès qu’elle sera en ligne."; }
+      else if (apiState === "noauth") watchMsg = "« " + p.name + " » enregistré sur ce téléphone. Ajoute ton jeton API dans les réglages pour l’envoyer à la montre.";
+      else watchMsg = "« " + p.name + " » enregistré sur ce téléphone. Envoi à la montre impossible pour le moment.";
+      if (view === "hub" || view === "config") renderView();
+    });
+  }
+  function sendCurrentToWatch() {
+    commitFocusedMs();
+    normCfg(cfg);
+    var bad = longNamesIn(cfg);
+    if (bad.length) { watchMsg = "Corrige le nom « " + bad[0] + " » avant l’envoi à la montre."; renderView(); return; }
+    var p = persistCurrent();
+    sendPresetToWatch(p);
+  }
+
+  var _onClick = onClick;
+  onClick = function (ev) {
+    var t = ev.target.closest("[data-tm]");
+    if (ev.target.classList && ev.target.classList.contains("tm-sheetback") && blockSheet) { blockSheet = null; renderView(); return; }
+    if (!t || !root.contains(t)) return;
+    var a = t.getAttribute("data-tm");
+    var si = t.hasAttribute("data-si") ? Number(t.getAttribute("data-si")) : -1;
+    var bi = t.hasAttribute("data-bi") ? Number(t.getAttribute("data-bi")) : -1;
+    if (a === "watch-screen") { return; } // écran Montre : maquette en attente de validation
+    if (a === "preset-send") { var p = findPreset(t.getAttribute("data-id")); if (p) sendPresetToWatch(p); return; }
+    if (a === "send-watch") { sendCurrentToWatch(); return; }
+    if (a === "watch-toggle") {
+      var cp = currentPreset();
+      var w = readWatchLocal();
+      if (cp && w && w.timerId === cp.uid) { watchMsg = "Pour retirer ce timer, passe par l’écran Montre."; renderView(); return; }
+      sendCurrentToWatch(); return;
+    }
+    if (a === "bg") { cfg.watchBackground = t.getAttribute("data-v"); renderView(); return; }
+    if (a === "fav") {
+      var fp = currentPreset();
+      if (fp) { var arr = loadPresets(); var x = arr.filter(function (q) { return q.id === fp.id; })[0]; x.favorite = !x.favorite; x.dirty = true; savePresets(arr); pushPreset(x); }
+      else cfg.favorite = !cfg.favorite;
+      renderView(); return;
+    }
+    if (a === "save-confirm") {
+      var nameEl = root.querySelector("#tm-preset-name");
+      var nm = (nameEl && nameEl.value.trim()) || suggestName();
+      var pr = persistCurrent(nm);
+      if (pr && !cfgFrom || true) { var all = loadPresets(); var pp = all.filter(function (q) { return q.id === pr.id; })[0]; if (pp && !currentPresetNameLocked(pp)) { pp.name = nm; savePresets(all); pushPreset(pp); } }
+      saveOpen = false; saveMsg = "Préréglage « " + nm + " » enregistré.";
+      renderView(); return;
+    }
+    if (a === "hub" || a === "close") { blockSheet = null; }
+    if (a === "blk-open") { openBlockSheet(si, bi, false); return; }
+    if (a === "blk-open-same") { openBlockSheet(0, -1, true, Number(t.getAttribute("data-idx"))); return; }
+    if (a === "block-add" && cfg.kind === "emom" && cfg.emomMode !== "seq") { cfg.blocks.push({ name: "Bloc " + (cfg.blocks.length + 1) }); renderView(); openBlockSheet(0, -1, true, cfg.blocks.length - 1); return; }
+    if (a === "seq-add") { ensureNoto(); blockSheet = { si: -1, bi: -1, name: "Bloc " + (blockCount(cfg) + 1), work: 60, rest: 0, attach: "none", isNew: true }; renderView(); var i1 = root.querySelector("#tm-blk-name"); if (i1) { i1.focus(); i1.select(); } return; }
+    if (a === "series-add") {
+      var n0 = blockCount(cfg);
+      cfg.sequence.push({ type: "series", id: uid("s"), name: "Série", repeats: 2, blocks: [mkBlock("Bloc " + (n0 + 1), 60, 0)] });
+      renderView(); return;
+    }
+    if (a === "series-rep") { var s = cfg.sequence[si]; if (s && s.type === "series") s.repeats = Math.max(1, Math.min(50, s.repeats + Number(t.getAttribute("data-d")))); renderView(); return; }
+    if (a === "series-ungroup") { var ss = cfg.sequence[si]; if (ss && ss.type === "series") { var args = [si, 1].concat(ss.blocks); cfg.sequence.splice.apply(cfg.sequence, args); } renderView(); return; }
+    if (a === "sh-cancel") { blockSheet = null; renderView(); return; }
+    if (a === "sh-save") { saveSheet(); return; }
+    if (a === "sh-clear") { blockSheet.name = ""; renderView(); var i2 = root.querySelector("#tm-blk-name"); if (i2) i2.focus(); return; }
+    if (a === "sh-step") {
+      var f = t.getAttribute("data-field"), d = Number(t.getAttribute("data-d"));
+      if (f === "work") blockSheet.work = Math.max(5, Math.min(3600 * 3, blockSheet.work + d * 5));
+      else blockSheet.rest = Math.max(0, Math.min(3600, blockSheet.rest + d * 5));
+      renderView(); return;
+    }
+    if (a === "sh-attach") { blockSheet.attachOpen = !blockSheet.attachOpen; renderView(); return; }
+    if (a === "sh-attach-set") { blockSheet.attach = t.getAttribute("data-v"); blockSheet.attachOpen = false; renderView(); return; }
+    if (a === "sh-up" || a === "sh-down") {
+      var sh = blockSheet;
+      var blk0 = getBlock(cfg, sh.si, sh.bi);
+      blk0.name = sh.name.normalize("NFC").trim() || blk0.name; blk0.workSec = sh.work; blk0.restSec = sh.rest;
+      var np = moveBlock(sh.si, sh.bi, a === "sh-up" ? -1 : 1);
+      sh.si = np.si; sh.bi = np.bi;
+      var it2 = cfg.sequence[sh.si];
+      sh.attach = it2 && it2.type === "series" ? it2.id : "none";
+      renderView(); return;
+    }
+    if (a === "sh-del") { if (blockCount(cfg) > 1) removeBlockAt(blockSheet.si, blockSheet.bi); blockSheet = null; renderView(); return; }
+    if (a === "emom-mode") { blockSheet = null; }
+    _onClick(ev);
+  };
+  function currentPresetNameLocked() { return false; }
+
+  var _openHub = openHub;
+  openHub = function () { watchMsg = ""; _openHub(); syncFromServer(); };
+  var _openConfig = openConfig;
+  openConfig = function (c, from) { blockSheet = null; watchMsg = ""; saveMsg = ""; _openConfig(c, from); normCfg(cfg); };
+
+  /* saisie du nom : limite 18 + compteur */
+  root; // rien
+  document.addEventListener("input", function (ev) {
+    var inp = ev.target;
+    if (!inp || !inp.getAttribute || !inp.getAttribute("data-blk-name") || !blockSheet) return;
+    limitNameInput(inp);
+    blockSheet.name = inp.value;
+    refreshSheetLive();
+  });
+  document.addEventListener("paste", function (ev) {
+    var inp = ev.target;
+    if (!inp || !inp.getAttribute || !inp.getAttribute("data-blk-name")) return;
+    setTimeout(function () { limitNameInput(inp); if (blockSheet) { blockSheet.name = inp.value; refreshSheetLive(); } }, 0);
+  });
+
+  /* ---------- Séance : libellés de série ---------- */
+  var _runHtml = runHtml;
+  runHtml = function () {
+    var html = _runHtml();
+    if (!run || run.inCountdown || !isSeq(run.cfg)) return html;
+    var e = elapsed();
+    var idx = Math.min(phaseAt(e), run.phases.length - 1);
+    var p = run.phases[idx];
+    if (!p) return html;
+    var pill = seqPill(p);
+    html = html.replace(/<span class="tm-tpill">[^<]*<\/span>/, '<span class="tm-tpill">' + esc(pill) + "</span>");
+    if (p.type === "rest") {
+      var nx = run.phases[idx + 1];
+      html = html.replace('<div class="en">Récupération</div>', '<div class="en">' + esc(nx ? "Après · " + p.name : "Transition") + "</div>");
+      html = html.replace(/(<span class="tm-phase rest">)RÉCUP/, "$1TRANSITION");
+    } else if (p.role === "warmup" || p.role === "cooldown") {
+      html = html.replace(/(<span class="tm-phase work">)TRAVAIL/, "$1" + (p.role === "warmup" ? "ÉCHAUFFEMENT" : "RETOUR AU CALME"));
+    }
+    return html;
+  };
+
+  var _refreshLive = refreshLive;
+  refreshLive = function () {
+    _refreshLive();
+    if (cfg && isSeq(cfg) && view === "config") {
+      setLive("breakdown", null, seqBreakdown(cfg));
+      setLive("total", null, fmt(totalOf(cfg)));
+    }
+  };
+
+
+  window.VFCTimers = { sequence: function () { return cfg && cfg.sequence; }, open: openHub, buildPhases: buildPhases, totalOf: totalOf, parseMMSS: parseMMSS, nameProblem: nameProblem, syncFromServer: syncFromServer };
+
+  /* ===================== v1.4.40 — Écran « Sur la montre » (jusqu’à 5 timers, 0 ou 1 actif), fiche détail, appairage montre ===================== */
+  var watchSet = { revision: null, activeTimerId: null, timers: [], devices: [], loaded: false };
+  var watchDetailId = null;     // fiche détail ouverte (id du timer)
+  var watchPicker = false;      // sélecteur « Ajouter à la montre »
+  var watchConfirm = null;      // { id, name } confirmation de retrait
+  var watchMenuId = null;       // menu ⋯ ouvert (repli sans glissement)
+  var watchReturn = "hub";      // vue de retour depuis l’éditeur ouvert par « Modifier »
+  var pairToken = null;         // jeton d’appairage montré une seule fois (jamais stocké)
+  var pairConfirmId = null;     // révocation à confirmer
+  var pairMsg = "";
+  var watchBusy = false;
+  var MIGRATED_KEY = "vfc_botty_timers_migrated_v1440";
+
+  ICONS.dots = '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2.1"/><circle cx="12" cy="12" r="2.1"/><circle cx="19" cy="12" r="2.1"/></svg>';
+  ICONS.close = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+  ICONS.plus = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>';
+
+  function kindLabel(kind) {
+    return kind === "blocks" ? "Blocs" : kind === "amrap" ? "AMRAP" : kind === "intervals" ? "Intervalles" : kind === "fortime" ? "For Time" : "EMOM";
+  }
+  function presetKind(p) { return p ? apiKind(p.cfg) : "emom"; }
+  function presetByUid(id) { return loadPresets().filter(function (p) { return p.uid === id || p.id === id; })[0] || null; }
+  function watchItem(id) { return watchSet.timers.filter(function (t) { return t.id === id; })[0] || null; }
+  function onWatch(id) { return !!watchItem(id); }
+  function hhmm(iso) {
+    try { var d = new Date(iso); if (isNaN(d.getTime())) return ""; return pad(d.getHours()) + ":" + pad(d.getMinutes()); } catch (e) { return ""; }
+  }
+  function itemStatusHtml(it) {
+    if (it.status === "on_watch" || (it.status !== "pending" && it.lastAckAt)) {
+      var h = hhmm(it.lastAckAt);
+      return '<span class="ws-st ok"><i></i>Sur la montre' + (h ? " · synchro " + h : "") + "</span>";
+    }
+    return '<span class="ws-st wait"><i></i>En attente de synchro</span>';
+  }
+  function itemKind(it) {
+    var p = presetByUid(it.id);
+    return p ? presetKind(p) : (it.kind || "emom");
+  }
+  function itemTotal(it) {
+    var p = presetByUid(it.id);
+    if (p) { var t = totalOf(normCfg(clone(p.cfg))); if (t) return t; }
+    return it.totalSeconds || 0;
+  }
+  function itemSub(it) {
+    var k = itemKind(it), tot = itemTotal(it);
+    if (k === "fortime" && !tot) return "For Time · sans limite";
+    return kindLabel(k) + " · " + fmt(tot);
+  }
+  function applyWatchSet(j) {
+    if (!j) return;
+    var w = j.watch && Array.isArray(j.watch.timers) ? j.watch : j;
+    if (!Array.isArray(w.timers)) return;
+    watchSet.revision = w.revision;
+    watchSet.activeTimerId = w.activeTimerId || null;
+    watchSet.timers = w.timers;
+    watchSet.devices = Array.isArray(w.devices) ? w.devices : watchSet.devices;
+    watchSet.loaded = true;
+  }
+  function refreshWatchSet() {
+    return apiCall("GET", "/api/timers/watch").then(function (r) {
+      if (r.ok && r.json) applyWatchSet(r.json);
+      if ((view === "hub" || view === "watch") && !(root && root.querySelector(".tm-swipe.dragging"))) renderView();
+      return r;
+    });
+  }
+  function apiProblem(r, fallback) {
+    if (!r || r.status === 0) return apiState === "noauth" ? "Ajoute ton jeton API dans les réglages pour synchroniser les timers." : "Pas de connexion au serveur VFC Botty. Réessaie dans un instant.";
+    if (r.status === 401 || r.status === 403) return "Jeton API refusé : vérifie-le dans les réglages.";
+    if (r.json && r.json.error) return r.json.error;
+    return fallback || "Action impossible pour le moment.";
+  }
+
+  /* ---------- Synchro bibliothèque : /api/timers fait foi, migration unique des timers locaux ---------- */
+  function migrated() { try { return localStorage.getItem(MIGRATED_KEY) === "1"; } catch (e) { return false; } }
+  function markMigrated() { try { localStorage.setItem(MIGRATED_KEY, "1"); } catch (e) {} }
+  syncFromServer = function () {
+    if (syncing) return Promise.resolve();
+    syncing = true;
+    return apiCall("GET", "/api/timers").then(function (r) {
+      if (!r.ok || !r.json) {
+        syncing = false;
+        if ((view === "hub" || view === "watch") && !(root && root.querySelector(".tm-swipe.dragging"))) renderView();
+        return;
+      }
+      var list = Array.isArray(r.json) ? r.json : (r.json.timers || []);
+      var local = loadPresets();
+      var byUid = {};
+      local.forEach(function (p) { byUid[p.uid] = p; });
+      var serverUids = {}, merged = [], uploads = [];
+      var first = !migrated();
+      list.forEach(function (t) {
+        var p = fromApiTimer(t);
+        if (!p) return;
+        serverUids[p.uid] = 1;
+        var lp = byUid[p.uid];
+        if (lp) p.id = lp.id; // garde l’identifiant local (ouverture de l’éditeur)
+        if (lp && lp.dirty) merged.push(lp); else merged.push(p);
+        if (lp && lp.dirty) uploads.push(lp);
+      });
+      local.forEach(function (p) {
+        if (serverUids[p.uid]) return;
+        if (p.synced && !p.dirty) return; // supprimé depuis un autre appareil
+        if (!first && !p.dirty && p.builtin) return;
+        if (p.builtin && !p.dirty) { merged.push(p); return; } // exemples non modifiés : restent locaux
+        if (!p.dirty && !first) { merged.push(p); return; }
+        merged.push(p);
+        uploads.push(p);
+      });
+      var order = {};
+      local.forEach(function (p, i) { order[p.uid] = i; });
+      merged.sort(function (a, b) { var ia = order[a.uid], ib = order[b.uid]; if (ia == null && ib == null) return 0; if (ia == null) return 1; if (ib == null) return -1; return ia - ib; });
+      savePresets(merged);
+      return Promise.all(uploads.map(function (p) { return pushPreset(p); })).then(function (rs) {
+        if (rs.every(function (x) { return x && (x.ok || x.status === 201); })) markMigrated();
+        syncing = false;
+        return refreshWatchSet();
+      });
+    }).catch(function () { syncing = false; });
+  };
+  var _pushPreset = pushPreset;
+  pushPreset = function (p) {
+    var before = p.uid;
+    return _pushPreset(p).then(function (r) {
+      var t = r && r.json && (r.json.timer || r.json);
+      if (t && t.id && t.id !== before) {
+        var all = loadPresets();
+        all.forEach(function (x) { if (x.uid === before || x.id === p.id) x.uid = t.id; });
+        savePresets(all);
+        p.uid = t.id;
+      }
+      return r;
+    });
+  };
+  var _deletePreset = deletePreset;
+  deletePreset = function (id) {
+    var p = findPreset(id);
+    _deletePreset(id);
+    if (p && p.synced) deleteOnServer(p);
+  };
+  deleteOnServer = function (p) {
+    if (!p || !p.synced) return;
+    apiCall("DELETE", "/api/timers/" + encodeURIComponent(p.uid)).then(function () { refreshWatchSet(); });
+  };
+
+  /* ---------- Actions montre ---------- */
+  function ensureSynced(p) {
+    if (p.synced && !p.dirty) return Promise.resolve({ ok: true });
+    return pushPreset(p);
+  }
+  function addToWatch(p, activate) {
+    if (!p) return Promise.resolve();
+    if (watchSet.timers.length >= 5 && !onWatch(p.uid)) { watchMsg = "5 timers max sur la montre · retire un timer pour en ajouter un."; renderView(); return Promise.resolve(); }
+    var bad = longNamesIn(p.cfg);
+    if (bad.length) { watchMsg = "Corrige le nom « " + bad[0] + " » avant l’ajout à la montre (18 caractères maximum)."; renderView(); return Promise.resolve(); }
+    watchBusy = true;
+    return ensureSynced(p).then(function (s) {
+      if (!(s && (s.ok || s.status === 201))) { watchMsg = apiProblem(s, "Impossible d’enregistrer ce timer sur le serveur."); return null; }
+      if (onWatch(p.uid)) return { ok: true };
+      return apiCall("POST", "/api/timers/watch/items", { timerId: p.uid }).then(function (r) {
+        if (r.ok || r.status === 409) { if (r.json && Array.isArray(r.json.timers)) applyWatchSet(r.json); return { ok: true }; }
+        watchMsg = r.status === 409 ? "5 timers max sur la montre." : apiProblem(r, "Ajout à la montre impossible.");
+        return null;
+      });
+    }).then(function (ok) {
+      if (ok && activate) return apiCall("PUT", "/api/timers/watch/active", { timerId: p.uid }).then(function (r) { if (r.ok) applyWatchSet(r.json); });
+      return null;
+    }).then(function () {
+      watchBusy = false;
+      return refreshWatchSet();
+    });
+  }
+  function setActive(id) {
+    var target = watchSet.activeTimerId === id ? null : id;
+    var prev = watchSet.activeTimerId;
+    watchSet.activeTimerId = target; // retour visuel immédiat
+    renderView();
+    return apiCall("PUT", "/api/timers/watch/active", { timerId: target }).then(function (r) {
+      if (r.ok && r.json) applyWatchSet(r.json);
+      else { watchSet.activeTimerId = prev; watchMsg = apiProblem(r, "Changement du timer actif impossible."); }
+      renderView();
+      return refreshWatchSet();
+    });
+  }
+  function removeFromWatch(id) {
+    return apiCall("DELETE", "/api/timers/watch/items/" + encodeURIComponent(id)).then(function (r) {
+      if (r.ok && r.json && Array.isArray(r.json.timers)) applyWatchSet(r.json);
+      else if (!r.ok && r.status !== 404) watchMsg = apiProblem(r, "Retrait impossible pour le moment.");
+      if (watchDetailId === id) watchDetailId = null;
+      watchConfirm = null; watchMenuId = null; openSwipeId = null;
+      return refreshWatchSet();
+    });
+  }
+
+  /* ---------- Hub ---------- */
+  var _hubHtml139 = hubHtml;
+  hubHtml = function () {
+    var html = _hubHtml139();
+    var n = watchSet.timers.length;
+    var act = watchSet.activeTimerId ? watchSet.timers.filter(function (t) { return t.id === watchSet.activeTimerId; })[0] : null;
+    var state = act ? "actif" : "aucun actif";
+    var card = '<button type="button" class="tm-card ws-hubcard" data-tm="watch-screen" aria-label="Sur la montre : ' + n + " timer" + (n > 1 || n === 0 ? "s" : "") + " · " + state + '">' +
+      '<span class="tm-wico">' + (act ? ICONS.watchSqOn : ICONS.watchSq) + '</span>' +
+      '<span class="ws-hubtxt"><b>Sur la montre · ' + n + " timer" + (n > 1 || n === 0 ? "s" : "") + " · " + state + '</b><span>' + n + "/5 timers enregistrés</span></span>" +
+      '<span class="tm-wchev">' + ICONS.chevR + "</span></button>";
+    // remplace l’ancienne carte « Timer envoyé à la montre » si présente, sinon insère avant les modes
+    if (/<button type="button" class="tm-card tm-wcard"[\s\S]*?<\/button>/.test(html)) html = html.replace(/<button type="button" class="tm-card tm-wcard"[\s\S]*?<\/button>/, card);
+    else html = html.replace('<div class="tm-modes">', card + '<div class="tm-modes">');
+    // icône montre des préréglages : ajoute à la montre
+    loadPresets().forEach(function (p) {
+      var on = onWatch(p.uid);
+      var re = new RegExp('<button type="button" class="tm-wsend( on)?" data-tm="preset-send" data-id="' + p.id.replace(/[.*+?^${}()|[\]\\]/g, "\\$") + '"[^>]*>[\\s\\S]*?</button>');
+      html = html.replace(re, '<button type="button" class="tm-wsend' + (on ? " on" : "") + '" data-tm="preset-send" data-id="' + esc(p.id) + '" aria-pressed="' + (on ? "true" : "false") + '" aria-label="' + (on ? esc(p.name) + " est sur la montre" : "Ajouter " + esc(p.name) + " à la montre") + '">' + (on ? ICONS.watchSqOn : ICONS.watchSq) + "</button>");
+    });
+    html = html.replace("L’icône montre choisit le timer à envoyer.", "L’icône montre ajoute le timer à la montre.");
+    if (watchMsg && html.indexOf("tm-wmsg") < 0) html = html.replace(/<\/div>\s*$/, '<div class="tm-wmsg" role="status">' + esc(watchMsg) + "</div></div>");
+    return html;
+  };
+
+  /* ---------- Écran « Sur la montre » ---------- */
+  function bannerHtml() {
+    var act = watchSet.activeTimerId ? watchSet.timers.filter(function (t) { return t.id === watchSet.activeTimerId; })[0] : null;
+    if (act) return '<div class="ws-banner on"><span class="ws-bico">' + ICONS.watchSqOn + '</span><span><b>Actif à la prochaine séance</b><span>' + esc(act.name) + " · démarre avec ton activité</span></span></div>";
+    return '<div class="ws-banner"><span class="ws-bico">' + ICONS.watchSq + '</span><span><b>Aucun timer actif · course libre</b><span>Active un timer pour ta prochaine séance.</span></span></div>';
+  }
+  function watchRowHtml(it) {
+    var active = watchSet.activeTimerId === it.id;
+    var menu = watchMenuId === it.id;
+    return '<div class="ws-item">' +
+      '<div class="tm-swipe ws-swipe' + (menu ? " menu" : "") + '" data-swipe-id="w:' + esc(it.id) + '">' +
+      '<button type="button" class="tm-swipe-del ws-del" data-tm="w-remove-ask" data-id="' + esc(it.id) + '" tabindex="-1" aria-label="Retirer ' + esc(it.name) + ' de la montre">' + ICONS.trash + "<span>Retirer</span></button>" +
+      '<div class="tm-prow ws-row' + (active ? " active" : "") + '">' +
+      '<button type="button" class="ws-open" data-tm="w-detail" data-id="' + esc(it.id) + '" aria-label="Détail de ' + esc(it.name) + '">' +
+      '<span class="ws-name">' + esc(it.name) + '</span><span class="ws-sub">' + esc(itemSub(it)) + "</span>" + itemStatusHtml(it) + "</button>" +
+      '<span class="ws-chev" aria-hidden="true">' + ICONS.chevR + "</span>" +
+      '<button type="button" class="ws-more" data-tm="w-menu" data-id="' + esc(it.id) + '" aria-haspopup="menu" aria-expanded="' + (menu ? "true" : "false") + '" aria-label="Options de ' + esc(it.name) + '">' + ICONS.dots + "</button>" +
+      '<span class="ws-tgwrap"><span class="ws-tglbl' + (active ? " on" : "") + '">Actif</span><button type="button" class="tm-tg' + (active ? " on" : "") + '" role="switch" aria-checked="' + (active ? "true" : "false") + '" data-tm="w-active" data-id="' + esc(it.id) + '" aria-label="Actif : ' + esc(it.name) + '"></button></span>' +
+      "</div></div>" +
+      (menu ? '<div class="ws-menu" role="menu"><button type="button" role="menuitem" data-tm="w-detail" data-id="' + esc(it.id) + '">Voir le détail</button><button type="button" role="menuitem" class="danger" data-tm="w-remove-ask" data-id="' + esc(it.id) + '">' + ICONS.trash + "Retirer de la montre</button></div>" : "") +
+      "</div>";
+  }
+  function pairingHtml() {
+    var devs = watchSet.devices || [];
+    var h = '<div class="tm-sec ws-pairsec"><span class="tm-eye">Appairage de la montre</span></div><div class="tm-card ws-pair">';
+    h += '<p class="ws-pairtxt">Crée un code d’appairage, puis colle-le dans les réglages Connect IQ du champ <b>VFC Botty Timer</b>.</p>';
+    if (devs.length) {
+      h += '<div class="ws-devs">' + devs.map(function (d, i) {
+        var when = d.lastAckAt ? "Dernière synchro " + fmtWhen(d.lastAckAt) : "Pas encore synchronisée";
+        return '<div class="ws-dev"><span class="ws-devico">' + ICONS.watchSq + '</span><span class="ws-devtxt"><b>' + esc(d.label || ("Montre " + (i + 1))) + "</b><span>" + esc(when) + "</span></span>" +
+          '<button type="button" class="ws-revoke" data-tm="pair-revoke-ask" data-id="' + esc(d.id) + '">Révoquer</button></div>';
+      }).join("") + "</div>";
+    } else h += '<div class="ws-nodev">Aucune montre appairée.</div>';
+    if (pairToken) {
+      h += '<div class="ws-token" role="status"><span class="ws-tlbl">Code d’appairage · affiché une seule fois</span><code id="ws-token">' + esc(pairToken) + '</code>' +
+        '<div class="ws-tbtns"><button type="button" class="ws-copy" data-tm="pair-copy">Copier</button><button type="button" class="ws-hide" data-tm="pair-hide">Masquer</button></div>' +
+        '<p>Colle ce code dans le champ « Jeton » ou « Code d’appairage » des réglages Connect IQ de <b>VFC Botty Timer</b>. Il ne sera plus affiché ensuite : en cas de perte, crée un nouveau code.</p></div>';
+    }
+    h += '<button type="button" class="ws-pairbtn" data-tm="pair-create">' + (devs.length ? "Créer un nouveau code d’appairage" : "Créer un code d’appairage") + "</button>";
+    if (pairMsg) h += '<div class="tm-wmsg" role="status">' + esc(pairMsg) + "</div>";
+    return h + "</div>";
+  }
+  function watchScreenHtml() {
+    var n = watchSet.timers.length;
+    var full = n >= 5;
+    var body;
+    if (!n) {
+      body = '<div class="tm-card ws-empty"><span class="ws-emptyico">' + ICONS.watchSq + '</span><b>Aucun timer sur la montre</b><p>Ajoute jusqu’à 5 timers, puis active celui de ta prochaine séance.</p>' +
+        '<button type="button" class="ws-emptybtn" data-tm="w-add">Ajouter depuis mes timers</button></div>';
+    } else {
+      body = bannerHtml() + '<div class="ws-list">' + watchSet.timers.map(watchRowHtml).join("") + "</div>" +
+        '<p class="ws-help">Touche un timer pour voir le détail.<br>Un seul timer peut être actif. Glisse une ligne vers la gauche pour le retirer.</p>';
+    }
+    var bottom = n ? '<div class="ws-bottom">' + (full ? '<div class="ws-limit"><b>5 timers max</b><span> · Retire un timer pour en ajouter un</span></div>' : "") +
+      '<button type="button" class="ws-add" data-tm="w-add"' + (full ? ' disabled aria-disabled="true"' : "") + '>' + ICONS.plus + "<span>Ajouter à la montre</span></button></div>" : "";
+    var note = "";
+    if (apiState === "noauth") note = '<div class="tm-wmsg" role="status">Ajoute ton jeton API dans les réglages pour voir les timers de la montre.</div>';
+    else if (apiState === "offline") note = '<div class="tm-wmsg" role="status">Hors connexion · état de la montre indisponible.</div>';
+    return '<div class="tm-wrap ws-wrap">' +
+      '<div class="tm-nav ws-nav"><button type="button" class="tm-back" data-tm="hub">' + ICONS.back + 'Timers</button><h2 class="ws-title">Sur la montre</h2><span class="ws-count' + (full ? " full" : "") + '">' + n + "/5</span></div>" +
+      note + body + bottom + pairingHtml() +
+      (watchMsg ? '<div class="tm-wmsg" role="status">' + esc(watchMsg) + "</div>" : "") +
+      "</div>" + (watchPicker ? pickerHtml() : "") + (watchDetailId ? detailHtml(watchDetailId) : "") + confirmHtml() + pairConfirmHtml();
+  }
+  function pickerHtml() {
+    var lib = loadPresets();
+    var full = watchSet.timers.length >= 5;
+    var rows = lib.map(function (p) {
+      var already = onWatch(p.uid);
+      var meta = MODE_META[p.cfg.kind] || MODE_META.emom;
+      var dis = already || full;
+      return '<button type="button" class="ws-pick' + (already ? " already" : "") + '" data-tm="w-pick" data-id="' + esc(p.id) + '"' + (dis ? " disabled" : "") + '>' +
+        '<span class="tm-badge ' + meta.color + '">' + ICONS[meta.icon] + '</span><span class="ws-picktxt"><b>' + esc(p.name) + "</b><span>" + esc(kindLabel(presetKind(p))) + (totalOf(p.cfg) ? " · " + fmt(totalOf(p.cfg)) : "") + "</span></span>" +
+        (already ? '<span class="ws-pickstate">Sur la montre</span>' : '<span class="ws-pickadd">' + ICONS.plus + "</span>") + "</button>";
+    }).join("");
+    return '<div class="tm-sheetback ws-back" data-tm="w-pick-close"><div class="tm-sheet ws-sheet" role="dialog" aria-label="Ajouter à la montre">' +
+      '<div class="ws-grab"></div><div class="ws-sheethead"><span></span><b>Ajouter à la montre</b><button type="button" class="ws-x" data-tm="w-pick-close" aria-label="Fermer">' + ICONS.close + "</button></div>" +
+      '<p class="ws-pickhelp">' + (full ? "<b>5 timers max</b> · retire un timer pour en ajouter un." : "Choisis un timer de ta bibliothèque. Il est ajouté désactivé.") + "</p>" +
+      '<div class="ws-picklist">' + (rows || '<div class="tm-empty">Aucun timer dans ta bibliothèque.</div>') + "</div></div></div>";
+  }
+  function confirmHtml() {
+    if (!watchConfirm) return "";
+    return '<div class="ws-modalback" data-tm="w-remove-cancel"><div class="ws-modal" role="alertdialog" aria-labelledby="ws-cf-t">' +
+      '<b id="ws-cf-t">Retirer de la montre ?</b><p>« ' + esc(watchConfirm.name) + ' » sera retiré de la montre à la prochaine synchronisation. Il restera dans les Timers.</p>' +
+      '<div class="ws-modalbtns"><button type="button" data-tm="w-remove-cancel">Annuler</button><button type="button" class="danger" data-tm="w-remove-ok">Retirer</button></div></div></div>';
+  }
+  function pairConfirmHtml() {
+    if (!pairConfirmId) return "";
+    return '<div class="ws-modalback" data-tm="pair-revoke-cancel"><div class="ws-modal" role="alertdialog">' +
+      '<b>Révoquer cette montre ?</b><p>Elle ne pourra plus récupérer tes timers tant qu’un nouveau code n’aura pas été collé dans ses réglages.</p>' +
+      '<div class="ws-modalbtns"><button type="button" data-tm="pair-revoke-cancel">Annuler</button><button type="button" class="danger" data-tm="pair-revoke-ok">Révoquer</button></div></div></div>';
+  }
+
+  /* ---------- Fiche détail (lecture seule) ---------- */
+  function roleInfo(role) {
+    if (role === "warmup") return { label: "Échauffement", cls: "warm" };
+    if (role === "cooldown") return { label: "Retour au calme", cls: "cool" };
+    if (role === "recovery") return { label: "Récupération", cls: "rec" };
+    return { label: "Travail", cls: "work" };
+  }
+  function transTxt(rest) { return rest > 0 ? "Transition " + rest + " s" : "Sans transition"; }
+  function tlBlock(num, name, role, rest, dur, sub) {
+    var ri = roleInfo(role);
+    return '<div class="wd-step"><span class="wd-num">' + num + '</span><span class="wd-txt"><b>' + esc(name) + '</b><span><i class="wd-dot ' + ri.cls + '"></i>' + ri.label + " · " + esc(sub != null ? sub : transTxt(rest)) + '</span></span><span class="wd-dur">' + fmt(dur) + "</span></div>";
+  }
+  function timelineHtml(c) {
+    var num = 0, html = "", count = 0;
+    if (isSeq(c)) {
+      ensureSequence(c);
+      count = blockCount(c);
+      c.sequence.forEach(function (it, si) {
+        if (it.type === "series") {
+          var one = seriesOne(it);
+          var work = it.blocks.reduce(function (a, b) { return a + (b.workSec || 0); }, 0);
+          var rest = it.blocks.reduce(function (a, b) { return a + (b.restSec || 0); }, 0);
+          html += '<div class="wd-series"><div class="wd-shead"><span><b>' + esc(it.name && it.name !== "Série" ? it.name : "Série") + " · " + it.repeats + " répétition" + (it.repeats > 1 ? "s" : "") + '</b><span>Sous-total : ' + fmt(one) + " × " + it.repeats + " = <em>" + fmt(one * it.repeats) + '</em></span></span><span class="wd-x">×' + it.repeats + "</span></div>";
+          it.blocks.forEach(function (b) { num++; html += tlBlock(num, b.name, b.role || "work", b.restSec, b.workSec); });
+          if (rest > 0) html += '<div class="wd-sfoot">Travail ' + fmt(work) + " × " + it.repeats + " = " + fmt(work * it.repeats) + " + transitions " + fmt(rest * it.repeats) + "</div>";
+          html += "</div>";
+        } else {
+          num++;
+          html += tlBlock(num, it.name, inferredRole(c, si), it.restSec, it.workSec);
+        }
+      });
+      return { html: html, count: count + " bloc" + (count > 1 ? "s" : ""), note: "" };
+    }
+    if (c.kind === "emom") {
+      var blocks = c.blocks || [];
+      var cyc = Math.max(1, c.cycles || 1);
+      var iv = c.blockSec || 60;
+      var totalIv = blocks.length * cyc;
+      html += '<div class="wd-series"><div class="wd-shead"><span><b>EMOM · toutes les ' + fmt(iv) + '</b><span>' + totalIv + " intervalle" + (totalIv > 1 ? "s" : "") + " de " + fmt(iv) + (blocks.length > 1 ? " · " + blocks.length + " blocs × " + cyc : "") + '</span></span><span class="wd-x">×' + totalIv + "</span></div>";
+      blocks.forEach(function (b, i) {
+        num++;
+        var sub;
+        if (c.restRemainder) sub = "Travail · récup = reste du bloc";
+        else if (c.restSec > 0) sub = "Travail " + fmt(c.workSec) + " · Récupération " + fmt(c.restSec);
+        else sub = "Sans transition";
+        html += tlBlock(num, b.name || ("Bloc " + (i + 1)), "work", 0, c.restRemainder ? iv : (c.workSec || iv), sub);
+      });
+      html += "</div>";
+      return { html: html, count: "", note: "" };
+    }
+    if (c.kind === "amrap") {
+      html += tlBlock(1, "AMRAP", "work", 0, c.duration);
+      return { html: html, count: "", note: "Fais le maximum de tours pendant " + fmt(c.duration) + ". Le compte à rebours porte sur toute la durée." };
+    }
+    if (c.kind === "intervals") {
+      var sets = Math.max(1, c.sets || 1), rounds = Math.max(1, c.rounds || 1);
+      var head = sets > 1 ? sets + " séries × " + rounds + " tours" : rounds + " tour" + (rounds > 1 ? "s" : "");
+      html += '<div class="wd-series"><div class="wd-shead"><span><b>' + esc("Intervalles " + c.work + "/" + c.rest) + '</b><span>' + head + " · Travail " + fmt(c.work) + " / Récupération " + fmt(c.rest) + (sets > 1 ? " · repos " + fmt(c.setRest) + " entre séries" : "") + '</span></span><span class="wd-x">×' + (sets * rounds) + "</span></div>";
+      html += tlBlock(1, "Travail", "work", 0, c.work);
+      html += tlBlock(2, "Récupération", "recovery", 0, c.rest);
+      html += '<div class="wd-sfoot">La dernière récupération est omise.</div></div>';
+      return { html: html, count: "", note: "" };
+    }
+    html += tlBlock(1, "For Time", "work", 0, c.capOn ? c.cap : 0, c.capOn ? "Chrono croissant · plafond " + fmt(c.cap) : "Chrono croissant · sans limite");
+    return { html: html, count: "", note: c.capOn ? "Chronomètre croissant : arrête le timer quand tu as fini, ou au plafond de " + fmt(c.cap) + "." : "Chronomètre croissant, sans limite de temps." };
+  }
+  function detailHtml(id) {
+    var it = watchItem(id);
+    if (!it) return "";
+    var p = presetByUid(id);
+    var c = p ? normCfg(clone(p.cfg)) : null;
+    var active = watchSet.activeTimerId === id;
+    var pending = !(it.status === "on_watch" || (it.status !== "pending" && it.lastAckAt));
+    var kind = itemKind(it);
+    var tot = itemTotal(it);
+    var tl = c ? timelineHtml(c) : { html: '<div class="wd-step"><span class="wd-txt"><b>Détail indisponible</b><span>Ce timer n’est pas dans la bibliothèque de cet appareil.</span></span></div>', count: "", note: "" };
+    var vib = c ? c.watchVibration !== false : true, beep = c ? c.watchBeep !== false : true;
+    var bg = c && c.watchBackground === "black" ? "black" : "stadium_night";
+    var statusChip = active ? '<span class="wd-chip on"><i></i>Actif</span>' : (pending ? '<span class="wd-chip wait"><i></i>En attente de synchro</span>' : '<span class="wd-chip"><i></i>Inactif</span>');
+    var tgSub = active ? "Désactive-le pour une course libre." : pending ? "En attente de la prochaine synchronisation." : "Un seul timer peut être actif à la fois.";
+    if (active && pending) tgSub = "Démarre avec la prochaine activité.";
+    var totTxt = kind === "fortime" && !tot ? "∞" : fmt(tot);
+    return '<div class="tm-sheetback ws-back" data-tm="w-detail-close"><div class="tm-sheet ws-sheet wd" role="dialog" aria-label="Détail du timer">' +
+      '<div class="ws-grab"></div><div class="ws-sheethead"><span></span><b>Détail du timer</b><button type="button" class="ws-x" data-tm="w-detail-close" aria-label="Fermer">' + ICONS.close + "</button></div>" +
+      '<div class="wd-head"><div class="wd-hl"><h3>' + esc(it.name) + '</h3><div class="wd-chips"><span class="wd-kind">' + kindLabel(kind) + "</span>" + statusChip + '</div></div><div class="wd-hr"><b>' + totTxt + '</b><span>' + (kind === "fortime" ? "Plafond" : "Durée totale") + "</span></div></div>" +
+      '<div class="wd-sec"><span>Déroulement</span>' + (tl.count ? "<span>" + tl.count + "</span>" : "") + "</div>" +
+      '<div class="tm-card wd-tl">' + tl.html + (tl.note ? '<p class="wd-note">' + esc(tl.note) + "</p>" : "") +
+      '<div class="wd-total"><b>Total</b><span>' + totTxt + "</span></div></div>" +
+      '<div class="tm-card wd-meta"><div><span>Alertes</span><b>' + (vib ? "Vibrations activées" : "Vibrations désactivées") + " · " + (beep ? "Bips activés" : "Bips désactivés") + '</b></div><div><span>Fond</span><b><i class="wd-bg ' + bg + '"></i>' + (bg === "black" ? "Noir" : "Stade la nuit") + "</b></div></div>" +
+      '<div class="tm-card wd-act"><span class="wd-acttxt"><b>Activer sur la montre</b><span>' + tgSub + '</span></span><button type="button" class="tm-tg' + (active ? " on" : "") + '" role="switch" aria-checked="' + (active ? "true" : "false") + '" data-tm="w-active" data-id="' + esc(id) + '" aria-label="Activer sur la montre"></button></div>' +
+      '<div class="wd-btns"><button type="button" class="wd-edit" data-tm="w-edit" data-id="' + esc(id) + '"' + (p ? "" : " disabled") + '>Modifier</button><button type="button" class="wd-remove" data-tm="w-remove-ask" data-id="' + esc(id) + '">Retirer de la montre</button></div>' +
+      "</div></div>";
+  }
+
+  /* ---------- Rendu ---------- */
+  var _renderView140 = renderView;
+  renderView = function () {
+    if (root && view === "watch") {
+      var scroll = root.scrollTop;
+      var sheetScroll = 0;
+      var sh = root.querySelector(".ws-sheet"); if (sh) sheetScroll = sh.scrollTop;
+      root.innerHTML = watchScreenHtml();
+      root.scrollTop = scroll;
+      sh = root.querySelector(".ws-sheet"); if (sh && sheetScroll) sh.scrollTop = sheetScroll;
+      if (openSwipeId && String(openSwipeId).indexOf("w:") === 0) {
+        Array.prototype.forEach.call(root.querySelectorAll(".ws-swipe"), function (w) { if (w.getAttribute("data-swipe-id") === openSwipeId) openSwipe(w); });
+      }
+      return;
+    }
+    _renderView140();
+  };
+
+  /* ---------- Clics ---------- */
+  var _onClick140 = onClick;
+  onClick = function (ev) {
+    var t = ev.target.closest("[data-tm]");
+    var onBack = ev.target.classList && (ev.target.classList.contains("ws-back") || ev.target.classList.contains("ws-modalback"));
+    if (!t && !onBack) { if (watchMenuId) { watchMenuId = null; renderView(); } return _onClick140(ev); }
+    if (onBack && (!t || t === ev.target)) {
+      if (ev.target.classList.contains("ws-modalback")) { watchConfirm = null; pairConfirmId = null; }
+      else if (watchDetailId) watchDetailId = null; else watchPicker = false;
+      renderView(); return;
+    }
+    if (!t || !root.contains(t)) return _onClick140(ev);
+    var a = t.getAttribute("data-tm");
+    var id = t.getAttribute("data-id");
+    if (a === "watch-screen") { view = "watch"; watchMsg = ""; watchMenuId = null; openSwipeId = null; renderView(); root.scrollTop = 0; refreshWatchSet(); syncFromServer(); return; }
+    if (a === "hub" && view === "watch") { view = "hub"; watchDetailId = null; watchPicker = false; watchMsg = ""; renderView(); root.scrollTop = 0; return; }
+    if (a === "w-detail") { watchDetailId = id; watchMenuId = null; renderView(); return; }
+    if (a === "w-detail-close") { watchDetailId = null; renderView(); return; }
+    if (a === "w-menu") { watchMenuId = watchMenuId === id ? null : id; renderView(); return; }
+    if (a === "w-active") { watchMsg = ""; setActive(id); return; }
+    if (a === "w-remove-ask") {
+      var it = watchItem(id);
+      watchConfirm = { id: id, name: it ? it.name : "Ce timer" }; watchMenuId = null;
+      renderView(); return;
+    }
+    if (a === "w-remove-cancel") { watchConfirm = null; openSwipeId = null; renderView(); return; }
+    if (a === "w-remove-ok") { if (watchConfirm) removeFromWatch(watchConfirm.id); return; }
+    if (a === "w-add") { if (watchSet.timers.length >= 5) return; watchPicker = true; watchMsg = ""; renderView(); return; }
+    if (a === "w-pick-close") { watchPicker = false; renderView(); return; }
+    if (a === "w-pick") {
+      var p = findPreset(id);
+      if (!p) return;
+      addToWatch(p, false).then(function () { if (onWatch(p.uid)) watchPicker = false; renderView(); });
+      return;
+    }
+    if (a === "w-edit") {
+      var pe = presetByUid(id);
+      if (!pe) return;
+      watchDetailId = null; watchReturn = "watch";
+      openConfig(pe.cfg, pe.id);
+      return;
+    }
+    if (a === "hub" && view === "config" && watchReturn === "watch") {
+      watchReturn = "hub"; view = "watch"; blockSheet = null; renderView(); root.scrollTop = 0; syncFromServer(); return;
+    }
+    if (a === "preset-send") {
+      var ps = findPreset(id);
+      if (!ps) return;
+      watchMsg = "";
+      if (onWatch(ps.uid)) { view = "watch"; renderView(); root.scrollTop = 0; refreshWatchSet(); return; }
+      addToWatch(ps, false).then(function () { if (onWatch(ps.uid)) watchMsg = "« " + ps.name + " » ajouté à la montre. Active-le depuis « Sur la montre »."; if (view === "hub") renderView(); });
+      return;
+    }
+    if (a === "send-watch" || a === "watch-toggle") {
+      if (view === "config") commitFocusedMs();
+      normCfg(cfg);
+      var cp = currentPreset();
+      if (a === "watch-toggle" && cp && onWatch(cp.uid)) { watchMsg = "Ce timer est sur la montre. Pour le retirer, passe par l’écran « Sur la montre »." ; renderView(); return; }
+      var bad = longNamesIn(cfg);
+      if (bad.length) { watchMsg = "Corrige le nom « " + bad[0] + " » avant l’envoi à la montre (18 caractères maximum)."; renderView(); return; }
+      var pc = persistCurrent();
+      addToWatch(pc, true).then(function () { if (onWatch(pc.uid)) watchMsg = "« " + pc.name + " » ajouté et activé sur la montre."; renderView(); });
+      return;
+    }
+    if (a === "pair-create") {
+      pairMsg = "";
+      apiCall("POST", "/api/timers/watch/devices", {}).then(function (r) {
+        if ((r.ok || r.status === 201) && r.json && r.json.token) { pairToken = r.json.token; pairMsg = ""; }
+        else pairMsg = apiProblem(r, "Création du code impossible.");
+        renderView();
+        return refreshWatchSet();
+      });
+      return;
+    }
+    if (a === "pair-copy") {
+      var done = function () { pairMsg = "Code copié."; renderView(); };
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(pairToken || "").then(done, function () { fallbackCopy(); done(); });
+        else { fallbackCopy(); done(); }
+      } catch (e) { fallbackCopy(); done(); }
+      return;
+    }
+    if (a === "pair-hide") { pairToken = null; pairMsg = ""; renderView(); return; }
+    if (a === "pair-revoke-ask") { pairConfirmId = id; renderView(); return; }
+    if (a === "pair-revoke-cancel") { pairConfirmId = null; renderView(); return; }
+    if (a === "pair-revoke-ok") {
+      var did = pairConfirmId; pairConfirmId = null;
+      apiCall("DELETE", "/api/timers/watch/devices/" + encodeURIComponent(did)).then(function (r) {
+        pairMsg = r.ok || r.status === 404 ? "Montre révoquée." : apiProblem(r, "Révocation impossible.");
+        return refreshWatchSet();
+      });
+      return;
+    }
+    if (watchMenuId) watchMenuId = null;
+    _onClick140(ev);
+  };
+  function fallbackCopy() {
+    try { var ta = document.createElement("textarea"); ta.value = pairToken || ""; document.body.appendChild(ta); ta.select(); document.execCommand("copy"); document.body.removeChild(ta); } catch (e) {}
+  }
+
+  /* ---------- Section montre de l’éditeur : état « sur la montre » ---------- */
+  var _watchSectionHtml = watchSectionHtml;
+  watchSectionHtml = function (c) {
+    var html = _watchSectionHtml(c);
+    var p = currentPreset();
+    var on = !!(p && onWatch(p.uid));
+    html = html.replace(/<button type="button" class="tm-tg( on)?" role="switch" aria-checked="(true|false)" data-tm="watch-toggle"/, '<button type="button" class="tm-tg' + (on ? " on" : "") + '" role="switch" aria-checked="' + (on ? "true" : "false") + '" data-tm="watch-toggle"');
+    html = html.replace("Ce timer devient le timer actif sur la montre", on ? "Sur la montre · gère-le depuis « Sur la montre »" : "L’ajoute à la montre et l’active");
+    return html;
+  };
+  var _openConfig140 = openConfig;
+  openConfig = function (c, from) { if (view !== "watch") watchReturn = "hub"; _openConfig140(c, from); };
+
 })();
 
 /* v1.4.25 — mise à jour automatique de la PWA, sans effacer les données locales */
