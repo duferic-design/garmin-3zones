@@ -15,7 +15,7 @@
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
   <link rel="manifest" href="manifest.webmanifest">
   <title>VFC Botty</title>
-  <!-- PWA v1.4.46 -->
+  <!-- PWA v1.4.47 -->
   <style id="a1-style">
     :root {
       color-scheme: dark;
@@ -602,6 +602,56 @@
     .pm-cta svg { width: 18px; height: 18px; }
     .pm-cta[disabled] { opacity: 0.7; cursor: progress; }
   
+    /* Variations Poids & Mensurations : couleur neutre, indépendante du signe. */
+    .pm-var { display: inline-flex; flex-wrap: wrap; align-items: baseline; column-gap: 5px; row-gap: 1px; font-size: 12px; line-height: 17px; color: var(--text-2); }
+    .pm-var-d { display: inline-block; font-weight: 650; color: var(--text-2); white-space: nowrap; padding: 0 5px; border-radius: 5px; background: color-mix(in srgb, var(--text-2) 10%, transparent); }
+    .pm-var-ref { font-weight: 400; color: var(--text-2); white-space: nowrap; }
+    .pm-var-none .pm-var-d { padding: 0; background: transparent; font-weight: 400; }
+    .pm-cell-var { margin-top: 7px; min-height: 17px; }
+    .pm-cell { display: flex; flex-direction: column; }
+    .pm-cell .pm-cell-var { margin-top: auto; padding-top: 7px; }
+    .pm-cell .mk { font-size: 12px; white-space: normal; overflow: visible; text-overflow: clip; }
+    .pm-wlk { font-size: 12px; }
+    .pm-wlv small, .pm-cell .mv small { margin-left: 3px; }
+    .pm-wr { justify-content: center; }
+    .pm-wr .pm-var { flex-direction: column; align-items: flex-end; row-gap: 4px; }
+    .pm-wr .pm-var-d { font-size: 14px; padding: 2px 7px; }
+    .pm-wr .pm-var-none .pm-var-d { padding: 0; }
+    .pm-foot { color: var(--text-2); }
+    .pm-btn, .pm-resume { position: relative; }
+    .pm-btn::after { content: ""; position: absolute; inset: -11px 0; }
+    .pm-resume::after { content: ""; position: absolute; inset: -8px 0; }
+    .pm-resume { height: 32px; }
+    .pm-cancel { min-width: 64px; min-height: 44px; padding: 0; display: inline-flex; align-items: center; justify-content: flex-end; align-self: center; }
+    .pm-sheet-body { padding: 10px 16px 6px; }
+    .pm-fgroup { padding: 12px; }
+    .pm-fg-head { margin-bottom: 7px; }
+    .pm-frow + .pm-frow { margin-top: 9px; }
+    .pm-field label { margin-bottom: 4px; white-space: normal; }
+    .pm-input { height: 44px; }
+    .pm-input.big { height: 48px; }
+    .pm-input .unit { color: var(--text-2); }
+    .pm-help { margin-top: 4px; min-height: 17px; white-space: normal; overflow: visible; text-overflow: clip; color: var(--text-2); }
+    .pm-field-big { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); align-items: center; gap: 12px; }
+    .pm-field-big .pm-help { margin-top: 0; }
+    .pm-hint { margin-top: 8px; font-size: 12px; }
+    .pm-status:empty { display: none; }
+    @media (prefers-color-scheme: dark) {
+      html[data-theme="auto"] .pm-cancel { color: #60A5FA; }
+      html[data-theme="auto"] .pm-resume { color: #93C5FD; }
+      html[data-theme="auto"] .pm-hint svg { color: #60A5FA; }
+      html[data-theme="auto"] .pm-fg-head .pm-eye svg { color: #2DD4BF; }
+      html[data-theme="auto"] .pm-status.err { color: #F87171; }
+    }
+    html[data-theme="dark"] .pm-hint svg { color: #60A5FA; }
+    html[data-theme="dark"] .pm-fg-head .pm-eye svg { color: #2DD4BF; }
+    @media (max-width: 360px) {
+      .pm-card { padding: 12px; }
+      .pm-cell .mk { font-size: 11px; }
+      .pm-var { font-size: 11.5px; column-gap: 4px; }
+      .pm-field-big { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+    }
+
 /* ===== v1.4.16 — Timers (bouton uniquement dans l'onglet ERGON) ===== */
 .timers-pill { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; border-radius: 999px; padding: 0 12px; font-size: 12.5px; font-weight: 700; color: #1D4ED8; background: rgba(37,99,235,0.10); border: 1px solid rgba(37,99,235,0.22); margin-right: auto; white-space: nowrap; }
 .timers-pill svg { width: 15px; height: 15px; }
@@ -3707,6 +3757,7 @@ html[data-theme="dark"] :is(#sessionSheet.a1-sheet, .a1-report) { --r3-blue: #60
       pmFlushPending();
     }
     function pmRefreshCard() {
+      pmUpdateSheet(document.getElementById("pmSheetBack"));
       if (state.tab !== "hebdo") return;
       var card = document.querySelector("section.pm-card");
       if (!card) return;
@@ -3735,11 +3786,49 @@ html[data-theme="dark"] :is(#sessionSheet.a1-sheet, .a1-report) { --r3-blue: #60
     }
     function pmFmt(v) { return v === null || v === undefined ? "—" : fr(v, 1); }
     function pmInputVal(v) { return v === null || v === undefined ? "" : fr(v, 1); }
-    function pmDeltaText(cur, prev, unit) {
-      if (cur === null || cur === undefined || prev === null || prev === undefined) return "";
-      var d = Math.round((cur - prev) * 10) / 10;
-      if (d === 0) return "=";
-      return (d > 0 ? "▲ +" : "▼ −") + fr(Math.abs(d), 1) + " " + unit;
+    // Dernière valeur connue de CE champ dans une semaine strictement antérieure.
+    function pmPrevField(weekId, key) {
+      var id = pmNormWeekId(weekId);
+      var ids = Object.keys(pmStore.entries).filter(function (k) {
+        var e = pmStore.entries[k];
+        return k < id && e && e[key] !== null && e[key] !== undefined && Number.isFinite(Number(e[key])) && Number(e[key]) > 0;
+      }).sort();
+      return ids.length ? pmStore.entries[ids[ids.length - 1]] : null;
+    }
+    function pmVariation(weekId, key, value) {
+      var f = PM_FIELDS.filter(function (x) { return x.k === key; })[0];
+      if (value === null || value === undefined) return { delta: "Non renseigné", ref: "" };
+      var prev = pmPrevField(weekId, key);
+      if (!prev) return { delta: "1re saisie", ref: "" };
+      var id = pmNormWeekId(weekId);
+      var d = (Math.round(value * 10) - Math.round(prev[key] * 10)) / 10;
+      var delta = (d > 0 ? "+" : d < 0 ? "−" : "") + fr(Math.abs(d), 1) + " " + f.unit;
+      var ref = "vs " + pmWeekShort(prev.weekId);
+      // Année affichée seulement pour une référence éloignée, afin d'éviter toute ambiguïté.
+      if (prev.weekId.slice(0, 4) !== id.slice(0, 4) &&
+          (Number(id.slice(0, 4)) - Number(prev.weekId.slice(0, 4))) * 52 + Number(id.slice(6)) - Number(prev.weekId.slice(6)) >= 26) ref += " (" + prev.weekId.slice(0, 4) + ")";
+      return { delta: delta, ref: ref };
+    }
+    function pmVariationHtml(weekId, key, value) {
+      var v = pmVariation(weekId, key, value);
+      return '<span class="pm-var' + (v.ref ? "" : " pm-var-none") + '"><span class="pm-var-d">' + esc(v.delta) + "</span>" +
+        (v.ref ? " " + '<span class="pm-var-ref">' + esc(v.ref) + "</span>" : "") + "</span>";
+    }
+    function pmUpdateSheet(back, onlyKey) {
+      var save = back && back.querySelector("[data-pm-save]");
+      if (!save) return;
+      var id = save.getAttribute("data-pm-save");
+      PM_FIELDS.forEach(function (f) {
+        if (onlyKey && onlyKey !== f.k) return;
+        var inp = back.querySelector('[data-pm-field="' + f.k + '"]');
+        var help = back.querySelector("#pm-help-" + f.k);
+        if (!inp || !help) return;
+        var raw = inp.value.trim();
+        var v = raw ? pmNum(raw) : null;
+        if (v !== null && (v <= 0 || v > f.max)) v = null;
+        if (v !== null) v = Math.round(v * 10) / 10;
+        help.innerHTML = (v === null ? '' : pmVariationHtml(id, f.k, v));
+      });
     }
     function pmSavedLabel(e) {
       if (!e || !e.updatedAt) return "";
@@ -3758,27 +3847,22 @@ html[data-theme="dark"] :is(#sessionSheet.a1-sheet, .a1-report) { --r3-blue: #60
       pmInitLocal();
       var id = pmNormWeekId(wk.weekId);
       var cur = pmEntry(id);
-      var prev = pmPrevRecorded(id);
-      var prevS = prev ? pmWeekShort(prev.weekId) : "";
       var html = '<section class="card pm-card" aria-label="Poids et mensurations" data-pm-week="' + esc(id) + '"><div class="pm-head">' +
         '<div class="pm-title"><span class="pm-ico">' + PM_RULER + '</span><span class="skpi-eyebrow">Poids &amp; Mensurations</span></div>' +
         '<button type="button" class="pm-btn" data-pm-open="' + esc(id) + '">' + PM_PENCIL + "Saisir / Modifier" + "</button></div>";
       if (!cur) {
-        html += '<div class="pm-empty"><p>Aucune mesure saisie pour cette semaine.</p>' +
-          (function () { var last = prev || pmLatestOther(id); if (!last) return ""; var ls = pmWeekShort(last.weekId); return '<div class="hint">' + (prev ? "Semaine précédente saisie · " : "Dernière saisie · ") + esc(ls) + (last.weightKg !== null ? " : " + esc(pmFmt(last.weightKg)) + " kg" : "") + "</div>"; })() +
-          "</div>";
+        html += '<div class="pm-empty"><p>Aucune mesure saisie pour cette semaine.</p></div>';
         return html + "</section>";
       }
-      var cmp = prev;
-      var wDelta = prev ? pmDeltaText(cur.weightKg, prev.weightKg, "kg") : "";
+      function valueHtml(f) {
+        return esc(pmFmt(cur[f.k])) + (cur[f.k] !== null && cur[f.k] !== undefined ? "<small>" + f.unit + "</small>" : "");
+      }
       html += '<div class="pm-weight"><div class="wl"><span class="pm-ico">' + PM_SCALE + '</span><div><div class="pm-wlk">Poids</div><div class="pm-wlv">' +
-        esc(pmFmt(cur.weightKg)) + "<small>kg</small></div></div></div>" +
-        '<div class="pm-wr">' + (wDelta ? '<span class="pm-delta blue">' + esc(wDelta + " vs " + prevS) + "</span>" : "") +
-        (prev && prev.weightKg !== null ? '<span class="prev">' + esc(prevS + " : " + pmFmt(prev.weightKg) + " kg") + "</span>" : "") + "</div></div>";
+        valueHtml(PM_FIELDS[0]) + "</div></div></div>" +
+        '<div class="pm-wr">' + pmVariationHtml(id, "weightKg", cur.weightKg) + "</div></div>";
       html += '<div class="pm-grid">' + PM_FIELDS.slice(1).map(function (f) {
-        var d = prev ? pmDeltaText(cur[f.k], prev[f.k], "cm") : "";
-        return '<div class="pm-cell"><div class="mk">' + esc(f.label) + '</div><div class="mrow"><span class="mv">' + esc(pmFmt(cur[f.k])) + "<small>cm</small></span>" +
-          (d ? '<span class="pm-delta">' + esc(d) + "</span>" : "") + "</div></div>";
+        return '<div class="pm-cell"><div class="mk">' + esc(f.label) + '</div><div class="mrow"><span class="mv">' + valueHtml(f) + "</span></div>" +
+          '<div class="pm-cell-var">' + pmVariationHtml(id, f.k, cur[f.k]) + "</div></div>";
       }).join("") + "</div>";
       var foot = pmSavedLabel(cur);
       if (cur.pending) foot = (foot ? foot + " · " : "") + "enregistré sur cet appareil, envoi à l’API en attente";
@@ -3786,11 +3870,10 @@ html[data-theme="dark"] :is(#sessionSheet.a1-sheet, .a1-report) { --r3-blue: #60
       return html + "</section>";
     }
 
-    function pmSheetField(f, cur, prev, big) {
-      var prevTxt = prev && prev[f.k] !== null && prev[f.k] !== undefined ? pmWeekShort(prev.weekId) + " : " + pmFmt(prev[f.k]) + " " + f.unit : "";
-      return '<div class="pm-field">' + (big ? "" : '<label for="pm-' + f.k + '">' + esc(f.label) + "</label>") +
-        '<div class="pm-input' + (big ? " big" : "") + '"><input id="pm-' + f.k + '" data-pm-field="' + f.k + '" type="text" inputmode="decimal" autocomplete="off" enterkeyhint="next" aria-label="' + esc(f.label + " (" + f.unit + ")") + '" value="' + esc(pmInputVal(cur ? cur[f.k] : null)) + '"><span class="unit">' + f.unit + "</span></div>" +
-        (prevTxt ? '<div class="pm-help">' + esc(prevTxt) + "</div>" : "") + "</div>";
+    function pmSheetField(f, cur, id, big) {
+      return '<div class="pm-field' + (big ? " pm-field-big" : "") + '">' + (big ? "" : '<label for="pm-' + f.k + '">' + esc(f.label) + "</label>") +
+        '<div class="pm-input' + (big ? " big" : "") + '"><input id="pm-' + f.k + '" data-pm-field="' + f.k + '" type="text" inputmode="decimal" autocomplete="off" enterkeyhint="next" aria-label="' + esc(f.label + " (" + f.unit + ")") + '" aria-describedby="pm-help-' + f.k + '" value="' + esc(pmInputVal(cur ? cur[f.k] : null)) + '"><span class="unit">' + f.unit + "</span></div>" +
+        '<div class="pm-help" id="pm-help-' + f.k + '">' + (cur && cur[f.k] !== null && cur[f.k] !== undefined ? pmVariationHtml(id, f.k, cur[f.k]) : "") + "</div></div>";
     }
     function openPmSheet(weekId) {
       var wk = weekById(weekId) || { weekId: weekId };
@@ -3801,12 +3884,12 @@ html[data-theme="dark"] :is(#sessionSheet.a1-sheet, .a1-report) { --r3-blue: #60
         '<div class="pm-sheet-nav"><div><h2>Poids &amp; Mensurations</h2><div class="ss">' + esc(hebdoWeekTitle(wk)) + '</div></div><button type="button" class="pm-cancel" data-pm-cancel>Annuler</button></div>' +
         '<div class="pm-sheet-body"><div class="pm-fgroup"><div class="pm-fg-head"><span class="pm-eye">' + PM_SCALE + "Poids</span>" +
         (prev ? '<button type="button" class="pm-resume" data-pm-resume>' + PM_UNDO + "Reprendre " + esc(pmWeekShort(prev.weekId)) + "</button>" : "") + "</div>" +
-        pmSheetField(PM_FIELDS[0], cur, prev, true) + "</div>" +
+        pmSheetField(PM_FIELDS[0], cur, id, true) + "</div>" +
         '<div class="pm-fgroup"><div class="pm-fg-head"><span class="pm-eye">' + PM_RULER + "Mensurations (cm)</span></div>" +
-        '<div class="pm-frow">' + pmSheetField(PM_FIELDS[1], cur, prev) + pmSheetField(PM_FIELDS[2], cur, prev) + "</div>" +
-        '<div class="pm-frow">' + pmSheetField(PM_FIELDS[3], cur, prev) + pmSheetField(PM_FIELDS[4], cur, prev) + "</div>" +
-        '<div class="pm-frow">' + pmSheetField(PM_FIELDS[5], cur, prev) + pmSheetField(PM_FIELDS[6], cur, prev) + "</div></div>" +
-        (prev ? '<div class="pm-hint">' + PM_UNDO + "<span><b>Reprendre " + esc(pmWeekShort(prev.weekId)) + "</b> pré-remplit les valeurs de la semaine précédente : il suffit d'ajuster ce qui a changé.</span></div>" : "") +
+        '<div class="pm-frow">' + pmSheetField(PM_FIELDS[1], cur, id) + pmSheetField(PM_FIELDS[2], cur, id) + "</div>" +
+        '<div class="pm-frow">' + pmSheetField(PM_FIELDS[3], cur, id) + pmSheetField(PM_FIELDS[4], cur, id) + "</div>" +
+        '<div class="pm-frow">' + pmSheetField(PM_FIELDS[5], cur, id) + pmSheetField(PM_FIELDS[6], cur, id) + "</div></div>" +
+        (prev ? '<div class="pm-hint">' + PM_UNDO + "<span><b>Reprendre " + esc(pmWeekShort(prev.weekId)) + "</b> recopie cette saisie : il suffit d'ajuster ce qui a changé.</span></div>" : "") +
         '<div class="pm-status" id="pmStatus" role="status" aria-live="polite"></div></div>' +
         '<div class="pm-cta-wrap"><button type="button" class="pm-cta" data-pm-save="' + esc(id) + '"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg> Enregistrer</button></div></div>';
       var back = openSheet(html);
@@ -3815,6 +3898,7 @@ html[data-theme="dark"] :is(#sessionSheet.a1-sheet, .a1-report) { --r3-blue: #60
         if (ev.target.closest("[data-pm-cancel]")) { back.remove(); return; }
         if (ev.target.closest("[data-pm-resume]") && prev) {
           PM_FIELDS.forEach(function (f) { var inp = back.querySelector('[data-pm-field="' + f.k + '"]'); if (inp) { inp.value = pmInputVal(prev[f.k]); inp.closest(".pm-input").classList.remove("bad"); } });
+          pmUpdateSheet(back);
           return;
         }
         var save = ev.target.closest("[data-pm-save]");
@@ -3826,6 +3910,7 @@ html[data-theme="dark"] :is(#sessionSheet.a1-sheet, .a1-report) { --r3-blue: #60
         var cleaned = inp.value.replace(/[^0-9.,]/g, "");
         if (cleaned !== inp.value) inp.value = cleaned;
         inp.closest(".pm-input").classList.remove("bad");
+        pmUpdateSheet(back, inp.getAttribute("data-pm-field"));
       });
       var first = back.querySelector('[data-pm-field="weightKg"]');
       if (first && !cur) setTimeout(function () { try { first.focus({ preventScroll: true }); } catch (e) {} }, 60);
@@ -7299,7 +7384,7 @@ html[data-theme="dark"] :is(#sessionSheet.a1-sheet, .a1-report) { --r3-blue: #60
     load().catch(fail);
   })();
   </script>
-  <script src="timers.js?v=1.4.46"></script>
-  <script src="nutrition-entry.js?v=1.4.46"></script>
+  <script src="timers.js?v=1.4.47"></script>
+  <script src="nutrition-entry.js?v=1.4.47"></script>
 </body>
 </html>
