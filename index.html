@@ -15,7 +15,7 @@
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
   <link rel="manifest" href="manifest.webmanifest">
   <title>VFC Botty</title>
-  <!-- PWA v1.4.41 -->
+  <!-- PWA v1.4.42 -->
   <style id="a1-style">
     :root {
       color-scheme: dark;
@@ -2466,7 +2466,7 @@ html[data-theme="dark"] :is(#sessionSheet.a1-sheet, .a1-report) { --r3-blue: #60
     .a1-gl { stroke: var(--a1-line); stroke-width: 1; stroke-dasharray: 3 4; }
     .a1-ax { fill: var(--a1-text2); font-size: 11px; font-family: inherit; }
     .a1-sep { height: 1px; background: var(--a1-line); margin: 12px 0; }
-    .a1-xlab { text-align: center; font-size: 11px; color: var(--a1-text2); margin-top: -2px; }
+    .a1-xlab { text-align: center; font-size: 11px; line-height: 16px; color: var(--a1-text2); margin: 6px 0 2px; }
     .a1-laps { margin-top: 14px; border-top: 1px solid var(--a1-line); padding-top: 12px; }
     .a1-laps h4 { font-size: 13px; line-height: 18px; font-weight: 700; margin: 0 0 6px; }
     .a1-laps table { width: 100%; border-collapse: collapse; font-size: 12px; }
@@ -2586,7 +2586,7 @@ html[data-theme="dark"] :is(#sessionSheet.a1-sheet, .a1-report) { --r3-blue: #60
     .a1-gl { stroke: var(--a1-line); stroke-width: 1; stroke-dasharray: 3 4; }
     .a1-ax { fill: var(--a1-text2); font-size: 11px; font-family: inherit; }
     .a1-sep { height: 1px; background: var(--a1-line); margin: 12px 0; }
-    .a1-xlab { text-align: center; font-size: 11px; color: var(--a1-text2); margin-top: -2px; }
+    .a1-xlab { text-align: center; font-size: 11px; line-height: 16px; color: var(--a1-text2); margin: 6px 0 2px; }
     .a1-laps { margin-top: 14px; border-top: 1px solid var(--a1-line); padding-top: 12px; }
     .a1-laps h4 { font-size: 13px; line-height: 18px; font-weight: 700; margin: 0 0 6px; }
     .a1-laps table { width: 100%; border-collapse: collapse; font-size: 12px; }
@@ -6275,9 +6275,9 @@ html[data-theme="dark"] :is(#sessionSheet.a1-sheet, .a1-report) { --r3-blue: #60
       return m + ":" + String(s).padStart(2, "0");
     }
     function a1TimeAxis(sec) {
-      var n = Math.max(0, Math.round(num(sec) || 0));
-      var h = Math.floor(n / 3600), m = Math.floor((n % 3600) / 60), s = n % 60;
-      return h + ":" + String(m).padStart(2, "0") + ":" + String(s).padStart(2, "0");
+      var n = Math.max(0, Math.round((num(sec) || 0) / 60));
+      var h = Math.floor(n / 60), m = n % 60;
+      return h + ":" + String(m).padStart(2, "0");
     }
     function a1SpeedSeries(kind, pts) {
       return (pts || []).filter(function (p) { return p && num(p.t) != null; }).map(function (p) {
@@ -6447,7 +6447,7 @@ html[data-theme="dark"] :is(#sessionSheet.a1-sheet, .a1-report) { --r3-blue: #60
       var lo = Math.min.apply(null, vals), hi = Math.max.apply(null, vals);
       var pad = Math.max(opt.pad || 1, (hi - lo) * 0.12);
       var scale = a1Nice(Math.max(opt.floor == null ? -Infinity : opt.floor, lo - pad), hi + pad, opt.steps);
-      var w = 345, h = opt.axis ? 158 : 138, left = 42, right = 10, top = 10, bottom = opt.axis ? 28 : 10;
+      var w = 345, h = opt.axis ? 162 : 138, left = 42, right = 10, top = 10, bottom = opt.axis ? 32 : 10;
       var pw = w - left - right, ph = h - top - bottom;
       var t0 = series[0].t, t1 = series[series.length - 1].t;
       if (!(t1 > t0)) t1 = t0 + 1;
@@ -6473,18 +6473,193 @@ html[data-theme="dark"] :is(#sessionSheet.a1-sheet, .a1-report) { --r3-blue: #60
       });
       svg += '<path d="' + d + '" fill="none" stroke="' + opt.color + '" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>';
       if (opt.axis) {
-        var ticks = [0, 0.25, 0.5, 0.75, 1];
-        ticks.forEach(function (f, i) {
-          var t = t0 + (t1 - t0) * f;
-          var anchor = i === 0 ? "start" : i === ticks.length - 1 ? "end" : "middle";
-          svg += '<text class="a1-ax" x="' + X(t).toFixed(1) + '" y="' + (h - 1) + '" text-anchor="' + anchor + '">' + a1TimeAxis(t - t0) + "</text>";
+        var span = t1 - t0;
+        function makeTicks(minutes) {
+          var out = [];
+          for (var t = 0; t <= span + 1e-6; t += minutes * 60) out.push(t);
+          return out;
+        }
+        var ticks = null, bestDistance = Infinity;
+        [5, 10, 15, 20, 30].forEach(function (m) {
+          var candidate = makeTicks(m);
+          if (candidate.length >= 4 && candidate.length <= 6 && Math.abs(candidate.length - 5) < bestDistance) {
+            ticks = candidate; bestDistance = Math.abs(candidate.length - 5);
+          }
+        });
+        if (!ticks) {
+          var extra = span < 15 * 60 ? [1, 2, 3] : [60, 120, 180, 240, 360, 480];
+          ticks = makeTicks(extra[extra.length - 1]);
+          for (var e = 0; e < extra.length; e++) {
+            var fallback = makeTicks(extra[e]);
+            if (fallback.length <= 6) { ticks = fallback; break; }
+          }
+        }
+        ticks.forEach(function (t, i) {
+          var x = X(t0 + t);
+          var anchor = i === 0 ? "start" : (x > w - 18 ? "end" : "middle");
+          svg += '<text class="a1-ax a1-time" x="' + x.toFixed(1) + '" y="' + (h - bottom + 20) + '" text-anchor="' + anchor + '">' + a1TimeAxis(t) + "</text>";
         });
       }
       return svg + "</svg>";
     }
+    function a1DetectRunIntervals(s, data) {
+      if (!data || data.available === false || !Array.isArray(data.points)) return [];
+      var raw = data.points.filter(function (p) { return p && p.t != null && num(p.t) != null; }).slice().sort(function (a, b) { return Number(a.t) - Number(b.t); });
+      if (raw.length < 6) return [];
+      var sp = a1SpeedSeries("run", raw);
+      var start = Number(raw[0].t), end = Number(raw[raw.length - 1].t);
+      if (!(end - start >= 180)) return [];
+      var step = 10, n = Math.ceil((end - start) / step);
+      function interp(key, t) {
+        var lo = 0, hi = raw.length - 1;
+        while (lo < hi) { var mid = Math.floor((lo + hi + 1) / 2); if (Number(raw[mid].t) <= t) lo = mid; else hi = mid - 1; }
+        var a = raw[lo], b = raw[Math.min(raw.length - 1, lo + 1)];
+        var va = a[key] == null ? null : num(a[key]), vb = b[key] == null ? null : num(b[key]);
+        if (va == null) return vb;
+        if (vb == null || Number(b.t) <= Number(a.t)) return va;
+        return va + (vb - va) * Math.max(0, Math.min(1, (t - Number(a.t)) / (Number(b.t) - Number(a.t))));
+      }
+      var bins = [];
+      var j = 0;
+      for (var i = 0; i < n; i++) {
+        var a = start + i * step, b = Math.min(end, a + step), mid = (a + b) / 2;
+        while (j + 1 < raw.length && Number(raw[j + 1].t) <= mid) j++;
+        var dist = null;
+        if (raw[0].distM != null && raw[raw.length - 1].distM != null) {
+          dist = Math.max(0, (interp("distM", b) || 0) - (i === 0 ? 0 : (interp("distM", a) || 0)));
+        }
+        var v = sp[j].v;
+        if (v == null || v < 0) v = dist != null && b > a ? dist / (b - a) : null;
+        bins.push({ a: a, b: b, v: v, dist: dist, hr: sp[j].hr });
+      }
+      var last = bins.filter(function (x) { return x.v != null; })[0];
+      if (!last) return [];
+      var previous = last.v;
+      bins.forEach(function (x) { if (x.v == null) x.v = previous; else previous = x.v; });
+      var smooth = bins.map(function (x, i) {
+        var arr = [];
+        for (var k = Math.max(0, i - 2); k <= Math.min(n - 1, i + 2); k++) arr.push(bins[k].v);
+        arr.sort(function (p, q) { return p - q; });
+        return arr[Math.floor(arr.length / 2)];
+      });
+      var moving = smooth.filter(function (v) { return v >= 1.5; }).sort(function (a, b) { return a - b; });
+      if (moving.length < n * 0.5) return [];
+      var low = moving[Math.floor(moving.length * 0.25)], high = moving[Math.floor(moving.length * 0.8)];
+      for (var it = 0; it < 20; it++) {
+        var threshold = (low + high) / 2, ls = 0, hs = 0, lc = 0, hc = 0;
+        moving.forEach(function (v) {
+          if (v < threshold) { ls += v; lc++; } else { hs += v; hc++; }
+        });
+        if (!lc || !hc) break;
+        low = ls / lc; high = hs / hc;
+      }
+      if (high - low < 0.25 || high / low < 1.09) return [];
+      var cut = (low + high) / 2;
+      function groups(labels) {
+        var out = [];
+        labels.forEach(function (l, i) {
+          if (out.length && out[out.length - 1].fast === l) out[out.length - 1].to = i + 1;
+          else out.push({ from: i, to: i + 1, fast: l });
+        });
+        return out;
+      }
+      var labels = smooth.map(function (v) { return v >= cut; });
+      var segs = groups(labels);
+      while (segs.length > 1) {
+        var idx = -1, shortest = Infinity;
+        segs.forEach(function (g, i) {
+          var seconds = bins[g.to - 1].b - bins[g.from].a;
+          if (seconds < 60 && seconds < shortest) { shortest = seconds; idx = i; }
+        });
+        if (idx < 0) break;
+        var value = idx === 0 ? segs[1].fast : idx === segs.length - 1 ? segs[idx - 1].fast : segs[idx - 1].fast;
+        for (var z = segs[idx].from; z < segs[idx].to; z++) labels[z] = value;
+        segs = groups(labels);
+      }
+      if (segs.length < 2 || !segs.some(function (g) { return g.fast; })) return [];
+
+      // Conserve la durée active enregistrée en retirant les pauses.
+      var active = bins.map(function (x) { return x.b - x.a; });
+      var recorded = data.laps && data.laps.length === 1 && data.laps[0].durationSec != null ? num(data.laps[0].durationSec) : (num(s && (s.mv || s.el)));
+      for (var p = 1; p < raw.length; p++) {
+        var ta = Number(raw[p - 1].t), tb = Number(raw[p].t), dd = num(raw[p].distM) - num(raw[p - 1].distM);
+        if (tb - ta > 45 && raw[p].distM != null && raw[p - 1].distM != null && dd / (tb - ta) < 1) {
+          bins.forEach(function (x, i) {
+            var overlap = Math.max(0, Math.min(x.b, tb) - Math.max(x.a, ta));
+            if (overlap) active[i] = Math.max(0, active[i] - overlap);
+          });
+        }
+      }
+      if (recorded > 0) {
+        var totalActive = active.reduce(function (a, b) { return a + b; }, 0);
+        if (totalActive > recorded) {
+          var excess = totalActive - recorded;
+          // Les pauses non identifiées sont surtout visibles par une vitesse faible.
+          var order = bins.map(function (x, i) { return i; }).sort(function (a, b) { return bins[a].v - bins[b].v; });
+          order.forEach(function (i) {
+            if (excess <= 0) return;
+            var take = Math.min(excess, active[i] * (bins[i].v < 1 ? 1 : 0));
+            active[i] -= take; excess -= take;
+          });
+          if (excess > 0) {
+            var gaps = [];
+            for (var q = 1; q < raw.length; q++) gaps.push({ a: Number(raw[q - 1].t), b: Number(raw[q].t) });
+            var typical = gaps.map(function (g) { return g.b - g.a; }).sort(function (a, b) { return a - b; })[Math.floor(gaps.length / 2)] || step;
+            gaps.filter(function (g) { return g.b - g.a > typical * 1.5; }).sort(function (a, b) { return (b.b - b.a) - (a.b - a.a); }).forEach(function (g) {
+              if (excess <= 0) return;
+              var removable = Math.min(excess, g.b - g.a - typical);
+              var left = removable;
+              for (var i = 0; i < bins.length && left > 0; i++) {
+                var overlap = Math.max(0, Math.min(bins[i].b, g.b) - Math.max(bins[i].a, g.a));
+                var take = Math.min(left, overlap, active[i]);
+                active[i] -= take; left -= take;
+              }
+              excess -= removable - left;
+            });
+          }
+          if (excess > 0) {
+            var remain = active.reduce(function (a, b) { return a + b; }, 0);
+            active = active.map(function (v) { return remain ? v * recorded / remain : v; });
+          }
+        }
+      }
+      var block = 0, recovery = 0;
+      var firstFast = segs.findIndex(function (g) { return g.fast; });
+      return segs.map(function (g, i) {
+        var seconds = 0, distance = 0, weighted = 0, hrSum = 0, hrTime = 0, maxHr = 0;
+        for (var k = g.from; k < g.to; k++) {
+          var x = bins[k];
+          seconds += active[k];
+          distance += x.dist != null ? x.dist : x.v * active[k];
+          if (x.hr != null) { hrSum += x.hr * active[k]; hrTime += active[k]; maxHr = Math.max(maxHr, x.hr); }
+        }
+        var type, label;
+        if (g.fast) { type = "interval"; label = "Bloc " + (++block); }
+        else if (i < firstFast) { type = "warmup"; label = "Échauffement"; }
+        else if (i === segs.length - 1) { type = "cooldown"; label = "Retour au calme"; }
+        else { type = "recovery"; label = "Récup " + (++recovery); }
+        return { index: i + 1, type: type, label: label, startSec: bins[g.from].a - start, endSec: bins[g.to - 1].b - start, durationSec: seconds, distM: distance, avgPaceSecKm: distance > 0 ? seconds / distance * 1000 : null, avgHr: hrTime ? hrSum / hrTime : null, maxHr: maxHr || null };
+      });
+    }
     function a1LapsHtml(s, data, kind) {
       var laps = data && data.available !== false && Array.isArray(data.laps) ? data.laps : [];
       if (kind === "cardio" || kind === "muscu") return "";
+      var detected = false;
+      if (kind === "run" && laps.length <= 1 && !(data && data.available === false)) {
+        var sources = [data && data.intervals, data && data.detectedIntervals, data && data.autoIntervals, s && s.intervals, s && s.detectedIntervals, s && s.autoIntervals];
+        var serverIntervals = null;
+        for (var si = 0; si < sources.length; si++) {
+          if (Array.isArray(sources[si]) && sources[si].length > 1) { serverIntervals = sources[si]; break; }
+        }
+        var blocks = serverIntervals || a1DetectRunIntervals(s, data);
+        if (blocks.length > 1) {
+          laps = blocks.map(function (l, i) {
+            var typeLabels = { warmup: "Échauffement", recovery: "Récup", cooldown: "Retour au calme", interval: "Bloc" };
+            return Object.assign({}, l, { label: l.label || typeLabels[l.type] || ("Bloc " + (i + 1)) });
+          });
+          detected = true;
+        }
+      }
       if (kind !== "run" && laps.length < 2) return "";
       if (!laps.length) return "";
       var bike = kind === "bike", row = kind === "row";
@@ -6510,7 +6685,7 @@ html[data-theme="dark"] :is(#sessionSheet.a1-sheet, .a1-report) { --r3-blue: #60
         if (kind === "run") return "<tr><td>" + (i + 1) + "</td><td class=\"tl\">" + esc(l.label || l.type || "Tour") + "</td><td>" + esc(seconds ? dur(seconds) : "—") + "</td><td>" + (dm ? fr(dm / 1000, 2) : "—") + "</td><td>" + esc(motion) + "</td><td>" + hr + "</td></tr>";
         return "<tr><td>" + (i + 1) + "</td><td>" + esc(seconds ? dur(seconds) : "—") + "</td><td>" + (dm ? fr(dm / 1000, 2) : "—") + "</td><td>" + esc(motion) + "</td><td>" + hr + "</td></tr>";
       }).join("");
-      var title = kind === "run" ? "Tours" : "Tours (" + laps.length + ")";
+      var title = kind === "run" ? (detected ? "Intervalles détectés" : "Tours") : "Tours (" + laps.length + ")";
       return '<div class="a1-laps"><h4>' + title + "</h4><table><thead>" + head + "</thead><tbody>" + rows + "</tbody></table></div>";
     }
     function a1CurvesHtml(s, data) {
@@ -6557,7 +6732,7 @@ html[data-theme="dark"] :is(#sessionSheet.a1-sheet, .a1-report) { --r3-blue: #60
       html += '<div class="a1-phr"><span class="a1-rk">Max</span><b>' + esc(maxHr) + "<small> bpm</small></b></div></div>";
       html += '<div class="a1-ul">bpm</div>';
       html += a1ChartSvg(hr, { invert: false, color: "#E11D48", label: "Fréquence cardiaque", pad: 4, floor: 0, steps: [10, 20, 25, 30, 40], fmt: function (v) { return String(Math.round(v)); }, axis: true });
-      html += '<div class="a1-xlab">Temps (h:min:s)</div>';
+      html += '<div class="a1-xlab">Temps (h:min)</div>';
       html += a1LapsHtml(s, data, kind);
       return html + "</section>";
     }
@@ -6640,7 +6815,7 @@ html[data-theme="dark"] :is(#sessionSheet.a1-sheet, .a1-report) { --r3-blue: #60
     load().catch(fail);
   })();
   </script>
-  <script src="timers.js?v=1.4.41"></script>
-  <script src="nutrition-entry.js?v=1.4.41"></script>
+  <script src="timers.js?v=1.4.42"></script>
+  <script src="nutrition-entry.js?v=1.4.42"></script>
 </body>
 </html>
