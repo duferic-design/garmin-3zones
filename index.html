@@ -15,8 +15,8 @@
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
   <link rel="manifest" href="manifest.webmanifest">
   <title>VFC Botty</title>
-  <!-- PWA v1.4.40 -->
-  <style>
+  <!-- PWA v1.4.41 -->
+  <style id="a1-style">
     :root {
       color-scheme: dark;
       --bg: #0B0D12;
@@ -2028,6 +2028,62 @@ html[data-theme="dark"] #sessionSheet.r3-sheet { --r3-blue: #60A5FA; --r3-purple
 #sessionSheet.r3-sheet .r3-range { font-size: 12px; line-height: 16px; color: var(--text-2); white-space: nowrap; }
 #sessionSheet.r3-sheet .r3-zone-empty { opacity: .65; }
 
+    
+    /* A1 : mêmes styles de zones que la fiche vélo/rameur */
+:is(#sessionSheet.a1-sheet, .a1-report) { background: var(--bg); padding: 10px 12px 16px; --r3-blue: #2563EB; --r3-purple: #7C3AED; --r3-red: #DC2626; }
+html[data-theme="dark"] :is(#sessionSheet.a1-sheet, .a1-report) { --r3-blue: #60A5FA; --r3-purple: #A78BFA; --r3-red: #F87171; }
+@media (prefers-color-scheme: dark) { html[data-theme="auto"] :is(#sessionSheet.a1-sheet, .a1-report) { --r3-blue: #60A5FA; --r3-purple: #A78BFA; --r3-red: #F87171; } }
+:is(#sessionSheet.a1-sheet, .a1-report) .r3-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 12px; }
+:is(#sessionSheet.a1-sheet, .a1-report) .r3-header h2 { margin: 0; font-size: 20px; line-height: 1.2; font-weight: 750; }
+:is(#sessionSheet.a1-sheet, .a1-report) .r3-header .close { min-height: 44px; padding: 0 16px; font-size: 14px; font-weight: 650; flex: none; }
+:is(#sessionSheet.a1-sheet, .a1-report) .r3-card { box-sizing: border-box; margin: 0 0 12px; padding: 12px; border-radius: 20px; background: var(--bg-elev); border: 1px solid var(--border); box-shadow: 0 4px 16px rgba(15,23,42,.04); }
+:is(#sessionSheet.a1-sheet, .a1-report) .r3-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; font-size: 13px; font-weight: 600; color: var(--text-2); }
+:is(#sessionSheet.a1-sheet, .a1-report) .r3-pill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 9px; border-radius: 999px; color: var(--c); background: color-mix(in srgb, var(--c) 12%, transparent); font-size: 12px; line-height: 16px; font-weight: 700; white-space: nowrap; }
+:is(#sessionSheet.a1-sheet, .a1-report) .r3-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 1fr; align-items: stretch; gap: 8px; }
+:is(#sessionSheet.a1-sheet, .a1-report) .r3-tile { box-sizing: border-box; min-width: 0; min-height: 72px; padding: 10px 12px; border-radius: 14px; background: var(--bg-elev-2); display: flex; flex-direction: column; justify-content: center; gap: 4px; }
+:is(#sessionSheet.a1-sheet, .a1-report) .r3-label { display: flex; align-items: center; gap: 6px; font-size: 12px; line-height: 16px; font-weight: 650; color: var(--text-2); white-space: nowrap; }
+:is(#sessionSheet.a1-sheet, .a1-report) .r3-tile b { display: block; font-size: 24px; line-height: 28px; font-weight: 750; letter-spacing: -.02em; white-space: nowrap; color: var(--text); }
+:is(#sessionSheet.a1-sheet, .a1-report) .r3-tile small { font-size: 12px; line-height: 1; font-weight: 600; letter-spacing: 0; color: var(--text-2); margin-left: 4px; }
+:is(#sessionSheet.a1-sheet, .a1-report) .r3-centered .r3-tile { align-items: center; justify-content: center; text-align: center; }
+:is(#sessionSheet.a1-sheet, .a1-report) .r3-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; flex: none; }
+:is(#sessionSheet.a1-sheet, .a1-report) .r3-wide { grid-column: 1 / -1; }
+:is(#sessionSheet.a1-sheet, .a1-report) .r3-rows { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 1fr; align-items: stretch; gap: 12px 8px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); }
+:is(#sessionSheet.a1-sheet, .a1-report) .r3-row { box-sizing: border-box; min-width: 0; display: flex; flex-direction: column; justify-content: flex-start; gap: 2px; padding: 0 12px; background: none; }
+:is(#sessionSheet.a1-sheet, .a1-report) .r3-row > span { color: var(--text-2); font-size: 12px; line-height: 16px; font-weight: 500; }
+:is(#sessionSheet.a1-sheet, .a1-report) .r3-row > b { color: var(--text); font-size: 15px; line-height: 20px; font-weight: 700; text-align: left; white-space: nowrap; }
+:is(#sessionSheet.a1-sheet, .a1-report) .r3-title { margin: 2px 0 12px; font-size: 12px; line-height: 16px; letter-spacing: .04em; text-transform: uppercase; font-weight: 750; color: var(--text-2); white-space: nowrap; }
+:is(#sessionSheet.a1-sheet, .a1-report) .r3-legend { display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: 4px 16px; margin: 14px 0 10px; font-size: 12px; line-height: 16px; color: var(--text-2); }
+:is(#sessionSheet.a1-sheet, .a1-report) .r3-legend span { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+:is(#sessionSheet.a1-sheet, .a1-report) .r3-legend i { width: 14px; height: 3px; border-radius: 3px; display: inline-block; }
+:is(#sessionSheet.a1-sheet, .a1-report) .r3-chart { display: block; width: 100%; height: auto; touch-action: pan-y; }
+:is(#sessionSheet.a1-sheet, .a1-report) .r3-gridline { stroke: var(--border); stroke-width: 1; stroke-dasharray: 3 4; }
+:is(#sessionSheet.a1-sheet, .a1-report) .r3-axis { fill: var(--text-2); font-size: 11px; font-family: inherit; }
+:is(#sessionSheet.a1-sheet, .a1-report) .r3-c-motion { fill: var(--r3-blue); font-weight: 650; }
+:is(#sessionSheet.a1-sheet, .a1-report) .r3-c-hr { fill: var(--r3-red); font-weight: 650; }
+:is(#sessionSheet.a1-sheet, .a1-report) .r3-readout { box-sizing: border-box; min-height: 18px; margin-top: 8px; padding: 0; background: none; border: 0; text-align: center; font-size: 12px; line-height: 18px; color: var(--text-2); }
+:is(#sessionSheet.a1-sheet, .a1-report) .r3-readout.active { color: var(--text); font-weight: 650; }
+:is(#sessionSheet.a1-sheet, .a1-report) .r3-note { margin: 8px 0 0; font-size: 11.5px; line-height: 16px; color: var(--text-3); }
+:is(#sessionSheet.a1-sheet, .a1-report) .r3-clip-note { margin-top: 3px; text-align: center; font-size: 11px; line-height: 15px; font-weight: 400; color: color-mix(in srgb, var(--text-3) 88%, var(--bg-elev)); }
+:is(#sessionSheet.a1-sheet, .a1-report) .r3-laps { margin-top: 14px; border-top: 1px solid var(--border); padding-top: 12px; padding-bottom: 7px; }
+:is(#sessionSheet.a1-sheet, .a1-report) .r3-laps h4 { margin: 0 0 6px; font-size: 13px; line-height: 18px; font-weight: 700; }
+:is(#sessionSheet.a1-sheet, .a1-report) .r3-laps table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 12px; }
+:is(#sessionSheet.a1-sheet, .a1-report) .r3-laps th:first-child, :is(#sessionSheet.a1-sheet, .a1-report) .r3-laps td:first-child { width: 11%; }
+:is(#sessionSheet.a1-sheet, .a1-report) .r3-laps th, :is(#sessionSheet.a1-sheet, .a1-report) .r3-laps td { padding: 7px 1px; text-align: center; white-space: nowrap; border-bottom: 1px solid var(--border); }
+:is(#sessionSheet.a1-sheet, .a1-report) .r3-laps thead tr:first-child th { padding-bottom: 0; border-bottom: 0; color: var(--text-2); font-size: 11.5px; font-weight: 650; }
+:is(#sessionSheet.a1-sheet, .a1-report) .r3-laps .r3-units th { padding-top: 1px; padding-bottom: 5px; color: var(--text-3); font-size: 11.5px; font-weight: 500; }
+:is(#sessionSheet.a1-sheet, .a1-report) .r3-laps td { font-weight: 600; }
+:is(#sessionSheet.a1-sheet, .a1-report) .r3-laps tr:last-child td { border-bottom: 0; padding-bottom: 1px; }
+:is(#sessionSheet.a1-sheet, .a1-report) .r3-zone-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+:is(#sessionSheet.a1-sheet, .a1-report) .r3-zone-head .r3-title { margin: 0; }
+:is(#sessionSheet.a1-sheet, .a1-report) .r3-zone-head .r3-pill { color: var(--text); font-size: 11px; padding: 4px 8px; }
+:is(#sessionSheet.a1-sheet, .a1-report) .r3-zonebar { display: flex; gap: 3px; height: 28px; margin-bottom: 8px; border-radius: 9px; overflow: hidden; }
+:is(#sessionSheet.a1-sheet, .a1-report) .r3-zonebar > span { min-width: 6px; display: flex; align-items: center; justify-content: center; border-radius: 4px; color: #fff; font-size: 11px; font-weight: 700; white-space: nowrap; }
+:is(#sessionSheet.a1-sheet, .a1-report) .r3-zone { min-height: 86px; gap: 5px; padding-left: 6px; padding-right: 6px; }
+:is(#sessionSheet.a1-sheet, .a1-report) .r3-zone-name { display: flex; align-items: center; justify-content: center; gap: 5px; font-size: 12px; line-height: 16px; font-weight: 650; white-space: nowrap; }
+:is(#sessionSheet.a1-sheet, .a1-report) .r3-zone b { font-size: 21px; line-height: 26px; }
+:is(#sessionSheet.a1-sheet, .a1-report) .r3-range { font-size: 12px; line-height: 16px; color: var(--text-2); white-space: nowrap; }
+:is(#sessionSheet.a1-sheet, .a1-report) .r3-zone-empty { opacity: .65; }
+
     /* ===== 1.4.38 — sous-cartes à anneaux, Jour et Nutrition ===== */
     .recovery-card, .nut-bilan { --donut-track: #3E4C63; }
     html[data-theme="light"] .recovery-card, html[data-theme="light"] .nut-bilan { --donut-track: #C5D0DE; }
@@ -2362,6 +2418,202 @@ html[data-theme="dark"] #sessionSheet.r3-sheet { --r3-blue: #60A5FA; --r3-purple
     #vfc-timers .ws-tgwrap .tm-tg.on::after, #vfc-timers .wd-act .tm-tg.on::after { left: 24px; }
     html[data-theme="dark"] #vfc-timers .ws-tgwrap .tm-tg:not(.on)::before, html[data-theme="dark"] #vfc-timers .wd-act .tm-tg:not(.on)::before { background: #3A4356; }
     #vfc-timers .ws-tgwrap .tm-tg::after, #vfc-timers .wd-act .tm-tg::after { z-index: 1; }
+
+    /* ===== 1.4.41 — Détail d'activité A1 ===== */
+    .shell { padding-bottom: calc(176px + env(safe-area-inset-bottom)); }
+    #sessionSheet.a1-sheet { background: var(--bg); }
+    .a1 { --a1-text: var(--text); --a1-text2: var(--text-2); --a1-text3: var(--text-3); --a1-line: var(--border); --a1-card: var(--bg-elev, #fff); --a1-soft: #F1F5F9; }
+    html[data-theme="dark"] .a1 { --a1-soft: rgba(148,163,184,0.12); }
+    .a1-hdr { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 4px 2px 12px; }
+    .a1-hdr h2 { font-size: 21px; line-height: 26px; font-weight: 750; letter-spacing: -0.3px; margin: 0; }
+    .a1-meta { display: flex; align-items: center; gap: 8px; margin: 0 2px 10px; }
+    .a1-pill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; color: var(--c); background: color-mix(in srgb, var(--c) 12%, transparent); font-size: 12px; line-height: 16px; font-weight: 700; white-space: nowrap; }
+    .a1-date { font-size: 13px; font-weight: 600; color: var(--a1-text2); }
+    .a1-mains { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 10px; }
+    .a1-split { min-width: 0; overflow: hidden; display: grid; grid-template-columns: 39% 61%; align-items: stretch; height: 88px; background: var(--a1-card); border: 1px solid #E5E9F0; border-radius: 18px; box-shadow: 0 4px 16px rgba(15,23,42,.04); }
+    html[data-theme="dark"] .a1-split, html[data-theme="dark"] .a1-card { border-color: var(--border); }
+    .a1-kind-bike .a1-split.m-power { grid-template-columns: 44% 56%; }
+    .a1-kind-bike .a1-split.m-power .a1-split-l { font-size: 11px; letter-spacing: -0.15px; }
+    .a1-split-l { min-width: 0; color: #fff; background: var(--c1); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 6px 3px; text-align: center; font-size: 11.5px; font-weight: 650; line-height: 15px; }
+    .a1-split-l svg { width: 21px; height: 21px; color: #fff; }
+    .a1-split-r { min-width: 0; display: flex; align-items: center; justify-content: center; padding: 0 3px; }
+    .a1-vl { font-size: 26px; line-height: 32px; font-weight: 750; letter-spacing: -0.8px; white-space: nowrap; margin: 0; }
+    .a1-vl small { font-size: 11px; font-weight: 600; letter-spacing: 0; color: var(--a1-text2); margin-left: 2px; }
+    .a1-kind-bike .a1-split.m-speed .a1-split-r .a1-vl { font-size: 25px; }
+    .a1-kind-row .a1-split.m-pace .a1-split-r .a1-vl { display: flex; flex-direction: column; align-items: center; font-size: 28px; }
+    .a1-kind-row .a1-split.m-pace .a1-split-r .a1-vl small { margin: 1px 0 0; font-size: 12px; line-height: 15px; }
+    .a1-card { background: var(--a1-card); border: 1px solid #E5E9F0; border-radius: 18px; box-shadow: 0 4px 16px rgba(15,23,42,.04); padding: 12px; margin: 0 0 12px; }
+    .a1-sec { padding: 0; overflow: hidden; }
+    .a1-secgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .a1-mini { min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 11px 4px 10px; }
+    .a1-mini:nth-child(3n+2), .a1-mini:nth-child(3n) { border-left: 1px solid var(--a1-line); }
+    .a1-mini:nth-child(n+4) { border-top: 1px solid var(--a1-line); }
+    .a1-lb { display: flex; align-items: center; justify-content: center; gap: 4px; width: 100%; font-size: 11.5px; line-height: 18px; font-weight: 650; color: var(--a1-text2); white-space: nowrap; }
+    .a1-lb svg { width: 16px; height: 16px; flex: none; }
+    .a1-mini .a1-vl { width: 100%; text-align: center; font-size: 18px; line-height: 23px; margin-top: 3px; letter-spacing: -0.2px; }
+    .a1-ph { display: flex; justify-content: space-between; align-items: flex-end; gap: 8px; margin-top: 2px; }
+    .a1-pn { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; color: var(--a1-text2); }
+    .a1-pn i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; }
+    .a1-pv { font-size: 26px; line-height: 31px; font-weight: 750; letter-spacing: -0.4px; margin-top: 2px; }
+    .a1-pv small { font-size: 13px; font-weight: 650; color: var(--a1-text2); letter-spacing: 0; }
+    .a1-pv em { font-style: normal; font-size: 13px; font-weight: 600; color: var(--a1-text2); margin-left: 6px; }
+    .a1-phr { text-align: right; display: flex; flex-direction: column; align-items: flex-end; padding-bottom: 3px; }
+    .a1-rk { font-size: 12px; font-weight: 600; color: var(--a1-text2); }
+    .a1-phr b { font-size: 17px; line-height: 22px; font-weight: 750; }
+    .a1-phr small { font-size: 12px; font-weight: 650; color: var(--a1-text2); }
+    .a1-ul { font-size: 12px; line-height: 14px; color: var(--a1-text2); margin: 4px 0 0; }
+    .a1-cv { display: block; width: 100%; margin-top: 2px; }
+    .a1-gl { stroke: var(--a1-line); stroke-width: 1; stroke-dasharray: 3 4; }
+    .a1-ax { fill: var(--a1-text2); font-size: 11px; font-family: inherit; }
+    .a1-sep { height: 1px; background: var(--a1-line); margin: 12px 0; }
+    .a1-xlab { text-align: center; font-size: 11px; color: var(--a1-text2); margin-top: -2px; }
+    .a1-laps { margin-top: 14px; border-top: 1px solid var(--a1-line); padding-top: 12px; }
+    .a1-laps h4 { font-size: 13px; line-height: 18px; font-weight: 700; margin: 0 0 6px; }
+    .a1-laps table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    .a1-laps th, .a1-laps td { padding: 7px 3px; text-align: center; white-space: nowrap; border-bottom: 1px solid var(--a1-line); }
+    .a1-laps th { color: var(--a1-text2); font-weight: 650; font-size: 11.5px; border-bottom: 0; padding-bottom: 4px; }
+    .a1-laps td { font-weight: 600; }
+    .a1-laps .tl { text-align: left; }
+    .a1-laps tr:last-child td { border-bottom: 0; }
+    .a1-note { color: var(--a1-text2); font-size: 13px; margin: 8px 0 0; }
+    .a1-zones .r3-card, #sessionSheet.a1-sheet #zoneBody .r3-card { background: var(--a1-card); border: 1px solid #E5E9F0; border-radius: 18px; box-shadow: 0 4px 16px rgba(15,23,42,.04); padding: 12px; }
+    .hebdo-actual { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+    .hebdo-sess { width: 100%; min-height: 44px; text-align: left; border: 1px solid var(--border); background: var(--bg-elev, #fff); border-radius: 12px; padding: 8px 12px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .hebdo-sess span { color: var(--text-2); font-size: 13px; }
+
+</style>
+<style id="a1-detail-style">
+    /* A1 : mêmes styles de zones que la fiche vélo/rameur */
+:is(#sessionSheet.a1-sheet, .a1-report) { background: var(--bg); padding: 10px 12px 16px; --r3-blue: #2563EB; --r3-purple: #7C3AED; --r3-red: #DC2626; }
+html[data-theme="dark"] :is(#sessionSheet.a1-sheet, .a1-report) { --r3-blue: #60A5FA; --r3-purple: #A78BFA; --r3-red: #F87171; }
+@media (prefers-color-scheme: dark) { html[data-theme="auto"] :is(#sessionSheet.a1-sheet, .a1-report) { --r3-blue: #60A5FA; --r3-purple: #A78BFA; --r3-red: #F87171; } }
+:is(#sessionSheet.a1-sheet, .a1-report) .r3-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 12px; }
+:is(#sessionSheet.a1-sheet, .a1-report) .r3-header h2 { margin: 0; font-size: 20px; line-height: 1.2; font-weight: 750; }
+:is(#sessionSheet.a1-sheet, .a1-report) .r3-header .close { min-height: 44px; padding: 0 16px; font-size: 14px; font-weight: 650; flex: none; }
+:is(#sessionSheet.a1-sheet, .a1-report) .r3-card { box-sizing: border-box; margin: 0 0 12px; padding: 12px; border-radius: 20px; background: var(--bg-elev); border: 1px solid var(--border); box-shadow: 0 4px 16px rgba(15,23,42,.04); }
+:is(#sessionSheet.a1-sheet, .a1-report) .r3-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; font-size: 13px; font-weight: 600; color: var(--text-2); }
+:is(#sessionSheet.a1-sheet, .a1-report) .r3-pill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 9px; border-radius: 999px; color: var(--c); background: color-mix(in srgb, var(--c) 12%, transparent); font-size: 12px; line-height: 16px; font-weight: 700; white-space: nowrap; }
+:is(#sessionSheet.a1-sheet, .a1-report) .r3-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 1fr; align-items: stretch; gap: 8px; }
+:is(#sessionSheet.a1-sheet, .a1-report) .r3-tile { box-sizing: border-box; min-width: 0; min-height: 72px; padding: 10px 12px; border-radius: 14px; background: var(--bg-elev-2); display: flex; flex-direction: column; justify-content: center; gap: 4px; }
+:is(#sessionSheet.a1-sheet, .a1-report) .r3-label { display: flex; align-items: center; gap: 6px; font-size: 12px; line-height: 16px; font-weight: 650; color: var(--text-2); white-space: nowrap; }
+:is(#sessionSheet.a1-sheet, .a1-report) .r3-tile b { display: block; font-size: 24px; line-height: 28px; font-weight: 750; letter-spacing: -.02em; white-space: nowrap; color: var(--text); }
+:is(#sessionSheet.a1-sheet, .a1-report) .r3-tile small { font-size: 12px; line-height: 1; font-weight: 600; letter-spacing: 0; color: var(--text-2); margin-left: 4px; }
+:is(#sessionSheet.a1-sheet, .a1-report) .r3-centered .r3-tile { align-items: center; justify-content: center; text-align: center; }
+:is(#sessionSheet.a1-sheet, .a1-report) .r3-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; flex: none; }
+:is(#sessionSheet.a1-sheet, .a1-report) .r3-wide { grid-column: 1 / -1; }
+:is(#sessionSheet.a1-sheet, .a1-report) .r3-rows { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 1fr; align-items: stretch; gap: 12px 8px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); }
+:is(#sessionSheet.a1-sheet, .a1-report) .r3-row { box-sizing: border-box; min-width: 0; display: flex; flex-direction: column; justify-content: flex-start; gap: 2px; padding: 0 12px; background: none; }
+:is(#sessionSheet.a1-sheet, .a1-report) .r3-row > span { color: var(--text-2); font-size: 12px; line-height: 16px; font-weight: 500; }
+:is(#sessionSheet.a1-sheet, .a1-report) .r3-row > b { color: var(--text); font-size: 15px; line-height: 20px; font-weight: 700; text-align: left; white-space: nowrap; }
+:is(#sessionSheet.a1-sheet, .a1-report) .r3-title { margin: 2px 0 12px; font-size: 12px; line-height: 16px; letter-spacing: .04em; text-transform: uppercase; font-weight: 750; color: var(--text-2); white-space: nowrap; }
+:is(#sessionSheet.a1-sheet, .a1-report) .r3-legend { display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: 4px 16px; margin: 14px 0 10px; font-size: 12px; line-height: 16px; color: var(--text-2); }
+:is(#sessionSheet.a1-sheet, .a1-report) .r3-legend span { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+:is(#sessionSheet.a1-sheet, .a1-report) .r3-legend i { width: 14px; height: 3px; border-radius: 3px; display: inline-block; }
+:is(#sessionSheet.a1-sheet, .a1-report) .r3-chart { display: block; width: 100%; height: auto; touch-action: pan-y; }
+:is(#sessionSheet.a1-sheet, .a1-report) .r3-gridline { stroke: var(--border); stroke-width: 1; stroke-dasharray: 3 4; }
+:is(#sessionSheet.a1-sheet, .a1-report) .r3-axis { fill: var(--text-2); font-size: 11px; font-family: inherit; }
+:is(#sessionSheet.a1-sheet, .a1-report) .r3-c-motion { fill: var(--r3-blue); font-weight: 650; }
+:is(#sessionSheet.a1-sheet, .a1-report) .r3-c-hr { fill: var(--r3-red); font-weight: 650; }
+:is(#sessionSheet.a1-sheet, .a1-report) .r3-readout { box-sizing: border-box; min-height: 18px; margin-top: 8px; padding: 0; background: none; border: 0; text-align: center; font-size: 12px; line-height: 18px; color: var(--text-2); }
+:is(#sessionSheet.a1-sheet, .a1-report) .r3-readout.active { color: var(--text); font-weight: 650; }
+:is(#sessionSheet.a1-sheet, .a1-report) .r3-note { margin: 8px 0 0; font-size: 11.5px; line-height: 16px; color: var(--text-3); }
+:is(#sessionSheet.a1-sheet, .a1-report) .r3-clip-note { margin-top: 3px; text-align: center; font-size: 11px; line-height: 15px; font-weight: 400; color: color-mix(in srgb, var(--text-3) 88%, var(--bg-elev)); }
+:is(#sessionSheet.a1-sheet, .a1-report) .r3-laps { margin-top: 14px; border-top: 1px solid var(--border); padding-top: 12px; padding-bottom: 7px; }
+:is(#sessionSheet.a1-sheet, .a1-report) .r3-laps h4 { margin: 0 0 6px; font-size: 13px; line-height: 18px; font-weight: 700; }
+:is(#sessionSheet.a1-sheet, .a1-report) .r3-laps table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 12px; }
+:is(#sessionSheet.a1-sheet, .a1-report) .r3-laps th:first-child, :is(#sessionSheet.a1-sheet, .a1-report) .r3-laps td:first-child { width: 11%; }
+:is(#sessionSheet.a1-sheet, .a1-report) .r3-laps th, :is(#sessionSheet.a1-sheet, .a1-report) .r3-laps td { padding: 7px 1px; text-align: center; white-space: nowrap; border-bottom: 1px solid var(--border); }
+:is(#sessionSheet.a1-sheet, .a1-report) .r3-laps thead tr:first-child th { padding-bottom: 0; border-bottom: 0; color: var(--text-2); font-size: 11.5px; font-weight: 650; }
+:is(#sessionSheet.a1-sheet, .a1-report) .r3-laps .r3-units th { padding-top: 1px; padding-bottom: 5px; color: var(--text-3); font-size: 11.5px; font-weight: 500; }
+:is(#sessionSheet.a1-sheet, .a1-report) .r3-laps td { font-weight: 600; }
+:is(#sessionSheet.a1-sheet, .a1-report) .r3-laps tr:last-child td { border-bottom: 0; padding-bottom: 1px; }
+:is(#sessionSheet.a1-sheet, .a1-report) .r3-zone-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+:is(#sessionSheet.a1-sheet, .a1-report) .r3-zone-head .r3-title { margin: 0; }
+:is(#sessionSheet.a1-sheet, .a1-report) .r3-zone-head .r3-pill { color: var(--text); font-size: 11px; padding: 4px 8px; }
+:is(#sessionSheet.a1-sheet, .a1-report) .r3-zonebar { display: flex; gap: 3px; height: 28px; margin-bottom: 8px; border-radius: 9px; overflow: hidden; }
+:is(#sessionSheet.a1-sheet, .a1-report) .r3-zonebar > span { min-width: 6px; display: flex; align-items: center; justify-content: center; border-radius: 4px; color: #fff; font-size: 11px; font-weight: 700; white-space: nowrap; }
+:is(#sessionSheet.a1-sheet, .a1-report) .r3-zone { min-height: 86px; gap: 5px; padding-left: 6px; padding-right: 6px; }
+:is(#sessionSheet.a1-sheet, .a1-report) .r3-zone-name { display: flex; align-items: center; justify-content: center; gap: 5px; font-size: 12px; line-height: 16px; font-weight: 650; white-space: nowrap; }
+:is(#sessionSheet.a1-sheet, .a1-report) .r3-zone b { font-size: 21px; line-height: 26px; }
+:is(#sessionSheet.a1-sheet, .a1-report) .r3-range { font-size: 12px; line-height: 16px; color: var(--text-2); white-space: nowrap; }
+:is(#sessionSheet.a1-sheet, .a1-report) .r3-zone-empty { opacity: .65; }
+
+
+    /* ===== 1.4.41 — Détail d'activité A1 ===== */
+    .shell { padding-bottom: calc(176px + env(safe-area-inset-bottom)); }
+    #sessionSheet.a1-sheet { background: var(--bg); }
+    .a1 { --a1-text: var(--text); --a1-text2: var(--text-2); --a1-text3: var(--text-3); --a1-line: var(--border); --a1-card: var(--bg-elev, #fff); --a1-soft: #F1F5F9; }
+    html[data-theme="dark"] .a1 { --a1-soft: rgba(148,163,184,0.12); }
+    .a1-hdr { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 4px 2px 12px; }
+    .a1-hdr h2 { font-size: 21px; line-height: 26px; font-weight: 750; letter-spacing: -0.3px; margin: 0; }
+    .a1-meta { display: flex; align-items: center; gap: 8px; margin: 0 2px 10px; }
+    .a1-pill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; color: var(--c); background: color-mix(in srgb, var(--c) 12%, transparent); font-size: 12px; line-height: 16px; font-weight: 700; white-space: nowrap; }
+    .a1-date { font-size: 13px; font-weight: 600; color: var(--a1-text2); }
+    .a1-mains { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 10px; }
+    .a1-split { min-width: 0; overflow: hidden; display: grid; grid-template-columns: 39% 61%; align-items: stretch; height: 88px; background: var(--a1-card); border: 1px solid #E5E9F0; border-radius: 18px; box-shadow: 0 4px 16px rgba(15,23,42,.04); }
+    html[data-theme="dark"] .a1-split, html[data-theme="dark"] .a1-card { border-color: var(--border); }
+    .a1-kind-bike .a1-split.m-power { grid-template-columns: 44% 56%; }
+    .a1-kind-bike .a1-split.m-power .a1-split-l { font-size: 11px; letter-spacing: -0.15px; }
+    .a1-split-l { min-width: 0; color: #fff; background: var(--c1); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 6px 3px; text-align: center; font-size: 11.5px; font-weight: 650; line-height: 15px; }
+    .a1-split-l svg { width: 21px; height: 21px; color: #fff; }
+    .a1-split-r { min-width: 0; display: flex; align-items: center; justify-content: center; padding: 0 3px; }
+    .a1-vl { font-size: 26px; line-height: 32px; font-weight: 750; letter-spacing: -0.8px; white-space: nowrap; margin: 0; }
+    .a1-vl small { font-size: 11px; font-weight: 600; letter-spacing: 0; color: var(--a1-text2); margin-left: 2px; }
+    .a1-kind-bike .a1-split.m-speed .a1-split-r .a1-vl { font-size: 25px; }
+    .a1-kind-row .a1-split.m-pace .a1-split-r .a1-vl { display: flex; flex-direction: column; align-items: center; font-size: 28px; }
+    .a1-kind-row .a1-split.m-pace .a1-split-r .a1-vl small { margin: 1px 0 0; font-size: 12px; line-height: 15px; }
+    .a1-card { background: var(--a1-card); border: 1px solid #E5E9F0; border-radius: 18px; box-shadow: 0 4px 16px rgba(15,23,42,.04); padding: 12px; margin: 0 0 12px; }
+    .a1-sec { padding: 0; overflow: hidden; }
+    .a1-secgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .a1-mini { min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 11px 4px 10px; }
+    .a1-mini:nth-child(3n+2), .a1-mini:nth-child(3n) { border-left: 1px solid var(--a1-line); }
+    .a1-mini:nth-child(n+4) { border-top: 1px solid var(--a1-line); }
+    .a1-lb { display: flex; align-items: center; justify-content: center; gap: 4px; width: 100%; font-size: 11.5px; line-height: 18px; font-weight: 650; color: var(--a1-text2); white-space: nowrap; }
+    .a1-lb svg { width: 16px; height: 16px; flex: none; }
+    .a1-mini .a1-vl { width: 100%; text-align: center; font-size: 18px; line-height: 23px; margin-top: 3px; letter-spacing: -0.2px; }
+    .a1-ph { display: flex; justify-content: space-between; align-items: flex-end; gap: 8px; margin-top: 2px; }
+    .a1-pn { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; color: var(--a1-text2); }
+    .a1-pn i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; }
+    .a1-pv { font-size: 26px; line-height: 31px; font-weight: 750; letter-spacing: -0.4px; margin-top: 2px; }
+    .a1-pv small { font-size: 13px; font-weight: 650; color: var(--a1-text2); letter-spacing: 0; }
+    .a1-pv em { font-style: normal; font-size: 13px; font-weight: 600; color: var(--a1-text2); margin-left: 6px; }
+    .a1-phr { text-align: right; display: flex; flex-direction: column; align-items: flex-end; padding-bottom: 3px; }
+    .a1-rk { font-size: 12px; font-weight: 600; color: var(--a1-text2); }
+    .a1-phr b { font-size: 17px; line-height: 22px; font-weight: 750; }
+    .a1-phr small { font-size: 12px; font-weight: 650; color: var(--a1-text2); }
+    .a1-ul { font-size: 12px; line-height: 14px; color: var(--a1-text2); margin: 4px 0 0; }
+    .a1-cv { display: block; width: 100%; margin-top: 2px; }
+    .a1-gl { stroke: var(--a1-line); stroke-width: 1; stroke-dasharray: 3 4; }
+    .a1-ax { fill: var(--a1-text2); font-size: 11px; font-family: inherit; }
+    .a1-sep { height: 1px; background: var(--a1-line); margin: 12px 0; }
+    .a1-xlab { text-align: center; font-size: 11px; color: var(--a1-text2); margin-top: -2px; }
+    .a1-laps { margin-top: 14px; border-top: 1px solid var(--a1-line); padding-top: 12px; }
+    .a1-laps h4 { font-size: 13px; line-height: 18px; font-weight: 700; margin: 0 0 6px; }
+    .a1-laps table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    .a1-laps th, .a1-laps td { padding: 7px 3px; text-align: center; white-space: nowrap; border-bottom: 1px solid var(--a1-line); }
+    .a1-laps th { color: var(--a1-text2); font-weight: 650; font-size: 11.5px; border-bottom: 0; padding-bottom: 4px; }
+    .a1-laps td { font-weight: 600; }
+    .a1-laps .tl { text-align: left; }
+    .a1-laps tr:last-child td { border-bottom: 0; }
+    .a1-note { color: var(--a1-text2); font-size: 13px; margin: 8px 0 0; }
+    .a1-zones .r3-card, #sessionSheet.a1-sheet #zoneBody .r3-card { background: var(--a1-card); border: 1px solid #E5E9F0; border-radius: 18px; box-shadow: 0 4px 16px rgba(15,23,42,.04); padding: 12px; }
+    .hebdo-actual { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+    .hebdo-sess { width: 100%; min-height: 44px; text-align: left; border: 1px solid var(--border); background: var(--bg-elev, #fff); border-radius: 12px; padding: 8px 12px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .hebdo-sess span { color: var(--text-2); font-size: 13px; }
+
+
+
+.a1-report{margin-top:10px;--bg:#F2F4F8;--bg-elev:#FFFFFF;--bg-elev-2:#F0F3F8;--fill:#E9EEF5;--border:rgba(15,23,42,.08);--text:#0F172A;--text-2:#475569;--text-3:#64748B;color:#0F172A;background:#F1F3F7;color-scheme:light}
+.a1-report .a1-vl, .a1-report b, .a1-report .r3-title { color: inherit; }
+.session-detail{margin-top:0;border:1px solid #E5E9F0;border-radius:16px;background:#fff;overflow:hidden;color:#0F172A}
+.session-summary{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;cursor:pointer;min-height:44px;background:#fff;color:#0F172A}
+.session-summary::-webkit-details-marker{display:none}
+.session-name{display:flex;flex-direction:column;gap:3px;min-width:0}
+.session-name b{font-size:16px;line-height:21px;color:#0F172A}
+.session-name>span{font-size:12px;line-height:17px;color:#475569}
+.session-btn{display:inline-flex;align-items:center;justify-content:center;min-height:40px;padding:0 18px;border-radius:20px;background:#1D4ED8;color:#fff;font-size:14px;font-weight:700;flex:none}
+.session-body{padding:4px 8px 8px;background:#F1F3F7}
+.sess:has(> details.session-detail) > :not(details.session-detail){display:none}
 </style>
 </head>
 <body>
@@ -3648,9 +3900,15 @@ html[data-theme="dark"] #sessionSheet.r3-sheet { --r3-blue: #60A5FA; --r3-purple
         '<section class="card"><h2>Prévu ERGON vs Réalisé Garmin</h2>' + (days.length ? days.map(function (day) {
           var status = dayCompareStatus(day);
           var planned = (day.planned || []).map(function (p) { return p.title || p.type || "Séance"; }).join(" · ") || "Rien de prévu";
-          var actual = (day.actual || []).map(function (a) { return a.name || a.type || "Séance"; }).join(" · ") || "Aucune séance";
+          var actualItems = day.actual || [];
+          var actual = actualItems.length ? '<div class="hebdo-actual">' + actualItems.map(function (a) {
+            var sid = a.id || a.sessionId;
+            var label = a.name || a.type || "Séance";
+            if (sid && state.sessions.some(function (sx) { return sx.id === sid; })) return '<button type="button" class="hebdo-sess" data-session="' + esc(sid) + '"><b>' + esc(label) + '</b><span>Voir la séance</span></button>';
+            return '<div class="faint">' + esc(label) + '</div>';
+          }).join("") + '</div>' : '<div class="faint">Aucune séance</div>';
           return '<div class="compare-row"><div class="between"><b>' + esc((day.dayName || "") + " " + (day.shortDate || dateLabel(day.date))) + '</b><span class="pill ' + status.c + '">' + esc(status.t) + "</span></div>" +
-            '<div class="faint" style="margin-top:4px">Prévu · ' + esc(planned) + "</div><div class=\"faint\">Réalisé · " + esc(actual) + "</div></div>";
+            '<div class="faint" style="margin-top:4px">Prévu · ' + esc(planned) + "</div><div class=\"faint\">Réalisé</div>" + actual + "</div>";
         }).join("") : '<p class="muted" style="margin-top:8px">Pas de détail jour par jour pour cette semaine.</p>') + "</section>" +
         '<section class="card"><h2>Archive des semaines (' + weeks.length + ")</h2>" + weeks.map(function (week) {
           return '<button class="archive-btn" data-week="' + esc(week.weekId) + '"><div class="between"><b>' + esc(week.label || week.weekId) + '</b><span class="faint">' + (week.weekId === wk.weekId ? "Sélectionnée" : "") + "</span></div>" +
@@ -5882,7 +6140,7 @@ html[data-theme="dark"] #sessionSheet.r3-sheet { --r3-blue: #60A5FA; --r3-purple
         setExportBusy(btn, false);
       }
       if (!rep) {
-        try { rep = nutriBuildHtml(mode); }
+        try { rep = nutriBuildHtml(mode); rep = await a1EnrichReport(rep, mode); }
         catch (err) { try { console.error(err); } catch (_) {} showToast("Export impossible : " + (err && err.message ? err.message : err), 5000); return; }
       }
       var blob = new Blob([rep.html], { type: "text/html;charset=utf-8" });
@@ -5942,10 +6200,447 @@ html[data-theme="dark"] #sessionSheet.r3-sheet { --r3-blue: #60A5FA; --r3-purple
       var saved = localStorage.getItem("vfc_theme");
       document.documentElement.setAttribute("data-theme", saved === "dark" || saved === "light" || saved === "auto" ? saved : "light");
     } catch (e) { document.documentElement.setAttribute("data-theme", "light"); }
+
+    /* ===================== v1.4.41 — Détail d'activité A1 ===================== */
+    var a1Hl = {};
+    var a1PowerMax = {};
+    var a1Streams = {};
+    var a1Icon = {
+      duration: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 1.5M9.5 2.5h5M12 2.5V5M19 6l-1.5 1.5"/></svg>',
+      distance: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="19" r="2"/><circle cx="18" cy="5" r="2"/><path d="M8 19h8.5a3.5 3.5 0 0 0 0-7h-9a3.5 3.5 0 0 1 0-7H16"/></svg>',
+      pace: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.2 18a9 9 0 1 1 15.6 0"/><path d="m12 13 4.5-5"/><circle cx="12" cy="13" r="1.2"/><path d="M12 5v1M5.5 10l1 .3M18.5 10l-1 .3"/></svg>',
+      maxpace: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.2 18a9 9 0 1 1 15.6 0"/><path d="m12 13 6-3"/><circle cx="12" cy="13" r="1.2"/><path d="M12 5v1M5.5 10l1 .3M18.5 10l-1 .3"/></svg>',
+      hr: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20.5S3.5 15.4 3.5 9.3C3.5 6.6 5.4 4.7 7.8 4.7c1.8 0 3.2 1 4.2 2.5 1-1.5 2.4-2.5 4.2-2.5 2.4 0 4.3 1.9 4.3 4.6 0 6.1-8.5 11.2-8.5 11.2Z"/></svg>',
+      hrmax: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20.5S3.5 15.4 3.5 9.3C3.5 6.6 5.4 4.7 7.8 4.7c1.8 0 3.2 1 4.2 2.5 1-1.5 2.4-2.5 4.2-2.5 2.4 0 4.3 1.9 4.3 4.6 0 6.1-8.5 11.2-8.5 11.2Z"/><path d="M6.5 12h3l1.5-2.5 2 5 1.5-2.5h3"/></svg>',
+      cad: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3h6l4.5 17.5h-15L9 3Z"/><path d="M12 16 17 8M5.5 16.5h13"/><circle cx="15.5" cy="10.4" r="1"/></svg>',
+      elev: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m2.5 19 7-12 4 6.5 2.5-3.5 5.5 9h-19Z"/><path d="m7 14 2.5 1.5L12 14"/></svg>',
+      cal: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.5 2.8c.6 3.4-2 4.8-3.8 7.1-1.4 1.8-2.2 3.5-2.2 5.4a5.5 5.5 0 0 0 11 0c0-1.8-.6-3.4-1.8-4.8-.2 1.7-1.1 2.7-2.1 3.1.8-4-.1-7.8-1.1-10.8Z"/></svg>',
+      load: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.5 2.5 5 13.5h6l-1 8 9-11.5h-6l.5-7.5Z"/></svg>',
+      power: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m13 2-8 11h6l-1 9 8-12h-6l1-8Z"/></svg>'
+    };
+    var a1Color = {
+      duration: ["#4338CA", "#3730A3"],
+      distance: ["#0F766E", "#115E59"],
+      pace: ["#1D4ED8", "#1E40AF"],
+      speed: ["#1D4ED8", "#1E40AF"],
+      hr: ["#BE123C", "#9F1239"],
+      hrmax: ["#BE123C", "#9F1239"],
+      cal: ["#C2410C", "#9A3412"],
+      power: ["#C2410C", "#9A3412"]
+    };
+    function a1Kind(s) {
+      if (!s) return null;
+      if (skpiIsBike(s)) return "bike";
+      if (skpiIsRow(s)) return "row";
+      if (skpiIsRun(s)) return "run";
+      var ty = String(s.ty || ""), n = String(s.n || ""), g = String(s.garminType || "");
+      if (/weight|strength/i.test(ty + " " + g) || /musculation/i.test(n)) return "muscu";
+      if (/workout|cardio/i.test(ty + " " + g) || /^cardio$/i.test(n.trim())) return "cardio";
+      return null;
+    }
+    function a1Pill(s, kind) {
+      if (kind === "run") return skpiIsTreadmill(s) ? "Course sur tapis" : "Course à pied";
+      if (kind === "bike") return /indoor|virtual/i.test(String(s.ty || "") + " " + String(s.garminType || "")) ? "Vélo d'intérieur" : "Vélo";
+      if (kind === "row") return "Rameur d'intérieur";
+      if (kind === "muscu") return "Musculation";
+      if (kind === "cardio") return "Cardio";
+      return sportName(s.ty);
+    }
+    function a1PillColor(kind) {
+      return { run: "#2563EB", bike: "#2563EB", row: "#7C3AED", cardio: "#0F766E", muscu: "#B45309" }[kind] || "#2563EB";
+    }
+    function a1Charge(s) {
+      var hl = num(s && s.hl);
+      if (hl != null) return hl;
+      if (s && a1Hl[s.id] != null) return a1Hl[s.id];
+      var load = num(s && s.load);
+      return load;
+    }
+    function a1LoadHlMap() {
+      return fetch("./data.json?t=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
+        (d && d.S || []).forEach(function (s) {
+          if (s && s.id && num(s.hl) != null) a1Hl[s.id] = num(s.hl);
+        });
+      }).catch(function () {});
+    }
+    function a1LoadPowerMap() {
+      return fetch("./power-max.json?t=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
+        if (d && typeof d === "object") a1PowerMax = d;
+      }).catch(function () {});
+    }
+    function a1ClockPace(sec) {
+      var n = num(sec); if (n == null || n <= 0) return "—";
+      n = Math.round(n);
+      var m = Math.floor(n / 60), s = n % 60;
+      return m + ":" + String(s).padStart(2, "0");
+    }
+    function a1TimeAxis(sec) {
+      var n = Math.max(0, Math.round(num(sec) || 0));
+      var h = Math.floor(n / 3600), m = Math.floor((n % 3600) / 60), s = n % 60;
+      return h + ":" + String(m).padStart(2, "0") + ":" + String(s).padStart(2, "0");
+    }
+    function a1SpeedSeries(kind, pts) {
+      return (pts || []).filter(function (p) { return p && num(p.t) != null; }).map(function (p) {
+        var q = { t: Number(p.t), hr: num(p.hr), cad: num(p.cad), v: null };
+        var pa = num(p.paceSecKm);
+        if (pa == null && p.pace != null) pa = num(p.pace);
+        if (pa == null && num(p.speed) > 0) pa = 1000 / num(p.speed);
+        if (pa != null && pa > 0 && pa < 15) pa = 1000 / pa;
+        if (pa != null && pa > 0) q.v = 1000 / pa; // m/s
+        if (q.v != null && q.v > (kind === "bike" ? 120 / 3.6 : 25 / 3.6) * 3) q.v = null;
+        if (q.hr != null && q.hr <= 40) q.hr = null;
+        return q;
+      }).sort(function (a, b) { return a.t - b.t; });
+    }
+    function a1Median3(series) {
+      var n = series.length;
+      return series.map(function (p, i) {
+        if (p.v == null || i === 0 || i === n - 1) return { t: p.t, v: null };
+        var a = series[i - 1].v, c = series[i + 1].v;
+        if (a == null || c == null) return { t: p.t, v: p.v };
+        return { t: p.t, v: [a, p.v, c].sort(function (x, y) { return x - y; })[1] };
+      });
+    }
+    function a1Best30(series) {
+      var best = null, window = 30;
+      for (var i = 0; i < series.length; i++) {
+        if (series[i].v == null) continue;
+        var t0 = series[i].t, sum = 0, den = 0;
+        for (var j = i; j + 1 < series.length && series[j].t < t0 + window; j++) {
+          var t1 = series[j + 1].t;
+          var dt = t1 - series[j].t;
+          if (!(dt > 0) || series[j].v == null) continue;
+          var span = Math.min(t1, t0 + window) - series[j].t;
+          if (span <= 0) continue;
+          sum += series[j].v * span;
+          den += span;
+        }
+        if (den >= window * 0.8) {
+          var avg = sum / den;
+          if (best == null || avg > best) best = avg;
+        }
+      }
+      return best;
+    }
+    function a1ServerRobust(s, data, kind) {
+      var src = [s, data, data && data.summary];
+      var keys = kind === "bike" ? ["speedMaxRobust", "maxSpeedRobust"] : ["paceMaxRobust", "maxPaceRobust"];
+      for (var i = 0; i < src.length; i++) {
+        if (!src[i]) continue;
+        for (var k = 0; k < keys.length; k++) {
+          var v = num(src[i][keys[k]]);
+          if (v != null && v > 0) return { key: keys[k], value: v };
+        }
+      }
+      return null;
+    }
+    function a1RobustSpeed(s, data, kind, pts) {
+      var server = a1ServerRobust(s, data, kind);
+      if (server) {
+        var v = server.value;
+        if (kind === "bike") return v > 80 ? v / 10 : (v < 15 ? v * 3.6 : v); // km/h if already, else m/s
+        // pace robust: seconds per km or per 500? treat < 20 as m/s
+        if (v < 15) return v;
+        return 1000 / v;
+      }
+      return a1Best30(a1Median3(pts));
+    }
+    function a1CadenceRun(s, pts) {
+      var c = num(s.cad);
+      if (c == null || c <= 0) {
+        var vals = (pts || []).map(function (p) { return num(p.cad); }).filter(function (v) { return v > 0; });
+        if (vals.length) c = vals.reduce(function (a, b) { return a + b; }, 0) / vals.length;
+      }
+      if (c == null || c <= 0) return null;
+      if (c < 120) c = c * 2;
+      return Math.round(c);
+    }
+    function a1CadenceRow(pts, which) {
+      var vals = (pts || []).map(function (p) { return num(p.cad); }).filter(function (v) { return v != null && v > 0 && v < 60; });
+      if (!vals.length) return null;
+      if (which === "max") return Math.round(Math.max.apply(null, vals));
+      return Math.round(vals.reduce(function (a, b) { return a + b; }, 0) / vals.length);
+    }
+    function a1Split(key, label, value, unit, stackUnit) {
+      var col = a1Color[key] || a1Color.pace;
+      var icon = a1Icon[key === "speed" ? "pace" : key] || a1Icon.pace;
+      var u = unit ? "<small>" + esc(unit) + "</small>" : "";
+      return '<div class="a1-split m-' + key + '" style="--c1:' + col[0] + ';--c2:' + col[1] + '"><div class="a1-split-l">' + icon + "<span>" + esc(label) + '</span></div><div class="a1-split-r"><div class="a1-vl">' + esc(value) + u + "</div></div></div>";
+    }
+    function a1Mini(key, label, value, unit, color) {
+      var icon = a1Icon[key] || a1Icon.pace;
+      var u = value !== "—" && unit ? "<small>" + esc(unit) + "</small>" : "";
+      return '<div class="a1-mini m-' + key + '"><div class="a1-lb"><span style="color:' + color + ';display:inline-flex">' + icon + "</span><span>" + esc(label) + '</span></div><div class="a1-vl">' + esc(value) + u + "</div></div>";
+    }
+    function a1Dash(v) { return v == null || v === "" ? "—" : String(v); }
+    function a1Metrics(s, data) {
+      var kind = a1Kind(s);
+      var pts = a1SpeedSeries(kind, data && data.points);
+      var moving = skpiSeconds(s);
+      var durTxt = moving > 0 ? dur(moving) : "—";
+      var dist = num(s.km) > 0 ? fr(s.km, 2) : "—";
+      var avgHr = num(s.ah) > 0 ? String(Math.round(s.ah)) : "—";
+      var maxHr = num(s.mh) > 0 ? String(Math.round(s.mh)) : "—";
+      var cal = num(s.cal) != null ? fr(s.cal, 0) : "—";
+      var charge = a1Charge(s);
+      var chargeTxt = charge != null ? fr(charge, 0) : "—";
+      var mains = "";
+      var sec = "";
+      if (kind === "cardio" || kind === "muscu") {
+        mains = a1Split("duration", "Durée", durTxt, "") + a1Split("cal", "Calories", cal, cal === "—" ? "" : "kcal") + a1Split("hr", "FC moyenne", avgHr, avgHr === "—" ? "" : "bpm") + a1Split("hrmax", "FC max", maxHr, maxHr === "—" ? "" : "bpm");
+      } else if (kind === "bike") {
+        var avg = r3AverageSpeed(s);
+        var vmax = a1RobustSpeed(s, data, "bike", pts);
+        var wp = num(s.wp) > 0 ? num(s.wp) : (num(s.np) > 0 ? num(s.np) : null);
+        var wmax = num(s.maxPower) || num(s.powerMax) || num(s.wmax) || num(data && data.summary && (data.summary.maxPower || data.summary.maxPowerWatts)) || num(a1PowerMax[s.id]) || num(a1PowerMax["g" + String(s.gid || "")]);
+        mains = a1Split("duration", "Durée", durTxt, "") + a1Split("distance", "Distance", dist, dist === "—" ? "" : "km") + a1Split("speed", "Vitesse moyenne", avg ? fr(avg, 1) : "—", avg ? "km/h" : "") + a1Split("power", "Puissance moyenne", wp ? String(Math.round(wp)) : "—", wp ? "W" : "");
+        sec = a1Mini("pace", "Vitesse max", vmax ? fr(vmax * 3.6, 1) : "—", "km/h", "#2563EB") +
+          a1Mini("power", "Puissance max", wmax ? String(Math.round(wmax)) : "—", "W", "#C2410C") +
+          a1Mini("hr", "FC moyenne", avgHr, "bpm", "#E11D48") +
+          a1Mini("hrmax", "FC max", maxHr, "bpm", "#E11D48") +
+          a1Mini("cal", "Calories", cal, "kcal", "#EA580C") +
+          a1Mini("load", "Charge", chargeTxt, "TSS", "#B45309");
+      } else if (kind === "row") {
+        var avgR = r3AverageSpeed(s);
+        var vmaxR = a1RobustSpeed(s, data, "row", pts);
+        var cad = a1CadenceRow(pts, "avg");
+        var cadMax = a1CadenceRow(pts, "max");
+        mains = a1Split("duration", "Durée", durTxt, "") + a1Split("distance", "Distance", dist, dist === "—" ? "" : "km") + a1Split("pace", "Allure moyenne", avgR ? a1ClockPace(1800 / avgR) : "—", "/500 m") + a1Split("hr", "FC moyenne", avgHr, avgHr === "—" ? "" : "bpm");
+        sec = a1Mini("maxpace", "Allure max", vmaxR ? a1ClockPace(500 / vmaxR) : "—", "/500 m", "#2563EB") +
+          a1Mini("hrmax", "FC max", maxHr, "bpm", "#E11D48") +
+          a1Mini("cad", "Cadence moy.", cad != null ? String(cad) : "—", "coups/min", "#7C3AED") +
+          a1Mini("cad", "Cadence max", cadMax != null ? String(cadMax) : "—", "coups/min", "#7C3AED") +
+          a1Mini("cal", "Calories", cal, "kcal", "#EA580C") +
+          a1Mini("load", "Charge", chargeTxt, "TSS", "#B45309");
+      } else {
+        var pa = num(s.pa);
+        if (!(pa > 0) && num(s.km) > 0 && moving > 0) pa = moving / num(s.km);
+        var vmaxRun = a1RobustSpeed(s, data, "run", pts);
+        var cadR = a1CadenceRun(s, pts);
+        var elev = num(s.up);
+        mains = a1Split("duration", "Durée", durTxt, "") + a1Split("distance", "Distance", dist, dist === "—" ? "" : "km") + a1Split("pace", "Allure moyenne", pa > 0 ? a1ClockPace(pa) : "—", pa > 0 ? "/km" : "") + a1Split("hr", "FC moyenne", avgHr, avgHr === "—" ? "" : "bpm");
+        sec = a1Mini("maxpace", "Allure max", vmaxRun ? a1ClockPace(1000 / vmaxRun) : "—", "/km", "#2563EB") +
+          a1Mini("hrmax", "FC max", maxHr, "bpm", "#E11D48") +
+          a1Mini("cad", "Cadence", cadR != null ? String(cadR) : "—", "pas/min", "#7C3AED") +
+          a1Mini("elev", "Dénivelé +", elev != null ? fr(elev, 0) : "—", "m", "#15803D") +
+          a1Mini("cal", "Calories", cal, "kcal", "#EA580C") +
+          a1Mini("load", "Charge", chargeTxt, "TSS", "#B45309");
+      }
+      var html = '<div class="a1-meta"><span class="a1-pill" style="--c:' + a1PillColor(kind) + '">' + esc(a1Pill(s, kind)) + '</span><span class="a1-date">' + esc(dateLabel(s.d) + (s.t ? " à " + s.t : "")) + "</span></div>";
+      html += '<div class="a1-mains">' + mains + "</div>";
+      if (sec) html += '<section class="a1-card a1-sec"><div class="a1-secgrid">' + sec + "</div></section>";
+      return html;
+    }
+    function a1Nice(lo, hi, steps) {
+      var span = hi - lo;
+      if (!(span > 0)) { hi = lo + 1; span = 1; }
+      var step = steps[steps.length - 1];
+      for (var i = 0; i < steps.length; i++) { if (span / steps[i] <= 4.2) { step = steps[i]; break; } }
+      var a = Math.floor(lo / step) * step;
+      var b = Math.ceil(hi / step) * step;
+      if (b <= a) b = a + step;
+      return { lo: a, hi: b, step: step };
+    }
+    function a1ChartSvg(series, opt) {
+      var vals = series.map(function (p) { return p.v; }).filter(function (v) { return v != null && isFinite(v); });
+      if (vals.length < 2) return '<p class="a1-note">Pas de courbe disponible.</p>';
+      var lo = Math.min.apply(null, vals), hi = Math.max.apply(null, vals);
+      var pad = Math.max(opt.pad || 1, (hi - lo) * 0.12);
+      var scale = a1Nice(Math.max(opt.floor == null ? -Infinity : opt.floor, lo - pad), hi + pad, opt.steps);
+      var w = 345, h = opt.axis ? 158 : 138, left = 42, right = 10, top = 10, bottom = opt.axis ? 28 : 10;
+      var pw = w - left - right, ph = h - top - bottom;
+      var t0 = series[0].t, t1 = series[series.length - 1].t;
+      if (!(t1 > t0)) t1 = t0 + 1;
+      function X(t) { return left + (t - t0) / (t1 - t0) * pw; }
+      function Y(v) {
+        var f = (v - scale.lo) / (scale.hi - scale.lo);
+        f = Math.max(0, Math.min(1, f));
+        return opt.invert ? top + f * ph : top + (1 - f) * ph;
+      }
+      var svg = '<svg class="a1-cv" viewBox="0 0 ' + w + " " + h + '" role="img" aria-label="' + esc(opt.label || "") + '">';
+      for (var v = scale.lo; v <= scale.hi + 1e-6; v += scale.step) {
+        var y = Y(v);
+        svg += '<line class="a1-gl" x1="' + left + '" x2="' + (w - right) + '" y1="' + y.toFixed(1) + '" y2="' + y.toFixed(1) + '"/>';
+        svg += '<text class="a1-ax" x="' + (left - 6) + '" y="' + (y + 3.5).toFixed(1) + '" text-anchor="end">' + esc(opt.fmt(v)) + "</text>";
+      }
+      var d = "", open = false, prevT = null;
+      var gap = 45;
+      series.forEach(function (p) {
+        if (p.v == null || (prevT != null && p.t - prevT > gap)) { open = false; }
+        if (p.v == null) { prevT = p.t; return; }
+        d += (open ? " L" : " M") + X(p.t).toFixed(1) + "," + Y(p.v).toFixed(1);
+        open = true; prevT = p.t;
+      });
+      svg += '<path d="' + d + '" fill="none" stroke="' + opt.color + '" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>';
+      if (opt.axis) {
+        var ticks = [0, 0.25, 0.5, 0.75, 1];
+        ticks.forEach(function (f, i) {
+          var t = t0 + (t1 - t0) * f;
+          var anchor = i === 0 ? "start" : i === ticks.length - 1 ? "end" : "middle";
+          svg += '<text class="a1-ax" x="' + X(t).toFixed(1) + '" y="' + (h - 1) + '" text-anchor="' + anchor + '">' + a1TimeAxis(t - t0) + "</text>";
+        });
+      }
+      return svg + "</svg>";
+    }
+    function a1LapsHtml(s, data, kind) {
+      var laps = data && data.available !== false && Array.isArray(data.laps) ? data.laps : [];
+      if (kind === "cardio" || kind === "muscu") return "";
+      if (kind !== "run" && laps.length < 2) return "";
+      if (!laps.length) return "";
+      var bike = kind === "bike", row = kind === "row";
+      var head = kind === "run"
+        ? "<tr><th>#</th><th class=\"tl\">Tour</th><th>Durée</th><th>km</th><th>Allure</th><th>FC</th></tr>"
+        : "<tr><th>N°</th><th>Durée</th><th>Distance</th><th>" + (bike ? "Vitesse" : "Allure") + "</th><th>FC moy.</th></tr>";
+      var rows = laps.map(function (l, i) {
+        var seconds = num(l.durationSec);
+        var dm = num(l.distM);
+        var paceSec = num(l.avgPaceSecKm);
+        if (paceSec != null && paceSec > 0 && paceSec < 15) paceSec = 1000 / paceSec;
+        var motion = "—";
+        if (bike) {
+          var kmh = dm && seconds ? (dm / 1000) * 3600 / seconds : (paceSec ? 3600 / paceSec : null);
+          motion = kmh ? fr(kmh, 1) : "—";
+        } else if (row) {
+          var kmhR = dm && seconds ? (dm / 1000) * 3600 / seconds : (paceSec ? 3600 / paceSec : null);
+          motion = kmhR ? a1ClockPace(1800 / kmhR) : "—";
+        } else {
+          motion = paceSec ? a1ClockPace(paceSec) + " /km" : (dm && seconds ? a1ClockPace(seconds / (dm / 1000)) + " /km" : "—");
+        }
+        var hr = num(l.avgHr) > 0 ? String(Math.round(l.avgHr)) : "—";
+        if (kind === "run") return "<tr><td>" + (i + 1) + "</td><td class=\"tl\">" + esc(l.label || l.type || "Tour") + "</td><td>" + esc(seconds ? dur(seconds) : "—") + "</td><td>" + (dm ? fr(dm / 1000, 2) : "—") + "</td><td>" + esc(motion) + "</td><td>" + hr + "</td></tr>";
+        return "<tr><td>" + (i + 1) + "</td><td>" + esc(seconds ? dur(seconds) : "—") + "</td><td>" + (dm ? fr(dm / 1000, 2) : "—") + "</td><td>" + esc(motion) + "</td><td>" + hr + "</td></tr>";
+      }).join("");
+      var title = kind === "run" ? "Tours" : "Tours (" + laps.length + ")";
+      return '<div class="a1-laps"><h4>' + title + "</h4><table><thead>" + head + "</thead><tbody>" + rows + "</tbody></table></div>";
+    }
+    function a1CurvesHtml(s, data) {
+      var kind = a1Kind(s);
+      if (!data || data.available === false || !(data.points || []).length) return '<section class="a1-card"><p class="a1-note">Pas de courbe disponible pour cette séance.</p></section>';
+      var pts = a1SpeedSeries(kind, data.points);
+      var med = a1Median3(pts);
+      var motion = pts.map(function (p, i) {
+        var v = med[i] && med[i].v != null ? med[i].v : null;
+        if (v == null) return { t: p.t, v: null };
+        if (kind === "bike") return { t: p.t, v: v * 3.6 };
+        if (kind === "row") return { t: p.t, v: 500 / v };
+        return { t: p.t, v: 1000 / v };
+      });
+      var hr = pts.map(function (p) { return { t: p.t, v: p.hr }; });
+      var avgHr = num(s.ah) > 0 ? String(Math.round(s.ah)) : "—";
+      var maxHr = num(s.mh) > 0 ? String(Math.round(s.mh)) : "—";
+      var html = '<section class="a1-card a1-chart">';
+      if (kind === "run" || kind === "bike" || kind === "row") {
+        var best = a1RobustSpeed(s, data, kind, pts);
+        var avgTxt = "—", unit = "", bestTxt = "—", title = "Allure", note = "min/km · rapide en haut";
+        if (kind === "bike") {
+          var avg = r3AverageSpeed(s);
+          avgTxt = avg ? fr(avg, 1) : "—"; unit = "km/h"; title = "Vitesse"; note = "km/h";
+          bestTxt = best ? fr(best * 3.6, 1) : "—";
+        } else if (kind === "row") {
+          var avgRow = r3AverageSpeed(s);
+          avgTxt = avgRow ? a1ClockPace(1800 / avgRow) : "—"; unit = "/500 m"; note = "min/500 m · rapide en haut";
+          bestTxt = best ? a1ClockPace(500 / best) : "—";
+        } else {
+          var pa = num(s.pa);
+          if (!(pa > 0) && num(s.km) > 0 && skpiSeconds(s) > 0) pa = skpiSeconds(s) / num(s.km);
+          avgTxt = pa > 0 ? a1ClockPace(pa) : "—"; unit = "/km";
+          bestTxt = best ? a1ClockPace(1000 / best) : "—";
+        }
+        var bestLabel = kind === "bike" ? "Max" : "Meilleure";
+        html += '<div class="a1-ph"><div><span class="a1-pn"><i style="background:#2563EB"></i>' + title + '</span><div class="a1-pv">' + esc(avgTxt) + "<small> " + esc(unit) + "</small><em>moyenne</em></div></div>";
+        html += '<div class="a1-phr"><span class="a1-rk">' + bestLabel + "</span><b>" + esc(bestTxt) + "<small> " + esc(unit) + "</small></b></div></div>";
+        html += '<div class="a1-ul">' + note + "</div>";
+        html += a1ChartSvg(motion, { invert: kind !== "bike", color: "#2563EB", label: title, pad: kind === "bike" ? 1 : 8, floor: kind === "bike" ? 0 : 1, steps: kind === "bike" ? [1, 2, 5, 10] : [15, 30, 60, 120], fmt: function (v) { return kind === "bike" ? fr(v, 0) : a1ClockPace(v); } });
+        html += '<div class="a1-sep"></div>';
+      }
+      html += '<div class="a1-ph"><div><span class="a1-pn"><i style="background:#E11D48"></i>Fréquence cardiaque</span><div class="a1-pv">' + esc(avgHr) + '<small> bpm</small><em>moyenne</em></div></div>';
+      html += '<div class="a1-phr"><span class="a1-rk">Max</span><b>' + esc(maxHr) + "<small> bpm</small></b></div></div>";
+      html += '<div class="a1-ul">bpm</div>';
+      html += a1ChartSvg(hr, { invert: false, color: "#E11D48", label: "Fréquence cardiaque", pad: 4, floor: 0, steps: [10, 20, 25, 30, 40], fmt: function (v) { return String(Math.round(v)); }, axis: true });
+      html += '<div class="a1-xlab">Temps (h:min:s)</div>';
+      html += a1LapsHtml(s, data, kind);
+      return html + "</section>";
+    }
+    function a1ZonesHtml(s, pts) {
+      var z = zones((dayOf(s.d) || { sh: 0 }).sh);
+      return '<div class="a1 a1-zones">' + r3Zones(s, z, pts || []) + "</div>";
+    }
+    function a1Sheet(s) {
+      var kind = a1Kind(s);
+      var local = localStreamsOf(s.id);
+      var html = '<div class="sheet a1-sheet a1 a1-kind-' + kind + '" id="sessionSheet"><div class="a1-hdr"><h2>' + esc(s.n || sportName(s.ty)) + '</h2><button class="close" data-close>Fermer</button></div>';
+      html += '<div id="a1Metrics">' + a1Metrics(s, local) + "</div>";
+      html += '<div id="streamBody">' + (local ? a1CurvesHtml(s, local) : '<section class="a1-card"><p class="a1-note">Chargement des courbes…</p></section>') + "</div>";
+      html += '<div id="zoneBody">' + a1ZonesHtml(s, local ? a1SpeedSeries(kind, local.points) : []) + "</div></div>";
+      return html;
+    }
+    function a1Paint(session, data) {
+      var kind = a1Kind(session);
+      if (data && data.points) a1Streams[session.id] = data;
+      var metrics = document.getElementById("a1Metrics");
+      if (metrics) metrics.innerHTML = a1Metrics(session, data);
+      var body = document.getElementById("streamBody");
+      if (body) body.innerHTML = a1CurvesHtml(session, data);
+      var zone = document.getElementById("zoneBody");
+      if (zone) zone.innerHTML = a1ZonesHtml(session, data && data.points ? a1SpeedSeries(kind, normalizeStreamPoints(data.points)) : []);
+    }
+    var _sessionSheet = sessionSheet;
+    sessionSheet = function (session) {
+      if (a1Kind(session)) return a1Sheet(session);
+      return _sessionSheet(session);
+    };
+    var _renderStreams = renderStreams;
+    renderStreams = function (session, data) {
+      if (a1Kind(session) && document.getElementById("sessionSheet") && document.getElementById("sessionSheet").classList.contains("a1-sheet")) {
+        a1Paint(session, data);
+        return;
+      }
+      return _renderStreams(session, data);
+    };
+    function a1ReportBlock(s, data) {
+      var kind = a1Kind(s);
+      if (!kind) return "";
+      return '<div class="a1 a1-kind-' + kind + ' a1-report">' + a1Metrics(s, data) + a1CurvesHtml(s, data) + a1ZonesHtml(s, data && data.points ? normalizeStreamPoints(data.points) : []) + "</div>";
+    }
+    function a1FetchStream(id) {
+      if (a1Streams[id]) return Promise.resolve(a1Streams[id]);
+      var local = localStreamsOf(id);
+      var token = getApiToken();
+      if (!token) return Promise.resolve(local);
+      return fetch(VFC_API_BASE + "/api/sessions/" + encodeURIComponent(id) + "/streams", { cache: "no-store", headers: apiHeaders(token, false) }).then(function (r) { return r.ok ? r.json() : local; }).then(function (d) {
+        if (d) a1Streams[id] = d;
+        return d || local;
+      }).catch(function () { return local; });
+    }
+
+    function a1EnrichReport(rep, mode) {
+      if (!rep || !rep.html) return Promise.resolve(rep);
+      var R = nutriCollect(mode);
+      var sessions = [];
+      R.days.forEach(function (d) { (d.sessions || []).forEach(function (x) { if (x && x.s) sessions.push(x.s); }); });
+      return Promise.all(sessions.map(function (s) { return a1Kind(s) ? a1FetchStream(s.id) : Promise.resolve(null); })).then(function (streams) {
+        var html = rep.html;
+        var detailStyle = document.getElementById("a1-detail-style");
+        var style = '<style id="a1-detail-style">' + (detailStyle ? detailStyle.textContent : '') + '</style>';
+        if (html.indexOf("</head>") >= 0) html = html.replace("</head>", style + "</head>");
+        var idx = 0;
+        html = html.replace(/<div class="sess">/g, function (m) {
+          var s = sessions[idx];
+          var data = streams[idx];
+          idx++;
+          if (!s || !a1Kind(s)) return m;
+          var sub = [sportName(s.ty), s.t || "", dur(skpiSeconds(s)), num(s.km) > 0 ? fr(s.km, 2) + " km" : ""].filter(Boolean).join(" · ");
+          return m + '<details class="session-detail"><summary class="session-summary"><span class="session-name"><b>' + esc(s.n || sportName(s.ty)) + '</b><span>' + esc(sub) + '</span></span><span class="session-btn">Détail</span></summary><div class="session-body">' + a1ReportBlock(s, data) + "</div></details>";
+        });
+        return Object.assign({}, rep, { html: html });
+      });
+    }
+
+    Promise.all([a1LoadHlMap(), a1LoadPowerMap()]).then(function () { if (state.sessions && state.sessions.length) render(); });
     load().catch(fail);
   })();
   </script>
-  <script src="timers.js?v=1.4.40"></script>
-  <script src="nutrition-entry.js?v=1.4.40"></script>
+  <script src="timers.js?v=1.4.41"></script>
+  <script src="nutrition-entry.js?v=1.4.41"></script>
 </body>
 </html>
