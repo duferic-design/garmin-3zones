@@ -15,7 +15,7 @@
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
   <link rel="manifest" href="manifest.webmanifest">
   <title>VFC Botty</title>
-  <!-- PWA v1.4.42 -->
+  <!-- PWA v1.4.43 -->
   <style id="a1-style">
     :root {
       color-scheme: dark;
@@ -4578,6 +4578,7 @@ html[data-theme="dark"] :is(#sessionSheet.a1-sheet, .a1-report) { --r3-blue: #60
         }
         headers.Authorization = "Bearer " + token;
       }
+      if (a1Kind(session)) { await a1LoadSession(session, back, url, headers, local); return; }
       try {
         var res = await fetch(url, { cache: "no-store", credentials: "same-origin", headers: headers });
         if (!res.ok) throw new Error("HTTP " + res.status);
@@ -6280,7 +6281,7 @@ html[data-theme="dark"] :is(#sessionSheet.a1-sheet, .a1-report) { --r3-blue: #60
       return h + ":" + String(m).padStart(2, "0");
     }
     function a1SpeedSeries(kind, pts) {
-      return (pts || []).filter(function (p) { return p && num(p.t) != null; }).map(function (p) {
+      return (Array.isArray(pts) ? pts : []).filter(function (p) { return p && num(p.t) != null; }).map(function (p) {
         var q = { t: Number(p.t), hr: num(p.hr), cad: num(p.cad), v: null };
         var pa = num(p.paceSecKm);
         if (pa == null && p.pace != null) pa = num(p.pace);
@@ -6322,30 +6323,46 @@ html[data-theme="dark"] :is(#sessionSheet.a1-sheet, .a1-report) { --r3-blue: #60
       }
       return best;
     }
-    function a1ServerRobust(s, data, kind) {
-      var src = [s, data, data && data.summary];
-      var keys = kind === "bike" ? ["speedMaxRobust", "maxSpeedRobust"] : ["paceMaxRobust", "maxPaceRobust"];
-      for (var i = 0; i < src.length; i++) {
-        if (!src[i]) continue;
-        for (var k = 0; k < keys.length; k++) {
-          var v = num(src[i][keys[k]]);
-          if (v != null && v > 0) return { key: keys[k], value: v };
-        }
-      }
-      return null;
+    function a1Positive(v) {
+      if (v == null || v === "" || typeof v === "object") return null;
+      var n = Number(v);
+      return Number.isFinite(n) && n > 0 ? n : null;
     }
     function a1RobustSpeed(s, data, kind, pts) {
-      var server = a1ServerRobust(s, data, kind);
-      if (server) {
-        var v = server.value;
-        if (kind === "bike") return v > 80 ? v / 10 : (v < 15 ? v * 3.6 : v); // km/h if already, else m/s
-        // pace robust: seconds per km or per 500? treat < 20 as m/s
-        if (v < 15) return v;
-        return 1000 / v;
+      var src = [s, data, data && data.summary].filter(function (x) { return x && typeof x === "object"; });
+      function pick(key) {
+        for (var i = 0; i < src.length; i++) {
+          var v = a1Positive(src[i][key]);
+          if (v != null) return v;
+        }
+        return null;
       }
-      return a1Best30(a1Median3(pts));
+      var garmin = kind === "bike" ? pick("speedMaxGarmin") : kind === "row" ? pick("rowPaceMaxGarmin") : pick("paceMaxGarmin");
+      if (garmin != null) return kind === "bike" ? garmin / 3.6 : kind === "row" ? 500 / garmin : 1000 / garmin;
+      var garminSpeed = pick("garminMaxSpeed");
+      if (garminSpeed != null) return garminSpeed;
+      var v;
+      if (kind === "bike") {
+        v = pick("speedMaxRobust") || pick("maxSpeedRobust");
+        if (v) return v / 3.6; // serveur : km/h
+      } else {
+        v = kind === "row" ? pick("rowPaceMaxRobust") : null;
+        if (v) return 500 / v; // serveur : s/500 m
+        v = pick("paceMaxRobust") || pick("maxPaceRobust");
+        if (v) return 1000 / v; // serveur : s/km
+      }
+      return a1Best30(a1Median3(pts || []));
+    }
+    function a1Safe(label, fn, fallback) {
+      try { return fn(); }
+      catch (e) {
+        try { console.warn("Détail activité — " + label + " :", e); } catch (_) {}
+        return typeof fallback === "function" ? fallback() : fallback;
+      }
     }
     function a1CadenceRun(s, pts) {
+      var garminOrServerCad = a1Positive(s.cadenceSpm);
+      if (garminOrServerCad != null) return Math.round(garminOrServerCad);
       var c = num(s.cad);
       if (c == null || c <= 0) {
         var vals = (pts || []).map(function (p) { return num(p.cad); }).filter(function (v) { return v > 0; });
@@ -6641,22 +6658,58 @@ html[data-theme="dark"] :is(#sessionSheet.a1-sheet, .a1-report) { --r3-blue: #60
         return { index: i + 1, type: type, label: label, startSec: bins[g.from].a - start, endSec: bins[g.to - 1].b - start, durationSec: seconds, distM: distance, avgPaceSecKm: distance > 0 ? seconds / distance * 1000 : null, avgHr: hrTime ? hrSum / hrTime : null, maxHr: maxHr || null };
       });
     }
+    function a1NormalizeLaps(value) {
+      if (value && !Array.isArray(value) && typeof value === "object") value = value.intervals || value.items || value.blocks || value.laps;
+      if (!Array.isArray(value)) return [];
+      function first(l, keys) {
+        for (var i = 0; i < keys.length; i++) {
+          var v = l[keys[i]];
+          if (v != null && v !== "" && typeof v !== "object") {
+            var n = Number(v);
+            if (Number.isFinite(n)) return n;
+          }
+        }
+        return null;
+      }
+      var out = [];
+      value.forEach(function (l, i) {
+        if (!l || typeof l !== "object" || Array.isArray(l)) return;
+        var seconds = first(l, ["durationSec", "durationSeconds", "duration_sec", "durationS", "duration", "elapsedSec"]);
+        var start = first(l, ["startSec", "startTimeSec", "start", "startS"]);
+        var end = first(l, ["endSec", "endTimeSec", "end", "endS"]);
+        if (seconds == null && start != null && end != null && end >= start) seconds = end - start;
+        var dm = first(l, ["distM", "distanceM", "distanceMeters", "dist_m", "distance_m", "distance"]);
+        if (dm == null) {
+          var km = first(l, ["distKm", "distanceKm", "km"]);
+          if (km != null) dm = km * 1000;
+        }
+        var paceSec = first(l, ["avgPaceSecKm", "paceSecKm", "avgPace", "pace"]);
+        if (!(paceSec > 0) && seconds > 0 && dm > 0) paceSec = seconds / dm * 1000;
+        var type = typeof l.type === "string" ? l.type : typeof l.kind === "string" ? l.kind : "";
+        var typeLabels = { warmup: "Échauffement", warm_up: "Échauffement", recovery: "Récup", cooldown: "Retour au calme", cool_down: "Retour au calme", interval: "Bloc" };
+        var label = typeof l.label === "string" && l.label ? l.label : typeof l.name === "string" && l.name ? l.name : typeLabels[type] || type || ("Tour " + (i + 1));
+        if (seconds == null && dm == null && paceSec == null) return;
+        out.push(Object.assign({}, l, {
+          label: label, type: type, durationSec: seconds, distM: dm, avgPaceSecKm: paceSec,
+          avgHr: first(l, ["avgHr", "avgHR", "averageHr", "averageHR", "avgHeartRate", "hr", "avg_hr"])
+        }));
+      });
+      return out;
+    }
     function a1LapsHtml(s, data, kind) {
-      var laps = data && data.available !== false && Array.isArray(data.laps) ? data.laps : [];
       if (kind === "cardio" || kind === "muscu") return "";
+      var laps = data && data.available !== false ? a1NormalizeLaps(data.laps) : [];
       var detected = false;
       if (kind === "run" && laps.length <= 1 && !(data && data.available === false)) {
-        var sources = [data && data.intervals, data && data.detectedIntervals, data && data.autoIntervals, s && s.intervals, s && s.detectedIntervals, s && s.autoIntervals];
+        var sources = [data && data.intervals, data && data.detectedIntervals, data && data.autoIntervals, data && data.summary && data.summary.intervals, s && s.intervals, s && s.detectedIntervals, s && s.autoIntervals];
         var serverIntervals = null;
         for (var si = 0; si < sources.length; si++) {
-          if (Array.isArray(sources[si]) && sources[si].length > 1) { serverIntervals = sources[si]; break; }
+          var normalized = a1NormalizeLaps(sources[si]);
+          if (normalized.length > 1) { serverIntervals = normalized; break; }
         }
-        var blocks = serverIntervals || a1DetectRunIntervals(s, data);
+        var blocks = serverIntervals || a1Safe("détection des intervalles", function () { return a1DetectRunIntervals(s, data); }, []);
         if (blocks.length > 1) {
-          laps = blocks.map(function (l, i) {
-            var typeLabels = { warmup: "Échauffement", recovery: "Récup", cooldown: "Retour au calme", interval: "Bloc" };
-            return Object.assign({}, l, { label: l.label || typeLabels[l.type] || ("Bloc " + (i + 1)) });
-          });
+          laps = a1NormalizeLaps(blocks);
           detected = true;
         }
       }
@@ -6689,8 +6742,32 @@ html[data-theme="dark"] :is(#sessionSheet.a1-sheet, .a1-report) { --r3-blue: #60
       return '<div class="a1-laps"><h4>' + title + "</h4><table><thead>" + head + "</thead><tbody>" + rows + "</tbody></table></div>";
     }
     function a1CurvesHtml(s, data) {
+      return a1Safe("courbes", function () { return a1CurvesHtmlMain(s, data); }, function () {
+        return a1Safe("courbes de secours", function () {
+          if (!data || !Array.isArray(data.points) || !data.points.length) return '<section class="a1-card"><p class="a1-note">Pas de courbe disponible pour cette séance.</p></section>';
+          var kind = a1Kind(s), pts = a1SpeedSeries(kind, data.points);
+          var html = '<section class="a1-card a1-chart">';
+          if (kind === "run" || kind === "bike" || kind === "row") {
+            var med = a1Median3(pts);
+            var motion = med.map(function (p) {
+              var v = p.v;
+              return { t: p.t, v: v == null || v <= 0 ? null : kind === "bike" ? v * 3.6 : kind === "row" ? 500 / v : 1000 / v };
+            });
+            html += '<div class="a1-ul">' + (kind === "bike" ? "Vitesse · km/h" : kind === "row" ? "Allure · min/500 m · rapide en haut" : "Allure · min/km · rapide en haut") + '</div>';
+            html += a1Safe("courbe allure", function () { return a1ChartSvg(motion, { invert: kind !== "bike", color: "#2563EB", label: kind === "bike" ? "Vitesse" : "Allure", pad: kind === "bike" ? 1 : 8, floor: kind === "bike" ? 0 : 1, steps: kind === "bike" ? [1, 2, 5, 10] : [15, 30, 60, 120], fmt: function (v) { return kind === "bike" ? fr(v, 0) : a1ClockPace(v); } }); }, "");
+            html += '<div class="a1-sep"></div>';
+          }
+          html += '<div class="a1-ul">Fréquence cardiaque · bpm</div>';
+          html += a1Safe("courbe FC", function () { return a1ChartSvg(pts.map(function (p) { return { t: p.t, v: p.hr }; }), { invert: false, color: "#E11D48", label: "Fréquence cardiaque", pad: 4, floor: 0, steps: [10, 20, 25, 30, 40], fmt: function (v) { return String(Math.round(v)); }, axis: true }); }, "");
+          html += '<div class="a1-xlab">Temps (h:min)</div>';
+          html += a1Safe("intervalles", function () { return a1LapsHtml(s, data, kind); }, "");
+          return html + "</section>";
+        }, '<section class="a1-card"><p class="a1-note">Pas de courbe disponible pour cette séance.</p></section>');
+      });
+    }
+    function a1CurvesHtmlMain(s, data) {
       var kind = a1Kind(s);
-      if (!data || data.available === false || !(data.points || []).length) return '<section class="a1-card"><p class="a1-note">Pas de courbe disponible pour cette séance.</p></section>';
+      if (!data || data.available === false || !Array.isArray(data.points) || !data.points.length) return '<section class="a1-card"><p class="a1-note">Pas de courbe disponible pour cette séance.</p></section>';
       var pts = a1SpeedSeries(kind, data.points);
       var med = a1Median3(pts);
       var motion = pts.map(function (p, i) {
@@ -6705,7 +6782,7 @@ html[data-theme="dark"] :is(#sessionSheet.a1-sheet, .a1-report) { --r3-blue: #60
       var maxHr = num(s.mh) > 0 ? String(Math.round(s.mh)) : "—";
       var html = '<section class="a1-card a1-chart">';
       if (kind === "run" || kind === "bike" || kind === "row") {
-        var best = a1RobustSpeed(s, data, kind, pts);
+        var best = a1Safe("valeur max", function () { return a1RobustSpeed(s, data, kind, pts); }, null);
         var avgTxt = "—", unit = "", bestTxt = "—", title = "Allure", note = "min/km · rapide en haut";
         if (kind === "bike") {
           var avg = r3AverageSpeed(s);
@@ -6725,15 +6802,15 @@ html[data-theme="dark"] :is(#sessionSheet.a1-sheet, .a1-report) { --r3-blue: #60
         html += '<div class="a1-ph"><div><span class="a1-pn"><i style="background:#2563EB"></i>' + title + '</span><div class="a1-pv">' + esc(avgTxt) + "<small> " + esc(unit) + "</small><em>moyenne</em></div></div>";
         html += '<div class="a1-phr"><span class="a1-rk">' + bestLabel + "</span><b>" + esc(bestTxt) + "<small> " + esc(unit) + "</small></b></div></div>";
         html += '<div class="a1-ul">' + note + "</div>";
-        html += a1ChartSvg(motion, { invert: kind !== "bike", color: "#2563EB", label: title, pad: kind === "bike" ? 1 : 8, floor: kind === "bike" ? 0 : 1, steps: kind === "bike" ? [1, 2, 5, 10] : [15, 30, 60, 120], fmt: function (v) { return kind === "bike" ? fr(v, 0) : a1ClockPace(v); } });
+        html += a1Safe("courbe allure", function () { return a1ChartSvg(motion, { invert: kind !== "bike", color: "#2563EB", label: title, pad: kind === "bike" ? 1 : 8, floor: kind === "bike" ? 0 : 1, steps: kind === "bike" ? [1, 2, 5, 10] : [15, 30, 60, 120], fmt: function (v) { return kind === "bike" ? fr(v, 0) : a1ClockPace(v); } }); }, "");
         html += '<div class="a1-sep"></div>';
       }
       html += '<div class="a1-ph"><div><span class="a1-pn"><i style="background:#E11D48"></i>Fréquence cardiaque</span><div class="a1-pv">' + esc(avgHr) + '<small> bpm</small><em>moyenne</em></div></div>';
       html += '<div class="a1-phr"><span class="a1-rk">Max</span><b>' + esc(maxHr) + "<small> bpm</small></b></div></div>";
       html += '<div class="a1-ul">bpm</div>';
-      html += a1ChartSvg(hr, { invert: false, color: "#E11D48", label: "Fréquence cardiaque", pad: 4, floor: 0, steps: [10, 20, 25, 30, 40], fmt: function (v) { return String(Math.round(v)); }, axis: true });
+      html += a1Safe("courbe FC", function () { return a1ChartSvg(hr, { invert: false, color: "#E11D48", label: "Fréquence cardiaque", pad: 4, floor: 0, steps: [10, 20, 25, 30, 40], fmt: function (v) { return String(Math.round(v)); }, axis: true }); }, "");
       html += '<div class="a1-xlab">Temps (h:min)</div>';
-      html += a1LapsHtml(s, data, kind);
+      html += a1Safe("intervalles", function () { return a1LapsHtml(s, data, kind); }, "");
       return html + "</section>";
     }
     function a1ZonesHtml(s, pts) {
@@ -6742,28 +6819,72 @@ html[data-theme="dark"] :is(#sessionSheet.a1-sheet, .a1-report) { --r3-blue: #60
     }
     function a1Sheet(s) {
       var kind = a1Kind(s);
-      var local = localStreamsOf(s.id);
+      var local = a1Safe("données locales", function () { return localStreamsOf(s.id); }, null);
       var html = '<div class="sheet a1-sheet a1 a1-kind-' + kind + '" id="sessionSheet"><div class="a1-hdr"><h2>' + esc(s.n || sportName(s.ty)) + '</h2><button class="close" data-close>Fermer</button></div>';
-      html += '<div id="a1Metrics">' + a1Metrics(s, local) + "</div>";
+      html += '<div id="a1Metrics">' + a1Safe("indicateurs", function () { return a1Metrics(s, local); }, "") + "</div>";
       html += '<div id="streamBody">' + (local ? a1CurvesHtml(s, local) : '<section class="a1-card"><p class="a1-note">Chargement des courbes…</p></section>') + "</div>";
-      html += '<div id="zoneBody">' + a1ZonesHtml(s, local ? a1SpeedSeries(kind, local.points) : []) + "</div></div>";
+      html += '<div id="zoneBody">' + a1Safe("zones", function () { return a1ZonesHtml(s, local ? a1SpeedSeries(kind, local.points) : []); }, "") + "</div></div>";
       return html;
     }
     function a1Paint(session, data) {
       var kind = a1Kind(session);
       if (data && data.points) a1Streams[session.id] = data;
-      var metrics = document.getElementById("a1Metrics");
-      if (metrics) metrics.innerHTML = a1Metrics(session, data);
       var body = document.getElementById("streamBody");
-      if (body) body.innerHTML = a1CurvesHtml(session, data);
+      if (body) a1Safe("affichage des courbes", function () { body.innerHTML = a1CurvesHtml(session, data); }, null);
+      var metrics = document.getElementById("a1Metrics");
+      if (metrics) a1Safe("indicateurs", function () {
+        var html = a1Safe("indicateurs", function () { return a1Metrics(session, data); }, function () { return a1Metrics(session, null); });
+        metrics.innerHTML = html;
+      }, null);
       var zone = document.getElementById("zoneBody");
-      if (zone) zone.innerHTML = a1ZonesHtml(session, data && data.points ? a1SpeedSeries(kind, normalizeStreamPoints(data.points)) : []);
+      if (zone) a1Safe("zones", function () {
+        zone.innerHTML = a1Safe("zones", function () { return a1ZonesHtml(session, data && Array.isArray(data.points) ? a1SpeedSeries(kind, normalizeStreamPoints(data.points)) : []); }, function () {
+          return a1Safe("zones enregistrées", function () { return a1ZonesHtml(session, []); }, zone.innerHTML);
+        });
+      }, null);
     }
     var _sessionSheet = sessionSheet;
     sessionSheet = function (session) {
       if (a1Kind(session)) return a1Sheet(session);
       return _sessionSheet(session);
     };
+    async function a1LoadSession(session, back, url, headers, local) {
+      var data = null, gotData = false, lastError = null;
+      for (var attempt = 0; attempt < 2; attempt++) {
+        try {
+          if (attempt) await new Promise(function (resolve) { setTimeout(resolve, 700); });
+          var res = await fetch(url, { cache: "no-store", credentials: "same-origin", headers: headers });
+          if (!res.ok) {
+            lastError = new Error("HTTP " + res.status);
+            if (res.status >= 400 && res.status < 500 && res.status !== 408 && res.status !== 429) break;
+            continue;
+          }
+          data = await res.json();
+          gotData = true;
+          break;
+        } catch (e) { lastError = e; }
+      }
+      if (!back || !document.body.contains(back)) return;
+      var current = document.getElementById("sessionSheet");
+      if (!current || !back.contains(current)) return;
+      if (!gotData || ((!data || !Array.isArray(data.points) || !data.points.length) && local)) {
+        if (local) { data = local; gotData = true; }
+      }
+      if (!gotData) {
+        console.warn("Détail activité — chargement des courbes :", lastError);
+        var cached = a1Streams[session.id];
+        if (cached && Array.isArray(cached.points) && cached.points.length) { a1Paint(session, cached); return; }
+        var body = document.getElementById("streamBody");
+        if (body) body.innerHTML = '<p class="muted">Courbe indisponible pour le moment.</p>';
+        return;
+      }
+      try { a1Paint(session, data); }
+      catch (e) {
+        console.warn("Détail activité — affichage :", e);
+        var target = document.getElementById("streamBody");
+        if (target && !target.querySelector("svg.a1-cv")) target.innerHTML = a1CurvesHtml(session, data);
+      }
+    }
     var _renderStreams = renderStreams;
     renderStreams = function (session, data) {
       if (a1Kind(session) && document.getElementById("sessionSheet") && document.getElementById("sessionSheet").classList.contains("a1-sheet")) {
@@ -6775,7 +6896,11 @@ html[data-theme="dark"] :is(#sessionSheet.a1-sheet, .a1-report) { --r3-blue: #60
     function a1ReportBlock(s, data) {
       var kind = a1Kind(s);
       if (!kind) return "";
-      return '<div class="a1 a1-kind-' + kind + ' a1-report">' + a1Metrics(s, data) + a1CurvesHtml(s, data) + a1ZonesHtml(s, data && data.points ? normalizeStreamPoints(data.points) : []) + "</div>";
+      return '<div class="a1 a1-kind-' + kind + ' a1-report">' +
+        a1Safe("indicateurs", function () { return a1Metrics(s, data); }, function () { return a1Safe("indicateurs", function () { return a1Metrics(s, null); }, ""); }) +
+        a1CurvesHtml(s, data) +
+        a1Safe("zones", function () { return a1ZonesHtml(s, data && data.points ? normalizeStreamPoints(data.points) : []); }, function () { return a1Safe("zones enregistrées", function () { return a1ZonesHtml(s, []); }, ""); }) +
+        "</div>";
     }
     function a1FetchStream(id) {
       if (a1Streams[id]) return Promise.resolve(a1Streams[id]);
@@ -6815,7 +6940,7 @@ html[data-theme="dark"] :is(#sessionSheet.a1-sheet, .a1-report) { --r3-blue: #60
     load().catch(fail);
   })();
   </script>
-  <script src="timers.js?v=1.4.42"></script>
-  <script src="nutrition-entry.js?v=1.4.42"></script>
+  <script src="timers.js?v=1.4.43"></script>
+  <script src="nutrition-entry.js?v=1.4.43"></script>
 </body>
 </html>
