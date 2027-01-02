@@ -15,7 +15,7 @@
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
   <link rel="manifest" href="manifest.webmanifest">
   <title>VFC Botty</title>
-  <!-- PWA v1.4.47 -->
+  <!-- PWA v1.4.48 -->
   <style id="a1-style">
     :root {
       color-scheme: dark;
@@ -6019,7 +6019,7 @@ html[data-theme="dark"] :is(#sessionSheet.a1-sheet, .a1-report) { --r3-blue: #60
       for (var t = 0; t <= maxV; t += (maxV > 3000 ? 1000 : 500)) {
         var y = padT + plotH - t / maxV * plotH;
         svg += '<line x1="' + padL + '" x2="' + (W - padR) + '" y1="' + y.toFixed(1) + '" y2="' + y.toFixed(1) + '" stroke="#E3E8EF"/>' +
-          '<text x="' + (padL - 6) + '" y="' + (y + 4).toFixed(1) + '" text-anchor="end" font-size="11" fill="#64748B">' + t + '</text>';
+          '<text class="hc-tick" x="' + (padL - 6) + '" y="' + (y + 4).toFixed(1) + '" text-anchor="end" font-size="11" fill="#475569">' + String(t).replace(/\B(?=(\d{3})+(?!\d))/g, "\u202f") + '</text>';
       }
       days.forEach(function (d, i) {
         var cx = padL + gw * i + gw / 2;
@@ -6030,9 +6030,9 @@ html[data-theme="dark"] :is(#sessionSheet.a1-sheet, .a1-report) { --r3-blue: #60
           return '<rect x="' + x.toFixed(1) + '" y="' + (padT + plotH - h).toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + h.toFixed(1) + '" rx="3" fill="' + color + '"/>';
         }
         svg += bar(d.cal, cx - bw - 2, "#0F766E") + bar(d.burned, cx + 2, "#CBD5E1");
-        if (d.cal !== null) svg += '<text x="' + (cx - 2 - bw / 2).toFixed(1) + '" y="' + (padT + plotH - d.cal / maxV * plotH - 4).toFixed(1) + '" text-anchor="middle" font-size="10" fill="#0F766E" font-weight="700">' + Math.round(d.cal) + '</text>';
-        svg += '<text x="' + cx.toFixed(1) + '" y="' + (H - padB + 17) + '" text-anchor="middle" font-size="11" fill="#334155" font-weight="600">' + e(WD_SHORT[p.wd]) + '</text>' +
-          '<text x="' + cx.toFixed(1) + '" y="' + (H - padB + 31) + '" text-anchor="middle" font-size="10" fill="#64748B">' + p.day + " " + e(SHORT_MONTHS[p.m]) + '</text>';
+        if (d.cal !== null) svg += '<text class="hc-val" x="' + (cx - 2 - bw / 2).toFixed(1) + '" y="' + (padT + plotH - d.cal / maxV * plotH - 4).toFixed(1) + '" text-anchor="middle" font-size="10" fill="#0F766E" font-weight="700">' + String(Math.round(d.cal)).replace(/\B(?=(\d{3})+(?!\d))/g, "\u202f") + '</text>';
+        svg += '<text class="hc-x-day" x="' + cx.toFixed(1) + '" y="' + (H - padB + 17) + '" text-anchor="middle" font-size="11" fill="#334155" font-weight="600">' + e(WD_SHORT[p.wd]) + '</text>' +
+          '<text class="hc-x-date" x="' + cx.toFixed(1) + '" y="' + (H - padB + 31) + '" text-anchor="middle" font-size="10" fill="#64748B">' + p.day + " " + e(SHORT_MONTHS[p.m]) + '</text>';
       });
       svg += '</svg>';
 
@@ -6077,9 +6077,9 @@ html[data-theme="dark"] :is(#sessionSheet.a1-sheet, .a1-report) { --r3-blue: #60
         var audit = auditText(d.plan);
         var head = '<summary><span class="d-main">' +
           '<span class="d-date">' + e(WD_SHORT[p.wd] + " " + p.day + " " + SHORT_MONTHS[p.m]) + tag + '</span>' +
-          '<span class="d-kcal"><b>' + (d.cal !== null ? kcal(d.cal) : "—") + '</b> ingérées · <b>' + (d.burned !== null ? kcal(d.burned) : "—") + '</b> brûlées' +
-            (bal !== null ? ' · <b class="' + (bal > 150 ? "pos" : "neg") + '">' + nutriSigned(bal) + ' kcal</b>' : "") + '</span>' +
-          '<span class="d-macro">' + macroTxt + '</span>' +
+          '<span class="d-kcal"><b>' + (d.cal !== null ? kcal(d.cal) : "—") + '</b> ingérées · <b>' + (d.burned !== null ? kcal(d.burned) : "—") + '</b> brûlées</span>' +
+          '<span class="day-meta-row"><span class="d-macro">' + macroTxt + '</span>' +
+            (bal !== null ? '<b class="ds-solde ' + (bal > 150 ? "pos" : "neg") + '">' + nutriSigned(bal) + ' kcal</b>' : "") + '</span>' +
           '<span class="d-line"><span class="k">Garmin</span> ' + sessShort(d) + '</span>' +
           '<span class="d-line"><span class="k">Prévu ERGON</span> ' + e(planText(d.plan.planned)) + '</span>' +
           (audit ? '<span class="audit">' + e(audit) + '</span>' : "") +
@@ -6195,17 +6195,71 @@ html[data-theme="dark"] :is(#sessionSheet.a1-sheet, .a1-report) { --r3-blue: #60
         '.hs-delta.down{color:#B91C1C;background:rgba(220,38,38,0.10)}.hs-foot .d.down{color:#B91C1C}' +
         '.hs-empty{background:#F1F5F9!important;box-shadow:none}.hs-empty .hs-big{color:#475569}.hs-empty .hs-ico{background:rgba(100,116,139,.12)!important}.hs-empty .hs-ico svg{stroke:#475569}.hs-empty .hs-delta{color:#475569;background:#E2E8F0}';
 
+      // ---- Poids & mensurations de la semaine exportée ----
+      pmInitLocal();
+      var bmDate = new Date(info.monday + "T00:00:00Z");
+      bmDate.setUTCDate(bmDate.getUTCDate() + 4 - (bmDate.getUTCDay() || 7));
+      var bmWeekNo = isoWeekNumber(info.monday);
+      var bmWeek = info.week && info.week.weekId ? pmNormWeekId(info.week.weekId) :
+        bmDate.getUTCFullYear() + "-W" + (bmWeekNo < 10 ? "0" : "") + bmWeekNo;
+      var bmCurrent = pmEntry(bmWeek) || {};
+      function bmField(field) {
+        var raw = bmCurrent[field.k];
+        var value = raw !== null && raw !== undefined && Number.isFinite(Number(raw)) && Number(raw) > 0 ? Number(raw) : null;
+        var variation = pmVariation(bmWeek, field.k, value);
+        var valueHtml = value === null ? '<div class="bm-value bm-empty">—</div>' :
+          '<div class="bm-value"><span>' + e(pmFmt(value)) + '</span><small>' + field.unit + '</small></div>';
+        return { value: value, v: variation, html: valueHtml };
+      }
+      var bmWeight = bmField(PM_FIELDS[0]);
+      var bmWeightVariation, bmWeightRef;
+      if (bmWeight.value === null) {
+        bmWeightVariation = '<div class="bm-value bm-empty">—</div>';
+        bmWeightRef = "Non renseigné";
+      } else if (!bmWeight.v.ref) {
+        bmWeightVariation = '<div class="bm-value bm-first">1re saisie</div>';
+        bmWeightRef = "Semaine " + Number(bmWeek.slice(-2));
+      } else {
+        bmWeightVariation = '<div class="bm-value"><span>' + e(bmWeight.v.delta.replace(/ kg$/, "")) + '</span><small>kg</small></div>';
+        bmWeightRef = bmWeight.v.ref;
+      }
+      var bmCount = 0;
+      var bmTiles = PM_FIELDS.slice(1).map(function (field) {
+        var c = bmField(field), delta;
+        if (c.value === null) {
+          delta = '<div class="bm-tile-delta bm-none">Non renseigné</div>';
+        } else if (!c.v.ref) {
+          bmCount++;
+          delta = '<div class="bm-tile-delta"><span class="bm-chip bm-neutral">1re saisie</span></div>';
+        } else {
+          bmCount++;
+          delta = '<div class="bm-tile-delta"><span class="bm-chip">' + e(c.v.delta) + '</span><span class="bm-ref">' + e(c.v.ref) + '</span></div>';
+        }
+        return '<div class="bm-tile"><div class="bm-label">' + e(field.label) + '</div>' + c.html + delta + '</div>';
+      }).join("");
+      var bmHtml = '<section class="card bm-card" id="poids-mensurations" aria-labelledby="bm-title">' +
+        '<div class="bm-head"><h2 id="bm-title">Poids &amp; mensurations</h2><span class="bm-week">' + e(pmWeekShort(bmWeek)) + '</span></div>' +
+        '<div class="bm-top">' +
+        '<div class="bm-main"><div class="bm-label">Poids</div>' + bmWeight.html + '<div class="bm-sub">' +
+        (bmWeight.value === null ? "Non renseigné" : "Semaine " + Number(bmWeek.slice(-2))) + '</div></div>' +
+        '<div class="bm-main"><div class="bm-label">Variation</div>' + bmWeightVariation + '<div class="bm-sub">' + e(bmWeightRef) + '</div></div>' +
+        '</div><details class="bm-details"><summary><span class="bm-summary-text"><strong>Mensurations</strong><span>' +
+        (PM_FIELDS.length - 1) + ' mensurations · ' + bmCount + (bmCount <= 1 ? ' renseignée' : ' renseignées') +
+        '</span></span><span class="bm-chevron" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></summary>' +
+        '<div class="bm-expanded"><div class="bm-grid">' + bmTiles + '</div><p class="bm-note">Chaque variation compare la valeur de cette semaine à la dernière valeur connue de la même mesure.</p></div></details></section>';
+
       var html = '<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">' +
-        '<meta name="color-scheme" content="light"><title>Bilan hebdomadaire · Nutrition &amp; Entraînement — ' + e(personRange) + '</title><style>' + css + '</style></head><body><div class="wrap">' +
+        '<meta name="color-scheme" content="light"><title>Bilan hebdomadaire · Nutrition &amp; Entraînement — ' + e(personRange) + '</title><style>' + css + "\n/* v1.4.48 — Poids & mensurations et ergonomie du rapport hors ligne */\nhtml{color-scheme:light}\n.wrap > section.card,.wrap > .sport-kpi{box-sizing:border-box;width:100%;padding:16px 14px;margin:0 0 14px;border-radius:20px;border:1px solid #E6EAF0}\n@media(min-width:641px){.wrap > .card,.wrap > .sport-kpi{padding:20px}}\n.wrap > .sport-kpi .sk-head > .sk-eye{font-size:17px;font-weight:700;line-height:normal;letter-spacing:-.01em;text-transform:none;color:#0F172A}\n.sport-kpi .sk-head{margin-bottom:12px}\n.sport-kpi .sk-head .sk-badge{white-space:nowrap}\n\n.bm-card{font-variant-numeric:tabular-nums;line-height:1.35}\n.bm-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px}\n.bm-head h2{margin:0}\n.bm-week,.bm-fict{font-size:12px;font-weight:700;border-radius:999px;padding:4px 9px;white-space:nowrap}\n.bm-week{color:#475569;background:#F1F5F9}\n.bm-top{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;align-items:stretch}\n.bm-main,.bm-tile{min-width:0;background:#F8FAFC;border:1px solid #E2E8F0;border-radius:14px;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;text-align:center}\n.bm-main{padding:14px 8px 12px}\n.bm-label{font-size:12px;font-weight:700;letter-spacing:.025em;text-transform:uppercase;color:#475569;line-height:1.3}\n.bm-value{display:flex;align-items:baseline;justify-content:center;gap:4px;color:#0F172A;font-size:30px;font-weight:800;letter-spacing:-.7px;line-height:1.15;margin-top:8px;white-space:nowrap}\n.bm-value small{font-size:14px;font-weight:700;color:#475569;letter-spacing:0}\n.bm-value.bm-first{font-size:22px;letter-spacing:-.3px}\n.bm-value.bm-empty{color:#64748B}\n.bm-sub{font-size:13px;color:#475569;margin-top:5px;min-height:18px}\n.bm-details{margin-top:10px;border:1px solid #E2E8F0;border-radius:14px;background:#fff;overflow:hidden}\n.bm-details > summary{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:62px;padding:10px 12px;list-style:none;cursor:pointer;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}\n.bm-details > summary::-webkit-details-marker{display:none}\n.bm-details > summary::marker{content:\"\"}\n.bm-details > summary:focus-visible,.tg:focus-visible,.sess-detail>summary:focus-visible{outline:3px solid #2563EB;outline-offset:-3px}\n.bm-summary-text{display:flex;flex-direction:column;gap:2px;min-width:0}\n.bm-summary-text strong{font-size:15px;font-weight:700;color:#0F172A}\n.bm-summary-text > span{font-size:13px;color:#475569}\n.bm-chevron{width:32px;height:32px;border-radius:50%;background:#F1F5F9;color:#475569;display:flex;align-items:center;justify-content:center;flex:none}\n.bm-chevron svg{width:18px;height:18px;display:block}\n.bm-details[open] .bm-chevron svg{transform:rotate(180deg)}\n.bm-expanded{padding:12px 10px 10px;border-top:1px solid #E2E8F0}\n.bm-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:1fr;gap:8px;align-items:stretch}\n.bm-tile{padding:11px 5px 10px}\n.bm-tile .bm-label{min-height:16px}\n.bm-tile .bm-value{font-size:23px;margin-top:6px;letter-spacing:-.4px}\n.bm-tile .bm-value small{font-size:12px}\n.bm-tile-delta{display:flex;align-items:center;justify-content:center;gap:5px;flex-wrap:wrap;margin-top:7px;min-height:22px;font-size:12px}\n.bm-chip{display:inline-flex;align-items:center;justify-content:center;min-height:22px;padding:2px 7px;border-radius:999px;background:#E9EEF5;color:#1E293B;font-size:12px;font-weight:700;white-space:nowrap}\n.bm-chip.bm-neutral{background:#F1F5F9;color:#475569;font-weight:600}\n.bm-ref{font-size:12px;color:#475569;white-space:nowrap}\n.bm-none{color:#64748B}\n.bm-note{font-size:12px;line-height:1.4;color:#475569;text-align:center;margin:10px 2px 0}\n\n/* Global readability and alignment */\n.kpi-card{padding:12px 5px;gap:0}\n.kpi-head span{color:#475569}\n.kpi-card em{white-space:normal;color:#475569}\n.kpi-value small{color:#475569}\n.kpi-card .kpi-macros{font-size:12px;column-gap:6px;color:#475569}\n.kpi-card .kpi-macros .hp{font-size:12px;color:#475569}\n.kpi-card em.kpi-burn{font-size:12px;white-space:normal;text-align:center}\n.kpi-detail{width:100%}\n.sport-kpi .sk-badge{font-size:12px}\n.sport-kpi .sk-sport .sk-top .sk-eye{font-size:12px}\n.sport-kpi .sk-subcard .sk-k,.sport-kpi .sk-k{font-size:12px;color:#475569}\n.sport-kpi .sk-delta{font-size:12px}\n.sport-kpi .sk-sport .sk-sub{font-size:12px}\n.sport-kpi .sk-pair .sk-sport,.sport-kpi .sk-pair-foot .sk-sport{height:auto;min-height:124px}\n.sport-kpi .sk-pair,.sport-kpi .sk-pair-foot{grid-auto-rows:1fr}\n.sport-kpi .sk-legend{font-size:12px}\n.sport-kpi .sk-legend .sk-l{flex-direction:column}\n.sport-kpi .sk-m,.sport-kpi .sk-note{font-size:12px;color:#475569}\n\n.hchart{grid-template-columns:40px minmax(0,1fr);column-gap:6px}\n.hc-tick{font-size:12px;color:#475569}\n.hc-val{font-size:11px;letter-spacing:-.3px;left:calc(100% + 1px)}\n.hc-na{font-size:12px;color:#64748B}\n.hc-x b{font-size:12px}\n.hc-x span{font-size:11px;color:#475569;letter-spacing:-.15px}\n.hc-legend{gap:6px 16px;flex-wrap:wrap;justify-content:flex-start}\n.hc-legend .hc-legend-item{display:inline-flex;align-items:center;gap:6px}\n.hc-legend i{margin:0;flex:none}\n.hc-unit{margin-left:auto;font-size:12px;color:#475569}\n\n.day-sum .ds-top{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px;align-items:baseline}\n.day-sum .ds-day{grid-column:1;grid-row:1}\n.day-sum .ds-kcal{grid-column:2;grid-row:1;text-align:right;font-size:14px}\n.day-sum .ds-dash{display:none}\n.ds-meta{color:#475569;line-height:1.5;font-size:12px}.ds-meta small{font-size:11px}\n\n.ds-meta .mock-dot{display:inline;color:#64748B}\n.day .ds-solde{font-size:13px;white-space:nowrap}\n.day-meta-row{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-top:3px}\n.day-meta-row .ds-meta{margin-top:0}\n.day-hint{color:#475569}\n.tg{width:calc((100% - 8px)/2);height:44px;min-height:44px;padding:0 12px;justify-content:center;gap:6px}\n.tg .tg-t{font-size:13px;flex:0 0 auto;text-align:center}\n.tg .tg-ico{flex:none}\n.day-c .day-d-nutri > summary,.day-c .day-d-sport > summary{width:calc((100% - 8px)/2);height:44px;min-height:44px}\n.day-c .day-d-nutri > summary{margin-bottom:12px}\n.day-c .day-d-sport > summary{left:calc((100% + 8px)/2)}\n.day-c > .day-acc{padding-bottom:0}\n.meal-macros small{font-size:12px}\n.food{overflow-wrap:anywhere}\n.avg{font-size:13px;line-height:1.5}\n.d-train .k{font-size:12px;color:#475569;text-transform:none;letter-spacing:0}\n.d-train .m-cell span{font-size:12px;color:#475569;white-space:normal}\n.d-train .m-cell b{white-space:normal;overflow-wrap:anywhere}\n.sess-detail>summary{min-height:44px;padding:0 18px}\n.bullets li{text-wrap:pretty}\n.compare-head{display:flex;align-items:center;justify-content:space-between;gap:8px}\n.compare-head .pill{flex:none;text-align:center}\n.compare-row:first-of-type{padding-top:0}\n.compare-row:last-child{padding-bottom:0}\n\n.a1-secondary span,.a1-sec span,.a1-sec small{font-size:12px}\n.a1-kpi-side span{font-size:12px}\n.a1-zonebar span{font-size:12px}\n.bm-mobile-chart{display:none}\n@media(max-width:640px){\n .a1-kpi{flex-direction:column;min-height:0}\n .a1-kpi-side,.a1-kpi-side.wide{width:100%;flex:none;flex-direction:row;gap:6px;padding:7px 6px;min-height:34px}\n .a1-kpi-side svg{width:16px;height:16px;flex:none}\n .a1-kpi-side span{max-width:none;font-size:12px;line-height:1.2}\n .a1-kpi-val{padding:10px 4px;justify-content:center;align-items:baseline;flex-wrap:wrap;gap:3px}\n .a1-kpi-val b{font-size:23px}\n .a1-kpi-val small{white-space:nowrap}\n .bm-desktop-chart{display:none}\n .bm-mobile-chart{display:block}\n .a1-secondary .a1-sec span{text-align:center;flex-wrap:wrap}\n .a1-chart-h{align-items:baseline;gap:2px 10px}\n}\n@media(max-width:374px){\n .bm-head{flex-wrap:wrap}\n .bm-value{font-size:28px}\n .hc-x span,.hc-x b{font-size:10.5px;letter-spacing:-.2px}\n .hchart{grid-template-columns:36px minmax(0,1fr);column-gap:4px}\n .ds-meta{font-size:12px}\n .ds-meta small{font-size:11px}\n .day-meta-row{flex-wrap:wrap}\n}\n\n.sport-kpi .sk-note{text-align:left}\n.sk-note-line{display:block}\n@media print{\n .wrap > .card{break-inside:auto}\n .bm-main,.bm-tile{break-inside:avoid}\n}\n.bm-card,.bm-card *{box-sizing:border-box}\n.bm-card .bm-head h2{font-size:17px;font-weight:700;line-height:1.35;letter-spacing:-.01em;color:#0F172A;margin:0}\n.wrap > section.report-section > h2{font-size:17px;font-weight:700;line-height:normal;letter-spacing:-.01em;margin:0 0 12px}\n.bm-details[open] > summary{border-bottom:0;background:#fff}\n.chart svg text.hc-tick{fill:#475569;font-size:12px}\n.chart svg text.hc-val{font-size:12px;letter-spacing:-.1px}\n.chart svg text.hc-x-date{fill:#475569;font-size:12px}\n.chart svg text.hc-x-day{font-size:12px}\n.hk .hk-head>span,.hk .hk-sub2,.hs-k,.hs-sd2,.hs-zones .tot,.hs-legend .m,.muted,.pct{color:#475569}\n.hk .hk-big small{color:#475569}\n.hk .hk-macros-line{font-size:12px;white-space:normal;letter-spacing:0;color:#475569;line-height:1.5}\n.hk .hk-macros-line small{font-size:12px;color:#475569}\n.hk-sub2,.d-macro em{white-space:normal}\n.hs-head > .hs-eyebrow{font-size:17px;font-weight:700;line-height:normal;letter-spacing:-.01em;text-transform:none;color:#0F172A}\n.hs-head{margin-bottom:12px}\n.hs-head .hs-badge{white-space:nowrap}\n.hs-head{flex-wrap:wrap}\n.hs-head .hs-badge{margin-left:auto}\n.hs .hs-badge,.hs-delta{font-size:12px}\n.hs-run-head .hs-eyebrow,.hs-top .hs-eyebrow{font-size:12px;white-space:normal}\n.hs .hs-k{font-size:12px;color:#475569}\n.hs-tile .hs-sd,.hs-top .hs-sub{font-size:12px}\n.hs-pair{grid-auto-rows:1fr;align-items:stretch}\n.hs-pair .hs-tile{height:auto;min-height:124px;box-sizing:border-box}\n.hs-legend{font-size:12px}\n.hs .hs-note{font-size:12px;color:#475569;text-align:left}\n.cl{gap:6px 16px;flex-wrap:wrap;justify-content:flex-start;font-size:12px}\n.cl .hc-legend-item{display:inline-flex;align-items:center;gap:6px}\n.cl i{margin:0;flex:none}\ndetails.day .d-macro{color:#475569;line-height:1.5;font-size:12px}\n.ds-solde{font-size:13px;white-space:nowrap}\n.d-line .k,.kv .k{font-size:12px;color:#475569;text-transform:none;letter-spacing:0}\n.kv{justify-content:space-between;align-items:center}\n.d-body .m-cell span{font-size:12px;color:#475569;white-space:normal}\n.d-body .m-cell b{white-space:normal;overflow-wrap:anywhere}\n.loupe{min-width:56px;min-height:48px;font-size:12px}\n.tools button{min-height:44px;padding:0 12px}\n.session-detail > summary{min-height:44px;padding:0 18px;box-sizing:border-box}\ndetails.day > summary:focus-visible,.session-detail > summary:focus-visible{outline:3px solid #2563EB;outline-offset:-3px}\ntable.recap th{font-size:12px;color:#475569}\ntr.avg{font-size:13px;line-height:1.5}\n@media print{\n .wrap > section.card{break-inside:auto}\n}\n@media(max-width:374px){\n .day-meta-row{flex-wrap:wrap}\n}\n" + '</style></head><body><div class="wrap">' +
         '<header class="top"><h1>Bilan hebdomadaire · Nutrition &amp; Entraînement</h1>' +
         '<div class="sub" style="font-size:15px;color:#334155">' + e(personRange) + '</div>' +
         '<div class="sub" style="font-size:13px">Généré le ' + e(nutriParisStamp()) + ' (heure de Paris)</div>' +
         '<div class="tools"><button type="button" onclick="nxAll(true)">Tout déplier</button><button type="button" onclick="nxAll(false)">Tout replier</button></div></header>' +
 
-        '<section class="card"><h2>Synthèse de la période</h2>' +
-        nutriPeriodKpisHtml(info, logged, avgIn, avgOutLogged, avgBal, avgP, avgC, avgF, mp) +
-        '<h3>Ingérées vs brûlées par jour</h3><div class="chart">' + svg + '</div><div class="cl"><span><i style="background:#0F766E"></i>Ingérées</span><span><i style="background:#CBD5E1"></i>Brûlées</span></div>' +
-        '<h3>Récapitulatif jour par jour</h3>' + table + '</section>' +
+        '<section class="card report-section"><h2>Synthèse de la période</h2>' +
+        nutriPeriodKpisHtml(info, logged, avgIn, avgOutLogged, avgBal, avgP, avgC, avgF, mp) + '</section>' +
+        '<section class="card report-section"><h2>Ingérées vs brûlées par jour</h2><div class="chart">' + svg + '</div><div class="cl"><span class="hc-legend-item"><i style="background:#0F766E"></i>Ingérées</span><span class="hc-legend-item"><i style="background:#CBD5E1"></i>Brûlées</span><span class="hc-unit">kcal</span></div></section>' +
+        bmHtml +
+        '<section class="card report-section"><h2>Récapitulatif jour par jour</h2>' + table + '</section>' +
 
         '<section class="card" style="background:transparent;border:none;padding:0"><h2 style="padding:0 2px">Détail jour par jour <span class="small muted" style="font-weight:400">— toucher la loupe 🔍 pour voir les aliments et la séance</span></h2>' + dayCards + '</section>' +
         '</div><script>function nxAll(o){var d=document.querySelectorAll("details.day");for(var i=0;i<d.length;i++){d[i].open=o;}}window.addEventListener("beforeprint",function(){nxAll(true);});<\/script></body></html>';
@@ -7384,7 +7438,7 @@ html[data-theme="dark"] :is(#sessionSheet.a1-sheet, .a1-report) { --r3-blue: #60
     load().catch(fail);
   })();
   </script>
-  <script src="timers.js?v=1.4.47"></script>
-  <script src="nutrition-entry.js?v=1.4.47"></script>
+  <script src="timers.js?v=1.4.48"></script>
+  <script src="nutrition-entry.js?v=1.4.48"></script>
 </body>
 </html>
